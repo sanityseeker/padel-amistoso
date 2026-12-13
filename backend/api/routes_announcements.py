@@ -94,7 +94,7 @@ async def create_announcement(
         item = Announcement(
             id=uuid.uuid4().hex[:12],
             text=req.text,
-            created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            created_at=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         )
         _store(tid, _cap([*_stored(tid), item], keep_id=item.id))
         await save_tournament(tid)
