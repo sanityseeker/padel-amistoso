@@ -32,7 +32,8 @@ docker-compose.nas.yml
 
 assets/
 
-.claude/
+.claude/*
+!.claude/rules/
 
 # React admin dependencies and local build output
 node_modules/
