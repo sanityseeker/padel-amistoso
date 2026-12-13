@@ -702,7 +702,7 @@ test('the Hub shows teammates, rivals, everyone met and the best results', async
   await expect(explorer.getByRole('row')).toHaveCount(5);
   await explorer.getByLabel('Search players').fill('pab');
   await expect(explorer.getByRole('row')).toHaveCount(2);
-  await expect(explorer.getByRole('row').nth(1)).toContainText('5 games · 40% won');
+  await expect(explorer.getByRole('row').nth(1)).toContainText('5 · 40%');
   await explorer.getByLabel('Search players').fill('');
   await explorer.getByLabel('Sort by').click();
   await page.getByRole('option', { name: 'Name' }).click();
