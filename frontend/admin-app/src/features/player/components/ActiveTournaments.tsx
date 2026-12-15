@@ -100,7 +100,7 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
             <Stack gap={4} miw={0}>
               <Text variant="eyebrow">
                 {[
-                  entry.tournament_type ? formatType(entry.tournament_type) : '',
+                  entry.tournament_type ? formatType(entry.tournament_type, entry.league) : '',
                   tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel'),
                 ]
                   .filter(Boolean)

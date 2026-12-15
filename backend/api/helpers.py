@@ -15,7 +15,7 @@ from fastapi.responses import Response
 from ..auth.deps import PlayerIdentity
 from ..auth.models import User, UserRole
 from ..models import InputFormat, Match, MatchStatus, SetDecider
-from ..tournaments import live_courts
+from ..tournaments import MexicanoLeague, live_courts
 from ..tournaments.playoff import THIRD_PLACE_LABEL, EspejoParallelBracket
 from ..tournaments.set_format import (
     format_sets,
@@ -23,6 +23,7 @@ from ..tournaments.set_format import (
     match_decider,
     totals_from_sets,
     validate_decider_sets,
+    validate_match_sets,
 )
 from .db import get_co_editors
 from .state import _tournaments, _save_tournament
@@ -352,6 +353,8 @@ def _serialize_match(m: Match, points_target: int | None = None) -> dict:
         "format_override": _serialize_format_override(m),
         "effective_decider": _effective_decider_value(m),
         "walkover": bool(getattr(m, "walkover", False)),
+        # League: not played in its round; stays open and can be scored later.
+        "postponed": bool(getattr(m, "postponed", False)),
         # When the score last changed, for any author (organizer scores have no ``scored_at``).
         "last_activity_at": _last_score_activity(m),
     }
@@ -447,9 +450,49 @@ def schedule_hidden_for(tid: str, user: User | None) -> bool:
     return bool(tv_settings.get("hide_schedule", False)) and not _is_editor(tid, user)
 
 
-def _visible_match(match: Match) -> bool:
-    """A match players may see while the schedule is hidden: already played."""
+def _visible_match(match: Match, tournament: object | None = None) -> bool:
+    """A match players may see while the schedule is hidden: already played.
+
+    Pass *tournament* to also hide the matches of a Mexicano League draft
+    round, which only editors may see.
+    """
+    if tournament is not None and is_league_draft_match(tournament, match):
+        return False
     return match.status == MatchStatus.COMPLETED or match.score is not None
+
+
+def is_league(tournament: object) -> bool:
+    """True for a Mexicano League (multi-day, set-scored Mexicano)."""
+    return isinstance(tournament, MexicanoLeague)
+
+
+def is_league_tournament(tid: str) -> bool:
+    """True when the loaded tournament *tid* is a Mexicano League (the UI's "Dynamic League").
+
+    ``type`` is ``"mexicano"`` for both, so event lists send this flag next to it.
+    """
+    return is_league(_tournaments.get(tid, {}).get("tournament"))
+
+
+def is_league_draft_match(tournament: object, match: Match) -> bool:
+    """True when *match* belongs to a league round that is still a draft.
+
+    Draft rounds are visible to editors only: never to players, the TV, the
+    Player Hub or anonymous viewers, and they send no push.
+    """
+    return isinstance(tournament, MexicanoLeague) and tournament.is_draft_match(match)
+
+
+def is_league_round_match(tournament: object, match: Match) -> bool:
+    """True when *match* is a league round match (not a play-off match)."""
+    return isinstance(tournament, MexicanoLeague) and tournament._match_index.get(match.id) is match
+
+
+def player_visible_matches(tournament: object, matches: list[Match]) -> list[Match]:
+    """*matches* without league draft-round matches (the view of non-editors)."""
+    if not isinstance(tournament, MexicanoLeague):
+        return list(matches)
+    return [m for m in matches if not tournament.is_draft_match(m)]
 
 
 def _require_editor_access(tid: str, user: User) -> None:
@@ -510,6 +553,9 @@ def _require_score_permission(
             team_roster: dict[str, list[str]] = getattr(tournament, "team_roster", None) or {}
             is_participant = any(player.player_id in team_roster.get(team_pid, []) for team_pid in match_player_ids)
         if is_participant:
+            # A league draft round is invisible to players.
+            if is_league_draft_match(_tournaments.get(tid, {}).get("tournament"), match):
+                raise HTTPException(403, "You do not have permission to record this score")
             if tv_settings.get("hide_schedule", False) and not _visible_match(match):
                 raise HTTPException(403, "Scores are entered by the organizer while the schedule is hidden")
             # A recorded (or pending) score is never overwritten by a player; changes go
@@ -606,6 +652,9 @@ def _effective_decider(data: dict, match: Match) -> SetDecider:
     override = getattr(match, "format_override", None)
     if override is not None and override.decider:
         return override.decider
+    tournament = data.get("tournament")
+    if is_league_round_match(tournament, match):
+        return tournament.league_config.decider
     return _tv_default_decider(data)
 
 
@@ -638,8 +687,14 @@ def _prepare_set_score(
         the score.
     """
     decider = decider or _effective_decider(data, match)
+    tournament = data.get("tournament")
     try:
-        validate_decider_sets(sets, decider)
+        if is_league_round_match(tournament, match):
+            # League matches are full matches: every set finished, the match over.
+            cfg = tournament.league_config
+            validate_match_sets(sets, cfg.best_of, cfg.games_per_set, decider)
+        else:
+            validate_decider_sets(sets, decider)
     except ValueError as e:
         raise HTTPException(400, str(e))
     total1, total2, sets_tuples, decided = _tennis_sets_to_scores(sets, decider)
@@ -901,8 +956,11 @@ def _expected_input_format(data: dict, match: Match, stage: str) -> InputFormat:
     """Input format the organiser set for *match*: its override, else the stage default.
 
     *stage* is the ``tv_settings.score_mode`` key (``"gp-group"``,
-    ``"gp-playoff"``, ``"mex-playoff"``, ``"po-playoff"``).
+    ``"gp-playoff"``, ``"mex-playoff"``, ``"po-playoff"``).  ``"mex-league"``
+    (league round matches) is always scored in sets.
     """
+    if stage == "mex-league":
+        return InputFormat.SETS
     override = getattr(match, "format_override", None)
     if override is not None and override.mode:
         return override.mode

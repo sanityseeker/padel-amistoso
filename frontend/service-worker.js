@@ -1,7 +1,7 @@
 // Service worker — optimal caching for performance + freshness.
 // The backend appends a hash of the React build to this name and fills SPA_ASSETS
 // with the hashed /admin-assets/* files (see _render_service_worker in backend/api).
-const CACHE_NAME = 'amistoso-v121';
+const CACHE_NAME = 'amistoso-v122';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/icon-192.png', '/icon-192-maskable.png', '/icon-512.png',
@@ -10,7 +10,7 @@ const STATIC_ASSETS = [
 const SHELL = ['/', '/events', '/player', '/admin'];
 const SPA_ASSETS = [/*__SPA_ASSETS__*/];
 // React routes that all resolve to the same shell, and the cached page used offline.
-const SPA_PREFIXES = ['/admin', '/player', '/events', '/tv', '/register', '/club'];
+const SPA_PREFIXES = ['/admin', '/player', '/events', '/tv', '/register', '/club', '/guide'];
 const SPA_OFFLINE_SHELL = '/events';
 // Never store a page whose URL carries a credential.
 const SENSITIVE_PARAMS = ['invite_token', 'reset_token', 'player_token', 'token'];

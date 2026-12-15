@@ -32,7 +32,7 @@ import {
 } from '@tabler/icons-react';
 import { Button } from '@mantine/core';
 import { t as tx, useLocale } from '../../../i18n';
-import { api, ApiError, formatType, write } from '../../../api';
+import { api, ApiError, formatType, roundsTitle, write } from '../../../api';
 import { PlayerCardModal, type CardSource, type CardStage } from '../../playercard';
 
 // The organizer's own session opens a player's wider card (query keys under ['admin', ...]).
@@ -64,7 +64,15 @@ import {
   type ScorePayload,
 } from '../../../admin/tournament/scoring';
 import { useRecordScore, useReviewActions } from '../../../admin/tournament/useScoreActions';
-import type { Match } from '../../../types';
+import type { LeagueRound, Match } from '../../../types';
+import {
+  CloseRoundDialog,
+  LeagueRoundPanel,
+  PostponeButton,
+  RegenerateDialog,
+  RoundWindowDialog,
+} from '../league/LeaguePanels';
+import { isLeague, leagueScoreLock, leagueShape, withLeagueDecider } from '../league/model';
 import {
   ActionBar,
   ActionBarSpacer,
@@ -127,7 +135,8 @@ type Dialog =
   | { kind: 'export' }
   | { kind: 'activity' }
   | { kind: 'settings'; tab?: SettingsTab }
-  | { kind: 'delete' };
+  | { kind: 'delete' }
+  | { kind: 'league-window' | 'league-close' | 'league-regenerate'; round: LeagueRound };
 
 // One workspace per tournament id: switching tournaments remounts it, so editors and filters never
 // leak from one event into the next, and the remembered view for the new one is restored.
@@ -245,9 +254,25 @@ function Workspace({ id }: { id: string }) {
     () => (phone ? undefined : { totalPoints, onSave: quickSave }),
     [phone, totalPoints, quickSave],
   );
+  // Mexicano League: an unplayed match of the open (published) round can be postponed; a postponed
+  // one goes back while its round is still open.
+  const leagueRounds = page?.status.mode === 'league' ? page.status.round_info : undefined;
+  const postponable = useMemo(() => {
+    const open = new Set(
+      (leagueRounds ?? []).filter((r) => r.status === 'published').map((r) => r.round_number),
+    );
+    return (m: Match) => m.status !== 'completed' && !m.score && open.has(m.round_number ?? 0);
+  }, [leagueRounds]);
+  // A draft round's matches cannot be scored until the round is published.
+  const scoreLock = useMemo(() => leagueScoreLock(leagueRounds), [leagueRounds]);
   const renderMenu = useCallback(
-    (m: Match) => <MatchTools match={m} onComment={setCommentFor} onHistory={setHistoryFor} />,
-    [],
+    (m: Match) => (
+      <>
+        {leagueRounds && postponable(m) && <PostponeButton tid={id} match={m} />}
+        <MatchTools match={m} onComment={setCommentFor} onHistory={setHistoryFor} />
+      </>
+    ),
+    [id, leagueRounds, postponable],
   );
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ['admin', 'tournament', id] });
@@ -317,7 +342,15 @@ function Workspace({ id }: { id: string }) {
   }, [gone, id]);
 
   const loaded = query.data;
-  const loadedMatches = loaded ? pageMatches(loaded) : [];
+  const league = isLeague(loaded?.status);
+  // League matches with a player flagged "can't play" carry a client-side mark for their badge.
+  const affectedKey = (loaded?.status.affected_match_ids ?? []).join(',');
+  const loadedMatches = useMemo(() => {
+    const list = loaded ? pageMatches(loaded) : [];
+    if (!affectedKey) return list;
+    const affected = new Set(affectedKey.split(','));
+    return list.map((m) => (affected.has(m.id) ? { ...m, player_unavailable: true } : m));
+  }, [loaded, affectedKey]);
   const loadedPending = loadedMatches.filter(
     (m) => m.status !== 'completed' && m.team1.length && m.team2.length,
   );
@@ -349,6 +382,35 @@ function Workspace({ id }: { id: string }) {
         return {
           label: tx('Start play-offs'),
           onClick: () => openDialog({ kind: 'playoffs', title: tx('Start the play-offs?') }),
+        };
+      // League: draft a round, publish it, close it; then the next one.
+      const latest = league ? (status.current_round_info ?? null) : undefined;
+      if (latest?.status === 'draft')
+        return {
+          label: tx('Publish round {round}', { round: latest.round_number }),
+          onClick: () => {
+            advance.reset();
+            openDialog(
+              confirmDialog(
+                tx('Publish round {round}?', { round: latest.round_number }),
+                `rounds/${latest.round_number}/publish`,
+              ),
+            );
+          },
+        };
+      if (latest?.status === 'published')
+        return {
+          label: tx('Close round {round}', { round: latest.round_number }),
+          onClick: () => openDialog({ kind: 'league-close', round: latest }),
+        };
+      if (league && (!status.num_rounds || (status.current_round ?? 0) < status.num_rounds))
+        return {
+          label: tx('Draft round {round}', { round: (status.current_round ?? 0) + 1 }),
+          onClick: () =>
+            openDialog({
+              kind: 'pairings',
+              title: tx('Draft round {round}', { round: (status.current_round ?? 0) + 1 }),
+            }),
         };
       if (!status.num_rounds || (status.current_round ?? 0) < status.num_rounds)
         return {
@@ -382,11 +444,14 @@ function Workspace({ id }: { id: string }) {
           };
     return null;
   })();
-  const disabledReason = loadedPending.length
-    ? loadedPending.length === 1
-      ? tx('1 match still to play')
-      : tx('{n} matches still to play', { n: loadedPending.length })
-    : undefined;
+  // League rounds never wait for every score: unplayed matches are resolved when the round closes.
+  const disabledReason = league
+    ? undefined
+    : loadedPending.length
+      ? loadedPending.length === 1
+        ? tx('1 match still to play')
+        : tx('{n} matches still to play', { n: loadedPending.length })
+      : undefined;
   const next: NextStep | null = nextAction ? { ...nextAction, disabledReason } : null;
 
   const selectedId = view.state.selectedMatchId;
@@ -414,6 +479,8 @@ function Workspace({ id }: { id: string }) {
   const visibleIds = (loaded ? visibleMatches(loadedMatches, scope) : []).map((m) => m.id);
   const scoreMatch = (matchId: string | undefined) => {
     if (!matchId || !canEdit) return;
+    const target = loadedMatches.find((m) => m.id === matchId);
+    if (target && scoreLock?.(target)) return;
     setEditing({ id: matchId, purpose: 'record', from: 'list' });
   };
   useRegisterWorkspace(
@@ -496,7 +563,17 @@ function Workspace({ id }: { id: string }) {
         {tx('It may have been removed or you may not have access.')}
       </EmptyState>
     );
-  const { status, data, settings } = query.data;
+  const { status, data } = query.data;
+  // A pending league match inherits the league's third-set decider.
+  const settings = withLeagueDecider(query.data.settings, status.league_config);
+  const shape = leagueShape(status.league_config);
+  const leagueInfo = status.round_info ?? [];
+  // The round the chips point at, else the latest one.
+  const chosenRound = league
+    ? (leagueInfo.find((r) => String(r.round_number) === round) ??
+      status.current_round_info ??
+      null)
+    : null;
   // Round history is listed with the Mexicano formatting but cannot be edited from a finished event.
   const ctx = history ? 'mex' : query.data.ctx;
   const matches = loadedMatches;
@@ -624,6 +701,7 @@ function Workspace({ id }: { id: string }) {
     <RoundBar
       rounds={status.current_round ?? 0}
       current={status.current_round ?? 0}
+      league={league ? leagueInfo : undefined}
       value={round ?? 'all'}
       // A chosen round shows all of its matches: its results are what the chip is for.
       onChange={(value) =>
@@ -638,17 +716,23 @@ function Workspace({ id }: { id: string }) {
     if (prefix !== 'mex') return null;
     if (status.phase === 'finished')
       return history
-        ? tx('Tournament finished from the Mexicano standings (no play-offs).')
+        ? league
+          ? tx('Tournament finished from the league standings (no play-offs).')
+          : tx('Tournament finished from the Mexicano standings (no play-offs).')
         : tx('Tournament finished after the play-offs.');
     if (status.phase !== 'mexicano') return null;
     if (status.mexicano_ended)
-      return tx('Mexicano rounds ended. Start the play-offs or finish the tournament.');
+      return league
+        ? tx('League rounds ended. Start the play-offs or finish the tournament.')
+        : tx('Mexicano rounds ended. Start the play-offs or finish the tournament.');
     if (
       status.num_rounds &&
       (status.current_round ?? 0) >= status.num_rounds &&
       !loadedPending.length
     )
-      return tx('All Mexicano rounds are complete. Ready for the play-offs.');
+      return league
+        ? tx('All league rounds are complete. Ready for the play-offs.')
+        : tx('All Mexicano rounds are complete. Ready for the play-offs.');
     return null;
   })();
 
@@ -656,7 +740,9 @@ function Workspace({ id }: { id: string }) {
     if (mexRounds && !status.current_round)
       return {
         title: tx('No round yet'),
-        text: tx('Start the first round to see its matches here.'),
+        text: league
+          ? tx('Draft the first round to see its matches here.')
+          : tx('Start the first round to see its matches here.'),
       };
     if (!matches.length)
       return {
@@ -687,7 +773,8 @@ function Workspace({ id }: { id: string }) {
         m.status !== 'completed' &&
         m.team1.length &&
         m.team2.length &&
-        !m.walkover,
+        !m.walkover &&
+        !scoreLock?.(m),
     );
     const at = matches.findIndex((m) => m.id === currentId);
     return pending.find((m) => matches.indexOf(m) > at) ?? pending[0];
@@ -700,7 +787,7 @@ function Workspace({ id }: { id: string }) {
       : null;
   const earlierRounds =
     playoffCtx && !earlierGroups && loaded?.rounds ? allMatches(loaded.rounds) : [];
-  const earlierName = earlierGroups ? tx('Group stage') : tx('Mexicano rounds');
+  const earlierName = earlierGroups ? tx('Group stage') : roundsTitle(league);
   const earlierAll = earlierGroups ? Object.values(earlierGroups).flat() : earlierRounds;
   const hasEarlier = earlierAll.length > 0;
   const stageSwitch = hasEarlier && (
@@ -835,7 +922,18 @@ function Workspace({ id }: { id: string }) {
           />
         </ScrollArea>
       )}
-      {!!sitOuts?.length && (
+      {league && mexRounds && canEdit && (
+        <LeagueRoundPanel
+          tid={id}
+          status={status}
+          matches={matches}
+          round={chosenRound}
+          onEditWindow={(r) => setDialog({ kind: 'league-window', round: r })}
+          onClose={(r) => setDialog({ kind: 'league-close', round: r })}
+          onRegenerate={(r) => setDialog({ kind: 'league-regenerate', round: r })}
+        />
+      )}
+      {!league && !!sitOuts?.length && (
         <Text size="sm" c="dimmed">
           {tx('Sitting out: {names}', { names: sitOuts.join(', ') })}
         </Text>
@@ -853,6 +951,7 @@ function Workspace({ id }: { id: string }) {
           editingId={editing && !phone && editing.from === 'list' ? editing.id : null}
           onScore={scoreFromList}
           quick={quick}
+          scoreLock={scoreLock}
           renderMenu={renderMenu}
           renderEditor={(m) => (
             <AdminScoreEntry
@@ -862,6 +961,7 @@ function Workspace({ id }: { id: string }) {
               match={m}
               ctx={ctx}
               settings={settings}
+              shape={shape}
               totalPoints={status.total_points_per_match ?? 0}
               purpose="record"
               canClear={canClear}
@@ -891,7 +991,7 @@ function Workspace({ id }: { id: string }) {
   const standingsPane = status.leaderboard ? (
     <StandingsTable
       rows={toStandingRows(status.leaderboard)}
-      preset="mexicano"
+      preset={league ? 'league' : 'mexicano'}
       nameLabel={nameLabel}
       onSelect={(row) => setCardFor({ id: row.id, stage: 'rounds' })}
     />
@@ -953,7 +1053,7 @@ function Workspace({ id }: { id: string }) {
     >
       <WorkspaceHeader
         name={tournament.name}
-        eyebrow={`${formatType(tournament.type)} · ${tournament.sport === 'padel' ? tx('Padel') : tx('Tennis')} · ${tournament.club_name || tournament.community_name}`}
+        eyebrow={`${formatType(tournament.type, tournament.league)} · ${tournament.sport === 'padel' ? tx('Padel') : tx('Tennis')} · ${tournament.club_name || tournament.community_name}`}
         phase={status.phase}
         phaseBar={phaseBar}
         roundText={roundText}
@@ -1115,6 +1215,7 @@ function Workspace({ id }: { id: string }) {
           match={editingMatch}
           ctx={ctx}
           settings={settings}
+          shape={shape}
           totalPoints={status.total_points_per_match ?? 0}
           purpose={editing.purpose}
           canClear={canClear}
@@ -1152,7 +1253,7 @@ function Workspace({ id }: { id: string }) {
           tid={id}
           title={dialog.title}
           players={status.players ?? []}
-          sitOutCount={status.sit_out_count ?? 0}
+          sitOutCount={league ? 0 : (status.sit_out_count ?? 0)}
           missedGames={status.missed_games}
           partnerBalance={status.partner_balance_weight ?? 1}
           teamMode={!!status.team_mode}
@@ -1164,6 +1265,33 @@ function Workspace({ id }: { id: string }) {
             ]),
           )}
           previousRound={latestRound(loadedMatches)}
+          league={
+            league
+              ? {
+                  round: (status.current_round ?? 0) + 1,
+                  flags: status.league_flags?.next ?? {},
+                }
+              : undefined
+          }
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'league-window' && (
+        <RoundWindowDialog tid={id} round={dialog.round} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'league-close' && (
+        <CloseRoundDialog
+          tid={id}
+          round={dialog.round}
+          matches={matches}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'league-regenerate' && (
+        <RegenerateDialog
+          tid={id}
+          round={dialog.round}
+          status={status}
           onClose={() => setDialog(null)}
         />
       )}

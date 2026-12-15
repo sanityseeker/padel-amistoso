@@ -19,7 +19,7 @@ import type {
   SetDecider,
   SetMatchFormatBody,
 } from '../../types';
-import { canScoreSets, type Ctx } from './scoring';
+import { canScoreSets, setsOnly, type Ctx } from './scoring';
 import { useSetFormat } from './useScoreActions';
 import { Notice } from '../../ui/Notice';
 
@@ -54,13 +54,15 @@ export function MatchFormat({
   const [message, setMessage] = useState('');
   const [open, { toggle }] = useDisclosure(false);
   const mex = ctx === 'mex';
+  // A league match is always scored in sets: only its third-set decider can change.
+  const league = setsOnly(ctx);
 
   const apply = async (reset: boolean) => {
     setMessage('');
     const next: Partial<FormatOverride> = reset
       ? {}
       : {
-          mode: mode === 'default' || mex ? null : mode,
+          mode: mode === 'default' || mex || league ? null : mode,
           decider: decider === 'default' || mex ? null : decider,
           points_target: mex && Number(target) !== totalPoints ? Number(target) : null,
         };
@@ -115,19 +117,23 @@ export function MatchFormat({
         <Stack gap="sm" mt="sm">
           {!mex && canScoreSets(ctx) && (
             <>
-              <Text size="xs" c="dimmed">
-                {tx('Score entry')}
-              </Text>
-              <SegmentedControl
-                fullWidth
-                value={mode}
-                onChange={(v) => setMode(v as InputFormat | 'default')}
-                data={[
-                  { value: 'default', label: tx('Tournament default') },
-                  { value: 'points', label: tx('Points') },
-                  { value: 'sets', label: tx('Sets') },
-                ]}
-              />
+              {!league && (
+                <>
+                  <Text size="xs" c="dimmed">
+                    {tx('Score entry')}
+                  </Text>
+                  <SegmentedControl
+                    fullWidth
+                    value={mode}
+                    onChange={(v) => setMode(v as InputFormat | 'default')}
+                    data={[
+                      { value: 'default', label: tx('Tournament default') },
+                      { value: 'points', label: tx('Points') },
+                      { value: 'sets', label: tx('Sets') },
+                    ]}
+                  />
+                </>
+              )}
               <Text size="xs" c="dimmed">
                 {tx('Deciding third set')}
               </Text>

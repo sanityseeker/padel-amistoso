@@ -1,5 +1,17 @@
-import { NumberInput, SimpleGrid, Stack, Text } from '@mantine/core';
+import {
+  Group,
+  Input,
+  NumberInput,
+  SegmentedControl,
+  SimpleGrid,
+  Slider,
+  Stack,
+  Switch,
+  Text,
+} from '@mantine/core';
+import { useEffect, useState } from 'react';
 import { t as tx, useLocale } from '../../i18n';
+import type { LeagueConfig } from '../../types';
 
 // Every Mexicano scoring and pairing knob. The create form sends them with the new tournament and the
 // settings drawer sends them to PATCH /mex/settings; both use these fields, so the two cannot drift.
@@ -44,12 +56,12 @@ interface Field {
   max?: number;
   step: number;
 }
-interface Group {
+interface FieldGroup {
   title: string;
   fields: Field[];
 }
 
-const GROUPS: Group[] = [
+const GROUPS: FieldGroup[] = [
   {
     title: 'Scoring',
     fields: [
@@ -158,14 +170,20 @@ const GROUPS: Group[] = [
 ];
 
 // `fixedTeams` hides the partner balance weight: it only matters when partners are paired every round.
+// `league` keeps only the pairing knobs: a league scores 3/1/0 points per match, so the points
+// modifiers (win bonus, loss discount, rival strength) do not apply.
+// A league of fixed sides (1v1, fixed pairs) has no pairing weights either: its matching uses the
+// skill gap and one balance (PairingBalance).
 export function MexicanoOptionFields({
   value,
   onChange,
   fixedTeams = false,
+  league = false,
 }: {
   value: MexicanoOptions;
   onChange: (next: MexicanoOptions) => void;
   fixedTeams?: boolean;
+  league?: boolean;
 }) {
   useLocale();
   return (
@@ -181,27 +199,233 @@ export function MexicanoOptionFields({
         value={value.skill_gap}
         onChange={(v) => onChange({ ...value, skill_gap: v === '' ? '' : Number(v) })}
       />
-      {GROUPS.map((group) => (
-        <Stack key={group.title} gap="xs">
-          <Text variant="eyebrow">{tx(group.title)}</Text>
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-            {group.fields
-              .filter((f) => !(fixedTeams && f.key === 'partner_balance_weight'))
-              .map((f) => (
-                <NumberInput
-                  key={f.key}
-                  label={tx(f.label)}
-                  description={tx(f.hint)}
-                  min={f.min}
-                  max={f.max}
-                  step={f.step}
-                  value={value[f.key]}
-                  onChange={(v) => onChange({ ...value, [f.key]: v === '' ? 0 : Number(v) })}
-                />
-              ))}
-          </SimpleGrid>
-        </Stack>
-      ))}
+      {GROUPS.filter((group) => !league || (group.title === 'Pairing' && !fixedTeams)).map(
+        (group) => (
+          <Stack key={group.title} gap="xs">
+            <Text variant="eyebrow">{tx(group.title)}</Text>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+              {group.fields
+                .filter((f) => !(fixedTeams && f.key === 'partner_balance_weight'))
+                .map((f) => (
+                  <NumberInput
+                    key={f.key}
+                    label={tx(f.label)}
+                    description={tx(f.hint)}
+                    min={f.min}
+                    max={f.max}
+                    step={f.step}
+                    value={value[f.key]}
+                    onChange={(v) => onChange({ ...value, [f.key]: v === '' ? 0 : Number(v) })}
+                  />
+                ))}
+            </SimpleGrid>
+          </Stack>
+        ),
+      )}
+    </Stack>
+  );
+}
+
+// ---- Mexicano League ----------------------------------------------------------------------------
+
+/** League settings the create and convert forms send as `league_config` (LeagueConfig). */
+export const LEAGUE_DEFAULTS: LeagueConfig = {
+  win_points: 3,
+  third_set_loss_points: 1,
+  loss_points: 0,
+  best_of: 3,
+  games_per_set: 6,
+  decider: 'full_set',
+  min_participation_pct: 0,
+  walkover_win_counts: false,
+  pairing_game_diff_weight: 0.1,
+  pairing_closeness: 0,
+};
+
+const BALANCE_STEP = 25;
+const BALANCE_HINTS = [
+  'Always a new opponent. A rematch happens only when no new opponent is left.',
+  'Mostly new opponents. A rematch happens when it makes the matches much closer.',
+  'Both count. An opponent from some rounds ago can return for a closer match.',
+  'Mostly opponents of a similar level. A rematch in the next round is rare.',
+  'Always the nearest level. The same match can happen in consecutive rounds.',
+];
+
+/** Leagues in singles or with fixed pairs: new opponents against opponents of a similar level.
+ *  `onChange` fires when the handle is released. */
+export function PairingBalance({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  disabled?: boolean;
+}) {
+  useLocale();
+  const [shown, setShown] = useState(value);
+  useEffect(() => setShown(value), [value]);
+  const hint = tx(BALANCE_HINTS[Math.round(shown / BALANCE_STEP)]!);
+  return (
+    <Stack gap="xs" data-testid="pairing-balance">
+      <Slider
+        min={0}
+        max={100}
+        step={BALANCE_STEP}
+        marks={BALANCE_HINTS.map((_, i) => ({ value: i * BALANCE_STEP }))}
+        label={null}
+        thumbLabel={tx('Balance between new opponents and similar level')}
+        thumbProps={{ 'aria-valuetext': hint }}
+        disabled={disabled}
+        value={shown}
+        onChange={setShown}
+        onChangeEnd={onChange}
+      />
+      <Group justify="space-between" gap="sm" wrap="nowrap">
+        <Text size="sm" fw={600}>
+          {tx('New opponents')}
+        </Text>
+        <Text size="sm" fw={600} ta="right">
+          {tx('Similar level')}
+        </Text>
+      </Group>
+      <Text size="sm">{hint}</Text>
+      <Text size="xs" c="dimmed">
+        {tx('The level comes from the league results, and from the rating before the first match.')}
+      </Text>
+    </Stack>
+  );
+}
+
+/** Shared by the create form and the settings drawer. */
+export function WalkoverWinSwitch({
+  checked,
+  onChange,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Switch
+      label={tx('Count walkover wins in the standings')}
+      description={tx(
+        'Off: a walkover does not change the winner’s points, record or average. The side that did not play always gets a loss.',
+      )}
+      checked={checked}
+      disabled={disabled}
+      onChange={(e) => onChange(e.currentTarget.checked)}
+    />
+  );
+}
+
+// The match format and the standings points of a league: full matches in sets, 3/1/0 by default.
+export function LeagueOptionFields({
+  value,
+  onChange,
+  fixedSides,
+}: {
+  value: LeagueConfig;
+  onChange: (next: LeagueConfig) => void;
+  /** Singles or fixed pairs: the pairing balance applies. */
+  fixedSides: boolean;
+}) {
+  useLocale();
+  const set = (key: keyof LeagueConfig, v: number | string) =>
+    onChange({ ...value, [key]: v === '' ? 0 : Number(v) });
+  return (
+    <Stack gap="md" data-testid="league-options">
+      {fixedSides && (
+        <>
+          <Text variant="eyebrow">{tx('Opponents')}</Text>
+          <PairingBalance
+            value={value.pairing_closeness}
+            onChange={(pairing_closeness) => onChange({ ...value, pairing_closeness })}
+          />
+        </>
+      )}
+      <Text variant="eyebrow">{tx('Match format')}</Text>
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+        <Input.Wrapper label={tx('Best of')}>
+          <SegmentedControl
+            fullWidth
+            mt={4}
+            aria-label={tx('Best of')}
+            value={String(value.best_of)}
+            onChange={(v) => onChange({ ...value, best_of: v === '1' ? 1 : 3 })}
+            data={[
+              { value: '1', label: tx('1 set') },
+              { value: '3', label: tx('3 sets') },
+            ]}
+          />
+        </Input.Wrapper>
+        <NumberInput
+          label={tx('Games per set')}
+          min={1}
+          max={9}
+          allowDecimal={false}
+          value={value.games_per_set}
+          onChange={(v) => set('games_per_set', v)}
+        />
+      </SimpleGrid>
+      <Input.Wrapper
+        label={tx('Deciding set')}
+        description={tx('A match tie-break is first to 10, win by 2.')}
+      >
+        <SegmentedControl
+          fullWidth
+          mt={4}
+          aria-label={tx('Deciding set')}
+          value={value.decider}
+          onChange={(v) =>
+            onChange({ ...value, decider: v === 'match_tiebreak' ? 'match_tiebreak' : 'full_set' })
+          }
+          data={[
+            { value: 'full_set', label: tx('Full set') },
+            { value: 'match_tiebreak', label: tx('Match tie-break') },
+          ]}
+        />
+      </Input.Wrapper>
+      <Text variant="eyebrow">{tx('Standings points')}</Text>
+      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+        <NumberInput
+          label={tx('Win')}
+          min={0}
+          allowDecimal={false}
+          value={value.win_points}
+          onChange={(v) => set('win_points', v)}
+        />
+        <NumberInput
+          label={tx('Loss in the deciding set')}
+          min={0}
+          allowDecimal={false}
+          value={value.third_set_loss_points}
+          onChange={(v) => set('third_set_loss_points', v)}
+        />
+        <NumberInput
+          label={tx('Loss')}
+          min={0}
+          allowDecimal={false}
+          value={value.loss_points}
+          onChange={(v) => set('loss_points', v)}
+        />
+      </SimpleGrid>
+      <NumberInput
+        label={tx('Minimum participation (%)')}
+        description={tx(
+          'Players with fewer matches than this share of the busiest player rank after the others. 0 is off.',
+        )}
+        min={0}
+        max={100}
+        allowDecimal={false}
+        value={value.min_participation_pct}
+        onChange={(v) => set('min_participation_pct', v)}
+      />
+      <WalkoverWinSwitch
+        checked={value.walkover_win_counts}
+        onChange={(walkover_win_counts) => onChange({ ...value, walkover_win_counts })}
+      />
     </Stack>
   );
 }

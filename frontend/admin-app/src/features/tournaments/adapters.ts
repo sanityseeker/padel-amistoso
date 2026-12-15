@@ -64,6 +64,10 @@ export function matchFlags(m: Match, settings: TvSettings, ctx: Ctx): MatchFlag[
   const flags: MatchFlag[] = [];
   if (m.walkover)
     flags.push({ key: 'wo', label: tx('Walkover'), tone: 'neutral', variant: 'outline' });
+  if (m.postponed && m.status !== 'completed')
+    flags.push({ key: 'postponed', label: tx('Postponed'), tone: 'warning', variant: 'outline' });
+  if (m.player_unavailable)
+    flags.push({ key: 'unavailable', label: tx("A player can't play"), tone: 'danger' });
   if (m.disputed)
     flags.push({
       key: 'dispute',
@@ -136,6 +140,8 @@ export function toPlayerMatchView(
   const ready = (m.team1_ids?.length ?? 0) > 0 && (m.team2_ids?.length ?? 0) > 0;
   if (m.disputed || m.format_review)
     flags.push({ key: 'review', label: tx('Needs review'), tone: 'warning' });
+  if (m.postponed && m.status !== 'completed')
+    flags.push({ key: 'postponed', label: tx('Postponed'), tone: 'warning', variant: 'outline' });
   flags.push(
     !ready && !m.score
       ? { key: 'tbd', label: tx('Waiting for your opponent'), tone: 'neutral' }
@@ -187,5 +193,11 @@ export function toStandingRows(rows: Standing[]): StandingRow[] {
     pointsFor: p.points_for,
     pointsAgainst: p.points_against,
     pointDiff: p.point_diff,
+    leaguePoints: p.league_points,
+    pointsPerMatch: p.points_per_match,
+    setDiff: p.set_diff,
+    gameDiff: p.game_diff,
+    absences: p.absences,
+    qualified: p.qualified,
   }));
 }

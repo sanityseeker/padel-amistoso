@@ -1,5 +1,11 @@
 import { ActionIcon, Button, Menu } from '@mantine/core';
-import { IconChevronDown, IconKey, IconLogout, IconSettings } from '@tabler/icons-react';
+import {
+  IconChevronDown,
+  IconHelpCircle,
+  IconKey,
+  IconLogout,
+  IconSettings,
+} from '@tabler/icons-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { profileInitials, usePlayerSession } from '../player/session';
@@ -89,6 +95,9 @@ function PlayerMenu({ compact }: { compact: boolean }) {
             {page.short}
           </Menu.Item>
         ))}
+        <Menu.Item component={Link} to="/guide/players" leftSection={<IconHelpCircle size={16} />}>
+          {tx('Guide')}
+        </Menu.Item>
         <Menu.Divider />
         <Menu.Item
           component={Link}

@@ -12,9 +12,10 @@ import { useDemoAccount } from '../../useDemoAccount';
 import { InfoSectionButton } from '../info/EloInfo';
 import { CreateLobby } from '../lobbies/CreateLobby';
 import classes from './Create.module.css';
-import { TournamentForm, type TournamentKind } from './TournamentForm';
+import { TournamentForm } from './TournamentForm';
+import type { FormatChoice } from './rules';
 
-const FORMATS: { value: TournamentKind | 'lobby'; label: string; hint: string }[] = [
+const FORMATS: { value: FormatChoice; label: string; hint: string }[] = [
   {
     value: 'group_playoff',
     label: 'Group + Play-off',
@@ -24,6 +25,11 @@ const FORMATS: { value: TournamentKind | 'lobby'; label: string; hint: string }[
     value: 'mexicano',
     label: 'Mexicano + Play-offs',
     hint: 'New pairings every round from the standings, then optional play-offs.',
+  },
+  {
+    value: 'league',
+    label: 'Dynamic League',
+    hint: 'One round per week or so, with full matches in sets. The standings decide the opponents.',
   },
   { value: 'playoff', label: 'Play-offs', hint: 'A knockout bracket from the first match.' },
   { value: 'lobby', label: 'Lobby', hint: 'A sign-up page; convert it into a tournament later.' },
@@ -39,7 +45,7 @@ export function NewTournamentPage() {
   const requested = params.get('type');
   const from = params.get('from');
   const kind = FORMATS.some((f) => f.value === requested && !(demo && f.value === 'lobby'))
-    ? (requested as TournamentKind | 'lobby')
+    ? (requested as FormatChoice)
     : 'group_playoff';
   const lobby = useQuery({
     queryKey: ['admin', 'lobby', from, 'detail'],
@@ -116,7 +122,8 @@ export function NewTournamentPage() {
         ) : (
           <TournamentForm
             key={`${current}-${from ?? ''}`}
-            kind={current}
+            kind={current === 'league' ? 'mexicano' : current}
+            league={current === 'league'}
             lobby={from && lobby.data ? lobby.data : undefined}
           />
         )}

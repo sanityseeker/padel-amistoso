@@ -17,6 +17,30 @@ these modules.
 - `mexicano/`: `grouping.py` (pairing, skill gap, repeat avoidance), `scoring.py` (win
   bonus, strength weighting, loss discount), `sit_outs.py`. The README explains the
   tuning knobs.
+- `mexicano/league.py`: `MexicanoLeague(MexicanoTournament)`, the League mode (README and
+  UI: "Dynamic League"). It stays `type="mex"`; test the mode with `isinstance`. Rules:
+  - It overrides base hooks, so keep them in sync: `_round_pool()` (available, unflagged
+    players; the pairing/leave-out pool), `_register_sit_outs()`, `add_player()`.
+  - Partner/opponent history is tagged with `match.round_number`, not the current round
+    (`_update_history`/`_revert_history` take a round), because postponed matches are
+    scored rounds later.
+  - Standings, credits and repeat history are derived by `_recompute()` after every
+    score/clear/close/regenerate. Never update them incrementally.
+  - `team_mode` pairing (1v1, fixed pairs) is one matching per round in
+    `mexicano/league_pairing.py` (`RoundMatcher`, pure, ids only), not the group
+    optimizer. Strict cost order: rematch, back-to-back, meetings, last round, skill gap,
+    closeness; plus a lookahead. `LeagueConfig.pairing_closeness` > 0 replaces that order with one
+    price per pair (`_blended_cost`, whole numbers so that ties stay ties) and turns the lookahead
+    off; proposals are then ranked by `RoundMatcher.price`, not the session weights. It enters through `_form_team_groups()` (draft,
+    regenerate) and `_collect_proposals()` (proposals). Never add a pairing path around it.
+  - Individual 2v2 keeps `grouping.py`; `_schemes_for()` and `_break_exact_repeats()` stop
+    exact repeats (`_met_matches`, derived in `_rebuild_history()`).
+  - Walkovers: the loser always gets the loss; the winner's totals skip it unless
+    `LeagueConfig.walkover_win_counts`. They never count in pairing strength: `_estimated_scores()` and
+    `_balance_scores()` use the `rated_*` fields of `LeagueStats`, as per-match averages.
+  - Pickle compatibility: new attributes get defaults in `MexicanoLeague.__getattr__`;
+    new `LeagueConfig` fields need a default (its `__setstate__` fills them); new `Match`
+    fields need a `state.setdefault` in `Match.__setstate__` (as `postponed`).
 - `pairing.py`: shared 2v2 pairing + partner/opponent history utilities.
 - `set_format.py`: set-score arithmetic, including the third-set decider (full set or
   match tie-break to 10).

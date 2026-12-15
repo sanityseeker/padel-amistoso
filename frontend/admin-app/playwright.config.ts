@@ -8,7 +8,7 @@ process.env.AMISTOSO_E2E_DATA_DIR ??= mkdtempSync(join(tmpdir(), 'amistoso-admin
 const dataDir = process.env.AMISTOSO_E2E_DATA_DIR;
 const demoDir = mkdtempSync(join(tmpdir(), 'amistoso-admin-e2e-demo-'));
 const testPort = Number(process.env.AMISTOSO_E2E_PORT ?? 8011);
-const server = (port: number, dir: string, extra: Record<string, string> = {}) => ({
+export const server = (port: number, dir: string, extra: Record<string, string> = {}) => ({
   command: `../../.venv/bin/python -m uvicorn backend.api:app --app-dir ../.. --host 127.0.0.1 --port ${port}`,
   url: `http://127.0.0.1:${port}/api/config`,
   reuseExistingServer: false,

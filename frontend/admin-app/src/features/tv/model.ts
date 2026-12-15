@@ -10,6 +10,7 @@ export interface TvMeta {
   id: string;
   name: string;
   type: 'mexicano' | 'group_playoff' | 'playoff';
+  league?: boolean;
   alias: string | null;
   sport: string;
   phase: string;
@@ -51,6 +52,8 @@ export interface TvLive {
   rounds?: {
     current_matches: Match[];
     all_matches: Match[];
+    /** Mexicano League: postponed matches of earlier rounds, still open. */
+    postponed?: Match[];
     breakdowns?: Record<string, Record<string, Breakdown>>;
   };
   playoffs: Playoffs;
@@ -108,10 +111,10 @@ export const isTbd = (m: Pick<Match, 'team1' | 'team2'>) =>
   !m.team1?.join('').trim() || !m.team2?.join('').trim();
 
 /** The scoring context of a match shown in one section. */
-export function ctxOf(kind: TvMeta['type'], playoffs: boolean): Ctx {
+export function ctxOf(kind: TvMeta['type'], playoffs: boolean, league = false): Ctx {
   if (kind === 'group_playoff') return playoffs ? 'gp-playoff' : 'gp-group';
   if (kind === 'playoff') return 'po-playoff';
-  return playoffs ? 'mex-playoff' : 'mex';
+  return playoffs ? 'mex-playoff' : league ? 'mex-league' : 'mex';
 }
 
 export const asPlayerMatch = (m: Match) => m as PlayerMatch;

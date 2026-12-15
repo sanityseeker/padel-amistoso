@@ -1,3 +1,4 @@
+import { roundsTitle } from '../../api';
 import { t as tx, localeTag } from '../../i18n';
 import { formatRoundLabel } from '../../roundLabel';
 import type { Match, MatchData, Standing, Score, TournamentStatus, TvSettings } from '../../types';
@@ -519,7 +520,7 @@ export function buildReport(args: {
     }
     if (options.history) body += history(tx('Match history'), groupMatches, ctx);
   } else if (prefix === 'mex') {
-    body += `<h2>${esc(tx('Mexicano rounds'))}</h2><p class="muted">${esc(count(roundMatches))}</p>`;
+    body += `<h2>${esc(roundsTitle(status.mode === 'league'))}</h2><p class="muted">${esc(count(roundMatches))}</p>`;
     body += `<h3>${esc(tx('Leaderboard'))}</h3>${leaderboardTable(status.leaderboard ?? [], status, ctx.teams, withElo)}`;
     if (options.history) body += history(tx('Match history'), roundMatches, ctx);
   }

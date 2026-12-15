@@ -25,10 +25,27 @@ import json
 import logging
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from typing import TYPE_CHECKING
 
+from ..tournaments import MexicanoLeague
 from .db import get_db
 
+if TYPE_CHECKING:
+    from py_vapid import Vapid
+
 logger = logging.getLogger(__name__)
+
+# How long the push service keeps a message for a phone it cannot reach (asleep, no signal).
+# Without a TTL the message is dropped at once. Four hours: "your match is ready" is useless later.
+DEFAULT_TTL_SECONDS = 4 * 60 * 60
+# League rounds last days, so their messages stay useful longer.
+LEAGUE_TTL_SECONDS = 3 * 24 * 60 * 60
+
+
+def push_ttl(data: dict) -> int:
+    """Seconds a push for this tournament waits for a phone that cannot be reached."""
+    return LEAGUE_TTL_SECONDS if isinstance(data.get("tournament"), MexicanoLeague) else DEFAULT_TTL_SECONDS
+
 
 # ────────────────────────────────────────────────────────────────────────────
 # VAPID key management
@@ -234,7 +251,21 @@ def get_subscriptions_for_players(tournament_id: str, player_ids: set[str]) -> l
 # ────────────────────────────────────────────────────────────────────────────
 
 
-def _do_send_push(subscription_info: dict, payload: str) -> None:
+def _load_vapid_key(private_key: str) -> Vapid:
+    """Build the signing key from PEM text, or from a base64 raw/DER key.
+
+    ``webpush`` takes a string as a file path or a base64 key and rejects PEM text, so it
+    must get a ``Vapid`` object. Escaped newlines (common in env files) are accepted.
+    """
+    from py_vapid import Vapid
+
+    text = private_key.replace("\\n", "\n").strip()
+    if text.startswith("-----BEGIN"):
+        return Vapid.from_pem(text.encode())
+    return Vapid.from_string(text)
+
+
+def _do_send_push(subscription_info: dict, payload: str, ttl: int = DEFAULT_TTL_SECONDS) -> None:
     """Blocking push send — runs in the thread pool.
 
     Handles 404/410 (subscription expired) by removing the stale record.
@@ -249,12 +280,15 @@ def _do_send_push(subscription_info: dict, payload: str) -> None:
         webpush(
             subscription_info=subscription_info,
             data=payload,
-            vapid_private_key=_vapid_private_pem,
+            vapid_private_key=_load_vapid_key(_vapid_private_pem or ""),
             vapid_claims={"sub": _vapid_claims_contact},
+            ttl=ttl,
+            # Android holds back "normal" messages while the phone sleeps.
+            headers={"Urgency": "high"},
         )
     except WebPushException as exc:
-        status = getattr(exc, "response", None)
-        status_code = getattr(status, "status_code", 0) if status else 0
+        # No truth test on the response: ``requests`` makes every 4xx/5xx response falsy.
+        status_code = getattr(getattr(exc, "response", None), "status_code", 0)
         if status_code in (404, 410):
             endpoint = subscription_info.get("endpoint", "")
             _remove_subscription_by_endpoint(endpoint)
@@ -272,6 +306,7 @@ def send_push_to_players(
     body: str,
     url: str | None = None,
     tag: str | None = None,
+    ttl: int = DEFAULT_TTL_SECONDS,
 ) -> None:
     """Send a push notification to specific players in a tournament.
 
@@ -285,6 +320,7 @@ def send_push_to_players(
         body: Notification body text.
         url: Optional URL to open when the notification is clicked.
         tag: Optional tag to collapse repeated notifications.
+        ttl: Seconds the push service keeps the message for an unreachable device.
     """
     if not is_push_available() or not player_ids:
         return
@@ -303,7 +339,7 @@ def send_push_to_players(
     )
 
     for _pid, sub_info in subs:
-        _push_executor.submit(_do_send_push, sub_info, payload)
+        _push_executor.submit(_do_send_push, sub_info, payload, ttl)
 
 
 def send_push_to_tournament(
@@ -312,6 +348,7 @@ def send_push_to_tournament(
     body: str,
     url: str | None = None,
     tag: str | None = None,
+    ttl: int = DEFAULT_TTL_SECONDS,
 ) -> None:
     """Send a push notification to ALL subscribers of a tournament.
 
@@ -334,7 +371,7 @@ def send_push_to_tournament(
     )
 
     for _pid, sub_info in subs:
-        _push_executor.submit(_do_send_push, sub_info, payload)
+        _push_executor.submit(_do_send_push, sub_info, payload, ttl)
 
 
 # ────────────────────────────────────────────────────────────────────────────

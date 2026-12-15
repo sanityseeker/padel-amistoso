@@ -55,6 +55,7 @@ from .helpers import (
     _serialize_match,
     _tennis_sets_to_scores,
     _tv_default_decider,
+    is_league_round_match,
 )
 from .schemas import (
     ClearMatchResponse,
@@ -154,6 +155,13 @@ def _apply_score_to_tournament(
         ValueError / RuntimeError / KeyError: from the engine or the decider
             validation; callers map these to HTTP 400.
     """
+    t = data["tournament"]
+    if is_league_round_match(t, match):
+        # League: full matches in sets, strictly validated by the engine.
+        if sets is None:
+            raise ValueError("League matches are scored in sets; points scores are not accepted")
+        t.record_result_sets(match.id, [tuple(s) for s in sets], _effective_decider(data, match))
+        return match.score
     decider: SetDecider | None = None
     if sets is not None:
         decider = _effective_decider(data, match)
@@ -162,7 +170,6 @@ def _apply_score_to_tournament(
         score = (total1, total2)
         if len(sets) == 3:
             third_set_loss = True
-    t = data["tournament"]
     tournament_type = data.get("type", "")
 
     if tournament_type == TournamentType.MEXICANO.value:
@@ -202,9 +209,15 @@ def _is_mexicano_round_match(data: dict, match: Match) -> bool:
 
 
 def _check_mexicano_round_sum(data: dict, match: Match, score1: int, score2: int) -> None:
-    """Raise 400 unless a Mexicano round score sums to the match's points target."""
+    """Raise 400 unless a Mexicano round score sums to the match's points target.
+
+    League matches have no points target (the sum check does not apply); they
+    are corrected in sets only, so a points correction is rejected.
+    """
     if not _is_mexicano_round_match(data, match):
         return
+    if is_league_round_match(data["tournament"], match):
+        raise HTTPException(400, "League matches are corrected in sets")
     target = data["tournament"]._points_target_for(match)
     if score1 + score2 != target:
         raise HTTPException(400, f"Scores must sum to {target}, got {score1} + {score2} = {score1 + score2}")
@@ -827,12 +840,18 @@ async def set_match_format(
         if match.disputed:
             raise HTTPException(409, "Resolve the dispute before changing the format")
 
-        is_mex_round = _is_mexicano_round_match(data, match)
+        is_league = is_league_round_match(t, match)
+        # A league round match behaves like a set-scored match, not a points round.
+        is_mex_round = _is_mexicano_round_match(data, match) and not is_league
         body = req.override
         new_mode = InputFormat(body.mode) if body and body.mode else None
         new_target = body.points_target if body else None
         new_decider = SetDecider(body.decider) if body and body.decider else None
 
+        if is_league and new_mode == InputFormat.POINTS:
+            raise HTTPException(400, "League matches are scored in sets only")
+        if is_league and new_target is not None:
+            raise HTTPException(400, "League matches have no points target")
         if new_mode == InputFormat.SETS and is_mex_round:
             raise HTTPException(400, "Mexicano round matches are scored in points only")
         if new_target is not None and not is_mex_round:
@@ -860,7 +879,8 @@ async def set_match_format(
         if not is_mex_round and match.sets and match.score is not None:
             # The stored set score keeps the decider it was recorded under;
             # compare that with what the match would use after this change.
-            decider_after = new_decider or _tv_default_decider(data)
+            default_decider = t.league_config.decider if is_league else _tv_default_decider(data)
+            decider_after = new_decider or default_decider
             if match_decider(match) != decider_after:
                 if len(match.sets) == 3:
                     if not req.sets:

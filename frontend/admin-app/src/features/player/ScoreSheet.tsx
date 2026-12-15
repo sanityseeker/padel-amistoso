@@ -31,9 +31,12 @@ export function ScoreSheet({
   useLocale();
   const client = useQueryClient();
   const decider = match.effective_decider || data.tv.set_decider || 'full_set';
+  // League matches take sets only.
+  const league = data.context === 'mex-league';
   const defaultMode: InputFormat =
-    (match.format_override?.mode || data.tv.score_mode[data.context]) === 'sets' &&
-    data.setsAvailable
+    league ||
+    ((match.format_override?.mode || data.tv.score_mode[data.context]) === 'sets' &&
+      data.setsAvailable)
       ? 'sets'
       : 'points';
   // A correction starts from the score the other side submitted, in the format it was entered in.
@@ -115,10 +118,11 @@ export function ScoreSheet({
           .filter(Boolean)
           .join(' · ')}
         rules={{
-          modes: data.setsAvailable ? ['points', 'sets'] : ['points'],
+          modes: league ? ['sets'] : data.setsAvailable ? ['points', 'sets'] : ['points'],
           defaultMode,
-          total: match.effective_points_target ?? 0,
+          total: league ? 0 : (match.effective_points_target ?? 0),
           decider,
+          shape: league ? data.shape : undefined,
         }}
         initial={initial}
         initialMode={initialMode}

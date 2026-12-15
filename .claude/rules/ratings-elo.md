@@ -39,6 +39,12 @@ paths:
   `routes_player_cards.py`: wider-scope cards for signed-in viewers.
 - `api/leaderboard_cache.py`: leaderboard caching.
 
+League (Mexicano League): matches are sets, so they get the full sets weight (no
+points-length factor). Walkovers (`match.walkover`, also from closing a round) are never
+rated; `_elo_after_score` skips them. A postponed match is rated when its score is
+entered, at its `scored_at`; if a player already has a later rated row, the community is
+replayed (`rate_new_match` returns False).
+
 Rules: a club/community/sport limit on a leaderboard must also filter each participant's
 match history and stats. Live-derive club numbers from `player_elo_log`. Do not read
 stale snapshot tables.

@@ -385,37 +385,36 @@ function EntryView({
       <Paper p="md" variant="court-panel">
         <Stack gap="xs">
           <Text variant="eyebrow">{tx('Your passphrase')}</Text>
-          <Group justify="space-between" wrap="nowrap" gap="sm">
-            <Text
-              ff="monospace"
-              fw={700}
-              fz="clamp(1.25rem, 5vw, 1.75rem)"
-              style={{ overflowWrap: 'anywhere' }}
-              data-testid="entry-passphrase"
-            >
-              {entry.passphrase}
-            </Text>
-            <Group gap="xs" wrap="nowrap">
-              <CopyButton value={entry.passphrase}>
-                {({ copied, copy }) => (
-                  <Button
-                    onClick={copy}
-                    leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-                  >
-                    {copied ? tx('Copied') : tx('Copy')}
-                  </Button>
-                )}
-              </CopyButton>
-              {entry.token && (
+          {/* The words get the whole width, so a line breaks only at a hyphen, never inside a word. */}
+          <Text
+            ff="monospace"
+            fw={700}
+            fz="clamp(1.25rem, 5vw, 1.75rem)"
+            style={{ overflowWrap: 'break-word' }}
+            data-testid="entry-passphrase"
+          >
+            {entry.passphrase}
+          </Text>
+          <Group gap="xs">
+            <CopyButton value={entry.passphrase}>
+              {({ copied, copy }) => (
                 <Button
-                  variant="default"
-                  leftSection={<IconQrcode size={16} />}
-                  onClick={() => setQr(true)}
+                  onClick={copy}
+                  leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
                 >
-                  {tx('QR code')}
+                  {copied ? tx('Copied') : tx('Copy')}
                 </Button>
               )}
-            </Group>
+            </CopyButton>
+            {entry.token && (
+              <Button
+                variant="default"
+                leftSection={<IconQrcode size={16} />}
+                onClick={() => setQr(true)}
+              >
+                {tx('QR code')}
+              </Button>
+            )}
           </Group>
           {entry.passphrase_differs_from_profile && (
             <Text size="sm" c="dimmed">

@@ -15,6 +15,10 @@ class GroupingMixin:
     # Shared pairing schemes — delegated to the pairing module.
     _PAIRING_SCHEMES = pairing_mod.PAIRING_SCHEMES_4
 
+    def _schemes_for(self, group: list[Player]) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+        """The 2v2 splits that may be used for *group* (a hook; the league drops exact repeats)."""
+        return self._PAIRING_SCHEMES
+
     def _snake_draft_groups(self, playing: list[Player]) -> list[list[Player]]:
         """Split a ranked player list into groups of 4 using a snake draft."""
         n_groups = len(playing) // 4
@@ -131,7 +135,7 @@ class GroupingMixin:
             return [group[0]], [group[1]]
         estimated_scores = self._estimated_scores()
         candidates = []
-        for (a, b), (c, d) in self._PAIRING_SCHEMES:
+        for (a, b), (c, d) in self._schemes_for(group):
             t1 = [group[a], group[b]]
             t2 = [group[c], group[d]]
             gap_excess = self._team_pair_gap_excess(t1, estimated_scores) + self._team_pair_gap_excess(
@@ -151,15 +155,17 @@ class GroupingMixin:
         best = [(t1, t2) for rep, t1, t2 in filtered if rep == min_repeats]
         return random.choice(best)
 
-    def _min_group_imbalance(self, group: list[Player]) -> int:
+    def _balance_scores(self) -> dict[str, int | float]:
+        """Scores the group balance is measured with (League: projected from averages)."""
+        return self.scores
+
+    def _min_group_imbalance(self, group: list[Player]) -> int | float:
         """Minimum achievable score imbalance for a single group."""
+        scores = self._balance_scores()
         if len(group) == 2:
-            return abs(self.scores[group[0].id] - self.scores[group[1].id])
+            return abs(scores[group[0].id] - scores[group[1].id])
         return min(
-            abs(
-                sum(self.scores[p.id] for p in [group[a], group[b]])
-                - sum(self.scores[p.id] for p in [group[c], group[d]])
-            )
+            abs(sum(scores[p.id] for p in [group[a], group[b]]) - sum(scores[p.id] for p in [group[c], group[d]]))
             for (a, b), (c, d) in self._PAIRING_SCHEMES
         )
 
@@ -334,7 +340,7 @@ class GroupingMixin:
         """Pick a pairing for a 4-player seeded group."""
         estimated_scores = self._estimated_scores()
         candidates: list[tuple[float, int, int, int, list[Player], list[Player]]] = []
-        for (a, b), (c, d) in self._PAIRING_SCHEMES:
+        for (a, b), (c, d) in self._schemes_for(group):
             t1 = [group[a], group[b]]
             t2 = [group[c], group[d]]
             gap_excess = self._team_pair_gap_excess(t1, estimated_scores) + self._team_pair_gap_excess(

@@ -38,7 +38,7 @@ export function fromTournament(t: Tournament): HubEvent {
     listed: t.public,
     sport: t.sport,
     scope: t.club_name || t.community_name,
-    format: formatType(t.type),
+    format: formatType(t.type, t.league),
     live: !finished && t.phase !== 'setup',
     finished,
     phaseLabel: t.phase,

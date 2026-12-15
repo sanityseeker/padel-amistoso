@@ -45,7 +45,7 @@ export function PastTournaments({ entries }: { entries: Entry[] }) {
             sport={entry.sport}
             title={entry.entity_name}
             meta={[
-              entry.tournament_type ? formatType(entry.tournament_type) : '',
+              entry.tournament_type ? formatType(entry.tournament_type, entry.league) : '',
               tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel'),
             ]
               .filter(Boolean)

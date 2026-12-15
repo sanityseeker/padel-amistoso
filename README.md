@@ -8,12 +8,13 @@ Torneos Amistosos is an app to organize **padel** and **tennis** events. With th
 
 Did you find a bug or unexpected behavior, or do you have a suggestion? [Open an issue on GitHub](https://github.com/sanityseeker/padel-amistoso/issues/new).
 
-The app supports three tournament formats:
+The app supports four tournament formats:
 
 | Format | Description |
 | --- | --- |
 | **Group + Play-off** | Round-robin groups, then a single-elimination or double-elimination bracket |
 | **Mexicano** | New pairings each round from the ratings, a fixed total of points per match, and optional seeded play-offs |
+| **Dynamic League** | Rounds over many weeks with full matches in sets; new opponents each round from the standings |
 | **Direct Play-offs** | No group stage: seed the players and play a bracket immediately |
 
 You can try the app on two demo sites:
@@ -44,6 +45,7 @@ This project is a prototype and it continues to change. One data scientist with 
   - [For players](#for-players)
 - [Reference](#reference) — the detailed settings and formulas
   - [Mexicano advanced settings](#mexicano-advanced-settings)
+  - [Dynamic League](#dynamic-league)
   - [Starting seeding (new tournaments)](#starting-seeding-new-tournaments)
   - [Seeding logic (play-offs)](#seeding-logic-play-offs)
   - [ELO rating system](#elo-rating-system)
@@ -141,6 +143,8 @@ When you create a tournament, select a **format** and a **sport** (Padel or Tenn
 5. In individual mode, the app puts the top players into teams (#1+#2, #3+#4, …) before the bracket starts.
 
 Mexicano has many settings for scoring and pairing. See [Mexicano advanced settings](#mexicano-advanced-settings) in the Reference section.
+
+**Dynamic League:** a league over many weeks. Each round is a match day with a deadline, the players play full matches in sets, and the standings give league points (3/1/0). See [Dynamic League](#dynamic-league).
 
 **Direct Play-offs:** there is no group stage. Seed the players in the order that you want, and play the bracket immediately.
 
@@ -434,6 +438,109 @@ An extra penalty for two partners of very different strength in one team. An exa
 
 > This setting has no effect in team mode, because the partners are fixed. In individual mode, it adds to `skill_gap`. `skill_gap` is a hard limit on court assignment. `partner_balance_weight` is a soft preference for partners of equal strength on a court.
 
+### Dynamic League
+
+A **Dynamic League** runs over weeks, not over one evening. (In the code and the API it is a variant of Mexicano: "Mexicano League".) Each round is a match day with a time window. The players arrange their matches themselves and play full matches in sets. The pairings change every round from the league standings. A league works for padel and tennis, in singles (1v1) and doubles (2v2, individual players or fixed teams). To create one, select the **Dynamic League** format in the create form (`"league": true` in `POST /api/tournaments/mexicano`). A league has no courts and no points target. You must close the last round before you end the league rounds.
+
+#### Rounds: draft, publish, close
+
+1. **Draft.** The organizer drafts the next round, optionally with a window (start and deadline). The app proposes pairings. You can choose another proposal. Players, the TV and the Player Hub do not see a draft. You cannot enter scores in a draft.
+2. **Publish.** The round becomes visible. The players of each match get a "match ready" alert (push, email or both; see [Email notifications](#email-notifications-disabled-by-default)). You can change the window of a draft or a published round.
+3. **Close.** When the window ends, the organizer closes the round. Each unplayed match needs one decision:
+   - **Postpone**: the match stays open. Its score can be entered later (by the organizer or its players), also after the next rounds. It does not block the next round, and it counts in the repeat history.
+   - **Walkover**: the chosen team wins 6-0 6-0. The side that did not play gets a loss. By default the walkover does not change the winner's record or average (see `walkover_win_counts`). A walkover does not count in ELO or in the strength estimate for pairings.
+   - **Annul**: the match is deleted. It counts nowhere.
+
+   You can also postpone an unplayed match while its round is open. You must close round N before you draft round N+1.
+
+**Automatic leave-out.** The pool of a round is the active players who are not flagged as unavailable. When the pool does not fill whole matches (for example 9 players in 2v2), the app leaves out the extra players: first the players with the most matches played, then the lowest-ranked. The workspace shows the left-out players of each round. Nothing else is recorded; a left-out player has one match fewer, and the per-match averages compensate.
+
+**Pairing.** In singles (1v1) and with fixed pairs, each round is paired as a whole (Swiss system). By default, new opponents come first. The rules apply in this order:
+
+1. Two sides that have already been paired do not meet again while the round can be paired without rematches. Postponed matches and walkovers count as a meeting. Annulled matches do not.
+2. If a rematch cannot be avoided (for example in round 8 with 8 players), the app selects the sides with the fewest meetings, then the meeting that is the longest ago. The same match in two consecutive rounds is the last resort.
+3. The app prevents violations of `skill_gap`, if it is set.
+4. The opponents are as near as possible in strength. The strength estimate of a player is (league points + `pairing_game_diff_weight` × game difference) ÷ matches played, without walkovers. A player with no played match uses ELO.
+
+The app also looks ahead: it prevents a pairing that would force a rematch in a later round. Thus 8 players can play 7 rounds without a rematch. Absences can still force one. All proposals and the regenerated rounds obey these rules, so there can be fewer proposals when few pairings are left. Opponents are a little further apart in the standings than with rematches.
+
+**New opponents or similar level.** In singles and with fixed pairs, the organizer sets the balance with a slider (`pairing_closeness`, 0 to 100). It is in the create form and in **Tournament settings → Pairing**. A change applies from the next draft or regenerated round.
+
+- `0` (the default): the rules above. A rematch occurs only when it cannot be avoided.
+- Between `0` and `100`: a rematch has a price. The app selects the pairing with the lowest total of `c × strength difference ÷ win points + (1 − c) × rematch price`, with `c` = `pairing_closeness` ÷ 100. The rematch price is the sum of `1 ÷ rounds since the meeting` for all earlier meetings. Thus a rematch of the last round is expensive, and an old one is cheap. At `50`, a rematch of the last round must make the strength difference smaller by one win per match.
+- `100`: only the strength counts. The same match can occur in consecutive rounds.
+
+Above `0`, `skill_gap` applies before the balance, and the app does not look ahead. In simulated leagues of 12 players and 8 rounds (48 matches), the mean number of rematches was 0 at `0`, 1 at `25`, 5 at `50`, 8 at `75` and 14 at `100`.
+
+In 2v2 with individual players, the app uses the Mexicano grouping and its repeat weights. The same two pairs do not play against each other again while the round can avoid it.
+
+**"I can't play".** In the Player Hub, a player can flag "I can't play" for the current round or the next round, with an optional note. The call uses the player's tournament token, never an organizer token. A flag is not possible after the player has a score in that round. When a player sets a flag, the owner and the co-editors with an email address get an email. The workspace shows the flags, and each match with a flagged player gets a "A player can't play" mark. A flag for the next round is applied when that round is drafted: the player is not in the pool. Organizers can set or clear flags for a player too.
+
+**Regenerate.** The organizer can pair the latest draft or published round again:
+- **Full**: pair all available players again. This is possible only when no match of the round has a score, a pending score or a postponement.
+- **Affected**: pair again only the players of unlocked matches that contain a flagged player (without the flagged players), plus optional extra players. All other matches stay. The leave-out rule applies to this group.
+
+In a published round, the players of the new matches get a "match ready" alert.
+
+#### Standings
+
+| Result | League points (default) |
+| --- | --- |
+| Win | 3 |
+| Loss in the deciding set | 1 |
+| Other loss | 0 |
+
+The points are configurable. The ranking order is:
+
+1. Players below the minimum participation rank below all others (if it is enabled).
+2. League points **per match**, then set difference per match, then game difference per match. When all players have the same number of matches, the totals are used instead of the averages.
+3. Buchholz (the sum of the opponents' league points), then the pairing estimate.
+
+Per-match averages make the ranking fair when players miss rounds or are left out. **Minimum participation** (`min_participation_pct`, default 0 = off): a player with fewer matches than this percentage of the matches of the busiest player ranks below the players who qualify.
+
+The standings are always derived again from the matches. A corrected, cleared or late score therefore changes the standings correctly.
+
+#### ELO
+
+League matches are full matches in sets, so they get the full ELO weight (no points-length factor). Walkovers are never rated. A postponed match is rated when its score is entered. It goes into the rating chain at that time, not at the time of its round.
+
+#### League settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `win_points` | `3` | League points for a win. |
+| `third_set_loss_points` | `1` | League points for a loss in the deciding set. Not used in best of 1. |
+| `loss_points` | `0` | League points for any other loss. |
+| `best_of` | `3` | Sets per match: 1 or 3. |
+| `games_per_set` | `6` | Games to win a set (7-5 and 7-6 are valid at 6). |
+| `decider` | `full_set` | The deciding set: `full_set` or `match_tiebreak` (to 10). |
+| `min_participation_pct` | `0` | See above. `0` disables it. |
+| `walkover_win_counts` | `false` | `false`: a walkover does not change the winner's points, record or average, but it counts for the minimum participation. `true`: it is a normal 6-0 6-0 win in the standings. You can change it at any time in **Tournament settings → Scoring**. |
+| `pairing_closeness` | `0` | Singles and fixed pairs only: `0` = new opponents first, `100` = nearest strength only. See **Pairing**. You can change it at any time in **Tournament settings → Pairing**. |
+| `pairing_game_diff_weight` | `0.1` | Weight of the game difference per match in the strength estimate used for pairings. |
+
+`num_rounds` sets the number of rounds (`0` = open-ended). The pairing settings of [Mexicano advanced settings](#mexicano-advanced-settings) apply to leagues with individual 2v2 players. In singles and with fixed pairs, only `skill_gap` and `pairing_closeness` change the pairings; `balance_tolerance`, the repeat weights, `repeat_decay` and `partner_balance_weight` do not. Courts, `total_points_per_match` and the sit-out rotation do not apply.
+
+#### League endpoints
+
+All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor (organizer JWT).
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/mexicano` with `league: true`, `league_config` | Organizer | Create a league. |
+| `POST` | `/{tid}/mex/rounds/draft` | Editor | Draft the next round (`option_id`, `window_start`, `deadline`, unix seconds). Returns the matches and `left_out_ids`. |
+| `PATCH` | `/{tid}/mex/rounds/{n}/window` | Editor | Set or clear the window of a draft or published round. |
+| `POST` | `/{tid}/mex/rounds/{n}/publish` | Editor | Publish a draft round. |
+| `POST` | `/{tid}/mex/rounds/{n}/close` | Editor | Close a published round. `resolutions`: `{match_id: {action: postpone \| walkover \| annul, winner_team}}`. |
+| `POST` | `/{tid}/mex/matches/{mid}/postpone` | Editor | Postpone an unplayed match of an open round (`postponed: false` undoes it). |
+| `POST` | `/{tid}/mex/rounds/{n}/regenerate` | Editor | Pair the latest round again (`scope: full \| affected`, `extra_ids`). |
+| `PATCH` | `/{tid}/mex/league-settings` | Editor | Change `walkover_win_counts` or `pairing_closeness` (a field that you leave out keeps its value). The standings are rebuilt. |
+| `POST` | `/{tid}/mex/rounds/{n}/flags` | Editor | Set or clear a player's "can't play" flag (`player_id`, `available`, `note`). |
+| `POST` | `/{tid}/mex/rounds/{n}/unavailable` | Player token | The player flags themselves (`available`, `note`). An organizer JWT gets 403. Rate-limited. |
+| `GET` | `/{tid}/mex/rounds/my-availability` | Player token | The player's flags for the current and the next round. |
+| `POST` | `/{tid}/mex/record-tennis` | Editor or player | Record a set score (`sets`). Players use it with their tournament token. |
+| `GET` | `/{tid}/mex/status` | Anyone | Status with `mode: "league"`, `league_config`, `round_info`, `current_round_info`, the standings. Editors also get `league_flags` and `affected_match_ids`. |
+
 ### Starting seeding (new tournaments)
 
 The create form has a **Seeding** choice. It sets the starting strength of each player. The starting strength is on the ELO scale.
@@ -685,6 +792,27 @@ Email notifications are **disabled by default**. They work when the Resend API, 
 - In `.env.example` and in the two Docker Compose files, the email values are `None` placeholders.
 - `backend/config.py` treats `None`, `null`, and empty values as not set. Thus email stays disabled.
 
+#### What players get, and how
+
+Each notification type of a tournament has its own method (**Settings → Notifications**):
+
+- **Notification and email**: both, for players who have them.
+- **Notification first**: a notification to players who turned notifications on, an email to the rest.
+- **Notification only** or **Email only**.
+- **Do not send** (automatic notifications only).
+
+| Type | Sent | Default |
+| --- | --- | --- |
+| Match ready, score to review, score disputed | Automatically | Notification and email |
+| Score confirmed, tournament finished | Automatically | Notification only |
+| Announcements | When you post one with **Notify players** on | Notification only |
+| Tournament started, next round, final results, message to players, payment reminder | When you press **Send** | Notification and email |
+| Login codes | When you press **Send** | Always email |
+
+If email is not configured on the server, automatic notifications that are not off go by push.
+
+#### Email transports
+
 The app has two email transports. It tries them in this order:
 
 1. **Resend HTTP API**, when `AMISTOSO_RESEND_API_KEY` is set. It uses HTTPS (port 443), so it also works on hosts that block SMTP ports. Bulk sends (registration announcements, payment reminders) use Resend's batch API, up to 100 emails per request.
@@ -824,10 +952,25 @@ Then open <http://localhost:8000>.
 
 ## Development
 
+### In-app guide
+
+`/guide/players` and `/guide/organizers` are public step-by-step runbooks with screenshots. The same
+content is on the Info page (`/admin/info`). Each role has a share link and a one-file HTML download.
+Each role starts with a story: one event from sign-up to the final table, stage by stage. After it
+come single tasks to look up. A story or a task opens as slides: the stages stay at the top, and the
+reader goes on with a button, a swipe, an arrow key or a tap on the ringed control. In a small space,
+the picture shows the area around that control.
+
+- The text is in `frontend/admin-app/src/features/guide/guide.json`, in English, Spanish and Russian.
+  The stories are in `stories.json` next to it. A text without a translation shows in English.
+  Write a button name as `[[English label]]`. The app shows its translation.
+- Before a release, take the screenshots again: run `npm run guide:shots` in `frontend/admin-app`.
+  The script uses an empty temporary database and sample names.
+
 ### React admin, Player Hub, and Events
 
 The admin at `/` and `/admin`, the Player Hub at `/player`, public Events at `/events`,
-the TV screen at `/tv/{slug}`, sign-up at `/register/{slug}`, and the club page at `/club/{slug}`
+the TV screen at `/tv/{slug}`, the guide at `/guide`, sign-up at `/register/{slug}`, and the club page at `/club/{slug}`
 use **React, TypeScript, Vite, and Mantine**. They call the FastAPI API and
 use the same SQLite database. FastAPI serves the built app from `frontend/admin-app/dist`;
 without a build, every page shows a short "not built" notice.

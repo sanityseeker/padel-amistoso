@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { Button, Group, Paper, Text } from '@mantine/core';
+import { Button, Group, Paper, Text, Tooltip } from '@mantine/core';
 import { IconCheck, IconMessage, IconPencil } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../../i18n';
 import type { Match, TvSettings } from '../../types';
@@ -39,6 +39,7 @@ export function MatchList({
   renderEditor,
   renderMenu,
   quick,
+  scoreLock,
   courts = true,
 }: {
   matches: Match[];
@@ -54,6 +55,9 @@ export function MatchList({
   renderMenu?: (match: Match) => ReactNode;
   /** Desktop: pending points matches show their score boxes in the row (no Score button first). */
   quick?: QuickProps;
+  /** Why a match cannot be scored yet (e.g. its league round is a draft): its score button is
+   *  disabled with this text as a tooltip. Null or absent: it can be scored. */
+  scoreLock?: (match: Match) => string | null;
   /** `false` when the tournament does not assign courts. */
   courts?: boolean;
 }) {
@@ -72,6 +76,7 @@ export function MatchList({
           onScore={onScore}
           renderMenu={renderMenu}
           quick={quick}
+          locked={scoreLock?.(m) ?? null}
         />
       ))}
     </MatchListFrame>
@@ -89,6 +94,7 @@ const MatchRow = memo(function MatchRow({
   onScore,
   renderMenu,
   quick,
+  locked,
 }: {
   match: Match;
   ctx: Ctx;
@@ -100,6 +106,7 @@ const MatchRow = memo(function MatchRow({
   onScore: (match: Match) => void;
   renderMenu?: (match: Match) => ReactNode;
   quick?: QuickProps;
+  locked: string | null;
 }) {
   // Subscribes the row to language changes, which the memo would otherwise hide.
   useLocale();
@@ -110,6 +117,7 @@ const MatchRow = memo(function MatchRow({
     canEdit &&
     view.ready &&
     !m.walkover &&
+    !locked &&
     quick &&
     !done &&
     inputFormat(m, ctx, settings) === 'points'
@@ -122,7 +130,24 @@ const MatchRow = memo(function MatchRow({
       editor={editor}
       actions={
         <Group gap={4} wrap="wrap">
-          {canEdit && view.ready && !m.walkover && !inline && (
+          {canEdit && view.ready && !m.walkover && locked && (
+            <Tooltip label={locked} withArrow>
+              {/* A disabled button gets no pointer events; the span keeps the tooltip working. */}
+              <span tabIndex={0} data-score-locked>
+                <Button
+                  size="touch"
+                  variant="light"
+                  color="gray"
+                  leftSection={<IconCheck size={16} />}
+                  aria-label={`${tx('Record score')}: ${names}`}
+                  disabled
+                >
+                  {tx('Set score')}
+                </Button>
+              </span>
+            </Tooltip>
+          )}
+          {canEdit && view.ready && !m.walkover && !inline && !locked && (
             <Button
               size="touch"
               variant={done ? 'subtle' : 'light'}

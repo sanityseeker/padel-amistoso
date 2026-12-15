@@ -1098,7 +1098,7 @@ class TestSharedLobbyFee:
         delivered: list[str] = []
 
         class FakeDelivery:
-            def __init__(self, tid, data, es):
+            def __init__(self, tid, data, es, method):
                 self.counts = SimpleNamespace(sent=0, pushed=0, failed=0)
 
             def reachable(self, player_id, email):

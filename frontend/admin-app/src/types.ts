@@ -13,6 +13,8 @@ export interface Tournament {
   id: string;
   name: string;
   type: 'mexicano' | 'group_playoff' | 'playoff';
+  /** A Dynamic League; its `type` is `mexicano`. */
+  league?: boolean;
   sport: 'padel' | 'tennis';
   phase: string;
   owner: string;
@@ -234,6 +236,10 @@ export interface Match {
   effective_points_target?: number;
   walkover?: boolean;
   bracket_side?: 'winners' | 'losers';
+  /** Mexicano League: not played in its round; it stays open and can be scored later. */
+  postponed?: boolean;
+  /** Client-side mark (organizer workspace): a player of this league match flagged "can't play". */
+  player_unavailable?: boolean;
 }
 // Body of POST /api/tournaments/{tid}/matches/{mid}/resolve-dispute.
 export type DisputeChoice = 'original' | 'correction' | 'custom';
@@ -329,6 +335,17 @@ export interface Standing {
   points_against?: number;
   point_diff?: number;
   elo?: number;
+  /** Mexicano League rows (`mode: "league"`). */
+  league_points?: number;
+  points_per_match?: number;
+  third_set_losses?: number;
+  set_diff?: number;
+  games_won?: number;
+  games_lost?: number;
+  game_diff?: number;
+  absences?: number;
+  /** False when the player played less than the league's minimum participation. */
+  qualified?: boolean;
 }
 export interface TournamentStatus {
   phase: string;
@@ -381,6 +398,95 @@ export interface TournamentStatus {
   strength_loss_factor?: number;
   withdrawals?: WithdrawalSummary[];
   withdraw_unavailable_ids?: string[];
+  /** Mexicano: `league` is the multi-day variant scored in sets (`/mex/status`). */
+  mode?: 'league' | 'session';
+  league_config?: LeagueConfig | null;
+  round_info?: LeagueRound[];
+  current_round_info?: LeagueRound | null;
+  /** The latest published round's deadline is in the past. */
+  deadline_passed?: boolean;
+  postponed_match_ids?: string[];
+  /** Editors only. */
+  league_flags?: LeagueFlags | null;
+  /** Editors only: matches with a player flagged "can't play". */
+  affected_match_ids?: string[];
+}
+// ---- Mexicano League (mirrors backend/tournaments/mexicano/league.py and routes_mex.py) ----
+export type LeagueRoundStatus = 'draft' | 'published' | 'closed';
+export interface LeagueConfig {
+  win_points: number;
+  third_set_loss_points: number;
+  loss_points: number;
+  best_of: 1 | 3;
+  games_per_set: number;
+  decider: SetDecider;
+  min_participation_pct: number;
+  /** False (default): a walkover leaves the winner's record and average unchanged. */
+  walkover_win_counts: boolean;
+  pairing_game_diff_weight: number;
+  /** 1v1 and fixed pairs: 0 = new opponents first … 100 = nearest strength, rematches allowed. */
+  pairing_closeness: number;
+}
+export interface LeagueFlag {
+  name: string;
+  note: string;
+  flagged_at: number;
+}
+export interface LeagueMatchSnapshot {
+  match_id: string;
+  team1_ids: string[];
+  team2_ids: string[];
+}
+export interface LeagueRound {
+  round_number: number;
+  status: LeagueRoundStatus;
+  /** Unix seconds; null when not set. */
+  window_start: number | null;
+  deadline: number | null;
+  match_count: number;
+  completed_count: number;
+  postponed_count: number;
+  annulled_count: number;
+  regenerated_count: number;
+  /** Editors only. */
+  available_ids?: string[];
+  unavailable?: Record<string, LeagueFlag>;
+  annulled?: LeagueMatchSnapshot[];
+}
+export interface LeagueFlags {
+  current_round: number;
+  current: Record<string, LeagueFlag>;
+  next_round: number;
+  next: Record<string, LeagueFlag>;
+}
+export type LeagueResolutionAction = 'postpone' | 'walkover' | 'annul';
+export interface LeagueResolution {
+  action: LeagueResolutionAction;
+  winner_team?: 1 | 2;
+}
+export interface LeagueDraftResponse {
+  current_round: number;
+  round: LeagueRound;
+  matches: Match[];
+  left_out_ids: string[];
+}
+export interface LeagueRegenerateResponse {
+  result: {
+    round_number: number;
+    scope: string;
+    removed: LeagueMatchSnapshot[];
+    added: LeagueMatchSnapshot[];
+    affected_player_ids: string[];
+    left_out_ids: string[];
+    regenerated_count: number;
+  };
+  round: LeagueRound;
+  matches: Match[];
+}
+/** GET /mex/rounds/my-availability (player token only). */
+export interface LeagueAvailability {
+  player_id: string;
+  rounds: { round_number: number; unavailable: boolean; note: string }[];
 }
 export type WithdrawalKind = 'annul' | 'walkover' | 'exclude' | 'forfeit';
 export interface WithdrawalSummary {
@@ -489,6 +595,8 @@ export interface MatchData {
   current_matches?: Match[];
   all_matches?: Match[];
   pending?: Match[];
+  /** Mexicano League: postponed matches of earlier rounds, still open. */
+  postponed?: Match[];
   matches?: Match[] | Record<string, Match[]>;
   standings?: Record<string, Standing[]>;
   has_more_rounds?: boolean;

@@ -1,9 +1,12 @@
 """
-Push notification event helpers.
+Player notifications for tournament events.
 
 High-level functions that translate tournament events into push notifications.
 Each function extracts the relevant player IDs and dispatches non-blocking
 push messages via :mod:`backend.api.push`.
+
+The tournament's notification settings pick the method of each alert: push, email, both
+or not sent at all (:func:`_send_alert`).
 
 Design:
 - Functions are fire-and-forget — they never raise or block.
@@ -17,9 +20,22 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 
+from ..email import (
+    OutgoingEmail,
+    ScoreEmailReason,
+    render_next_round_email,
+    render_score_email,
+    render_tournament_finished_email,
+    render_tournament_message_email,
+    send_emails_background,
+)
 from ..models import Match, MatchStatus
-from .push import send_push_to_players, send_push_to_tournament
+from .player_delivery import alert_channels, match_info_by_player
+from . import player_secret_store
+from .push import push_ttl, send_push_to_players, send_push_to_tournament
+from .schemas import AlertKind
 
 logger = logging.getLogger(__name__)
 
@@ -56,25 +72,105 @@ def _hub_event_url(tid: str) -> str:
 
 _ANNOUNCEMENT_PUSH_CHARS = 140
 _MD_IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
-_MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_MD_LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
+_MD_LINK_PARTS = re.compile(r"(\[[^\]]*\]\([^)]*\))")
 _MD_LINE_PREFIX = re.compile(r"^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)", re.MULTILINE)
 _MD_FENCE = re.compile(r"^\s*(```|~~~).*$", re.MULTILINE)
 _MD_EMPHASIS = re.compile(r"(\*{1,3}|_{1,3}|~~|`+)")
 _HTML_TAG = re.compile(r"<[^>]+>")
 
 
-def markdown_to_plain(text: str, limit: int = _ANNOUNCEMENT_PUSH_CHARS) -> str:
-    """Reduce Markdown to one line of plain text for a notification body, cut at *limit* characters."""
+def _strip_markdown(text: str, link: str) -> str:
+    """Remove Markdown marks line by line. *link* is the replacement for ``[text](url)``."""
     plain = _MD_FENCE.sub("", text)
     plain = _MD_IMAGE.sub(r"\1", plain)
-    plain = _MD_LINK.sub(r"\1", plain)
     plain = _MD_LINE_PREFIX.sub("", plain)
-    plain = _MD_EMPHASIS.sub("", plain)
     plain = _HTML_TAG.sub("", plain)
-    plain = " ".join(plain.split())
+    # Links last, so that marks such as "_" inside an address are kept.
+    parts = _MD_LINK_PARTS.split(plain)
+    return "".join(_MD_LINK.sub(link, p) if n % 2 else _MD_EMPHASIS.sub("", p) for n, p in enumerate(parts))
+
+
+def markdown_to_plain(text: str, limit: int = _ANNOUNCEMENT_PUSH_CHARS) -> str:
+    """Reduce Markdown to one line of plain text for a notification body, cut at *limit* characters."""
+    plain = " ".join(_MD_EMPHASIS.sub("", _strip_markdown(text, r"\1")).split())
     if len(plain) > limit:
         plain = plain[: limit - 1].rstrip() + "…"
     return plain
+
+
+def markdown_to_email_text(text: str) -> str:
+    """Markdown as plain text for an email: line breaks stay, and links show their address."""
+    return _strip_markdown(text, r"\1 (\2)").strip()
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Sending: push and/or email, per the notification settings
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def _send_alert(
+    tid: str,
+    data: dict,
+    kind: AlertKind,
+    player_ids: set[str] | None,
+    *,
+    body: str,
+    tag: str,
+    render_email: Callable[[str, dict], tuple[str, str]],
+    url: str | None = None,
+) -> None:
+    """Send an alert to *player_ids* (``None``: everyone) by the method set for *kind*.
+
+    ``render_email`` gets a player id and that player's login record and returns
+    ``(subject, html)``. Emails go out in the background as one batch. A failure there is
+    logged: it must never fail the request that triggered the alert.
+    """
+    channels = alert_channels(tid, data, kind, player_ids)
+    if channels.push:
+        message = {
+            "tournament_id": tid,
+            "title": data.get("name", "Tournament"),
+            "body": body,
+            "url": url or _tv_url(tid, data.get("alias")),
+            "tag": tag,
+            "ttl": push_ttl(data),
+        }
+        if player_ids is None:
+            send_push_to_tournament(**message)
+        else:
+            send_push_to_players(player_ids=player_ids, **message)
+    if not channels.email_to:
+        return
+    try:
+        emails: list[OutgoingEmail] = []
+        for pid, info in channels.email_to.items():
+            subject, html = render_email(pid, info)
+            emails.append(
+                OutgoingEmail(
+                    to=info["email"],
+                    subject=subject,
+                    html_body=html,
+                    sender_name=channels.settings.sender_name,
+                    reply_to=channels.settings.reply_to,
+                )
+            )
+        send_emails_background(emails)
+    except Exception:  # noqa: BLE001 - an alert email must never fail the request
+        logger.exception("Failed to email a player alert in %s", tid)
+
+
+def _email_context(tid: str, data: dict, info: dict) -> dict[str, str | None]:
+    """The arguments every player email template takes."""
+    return {
+        "tournament_name": data.get("name", "Tournament"),
+        "player_name": info["name"],
+        "token": info["token"],
+        "tournament_id": tid,
+        "tournament_alias": data.get("alias"),
+        "reply_to": (data.get("email_settings") or {}).get("reply_to", ""),
+        "lang": info.get("lang", "en"),
+    }
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -83,7 +179,7 @@ def markdown_to_plain(text: str, limit: int = _ANNOUNCEMENT_PUSH_CHARS) -> str:
 
 
 def notify_matches_ready(tid: str, data: dict, matches: list[Match]) -> None:
-    """Push 'your match is ready' to all players in the given matches.
+    """Tell all players in the given matches that their match is ready.
 
     Called after admin generates a new round (Mexicano) or starts playoffs
     (Group+Playoff, Mexicano, Playoff).
@@ -101,15 +197,23 @@ def notify_matches_ready(tid: str, data: dict, matches: list[Match]) -> None:
     if not player_ids:
         return
 
-    name = data.get("name", "Tournament")
-    alias = data.get("alias")
-    send_push_to_players(
-        tournament_id=tid,
-        player_ids=player_ids,
-        title=name,
+    open_matches = [m for m in matches if m.status != MatchStatus.COMPLETED]
+    infos = match_info_by_player(open_matches, player_secret_store.get_secrets_for_tournament(tid))
+
+    def render_email(pid: str, info: dict) -> tuple[str, str]:
+        mine = infos[pid]
+        return render_next_round_email(
+            round_number=mine[0]["round_number"], matches_info=mine, **_email_context(tid, data, info)
+        )
+
+    _send_alert(
+        tid,
+        data,
+        "match_ready",
+        player_ids,
         body="Your match is ready! Check the TV display for court assignments.",
-        url=_tv_url(tid, alias),
         tag=f"{tid}-match-ready",
+        render_email=render_email,
     )
 
 
@@ -118,8 +222,30 @@ def notify_matches_ready(tid: str, data: dict, matches: list[Match]) -> None:
 # ────────────────────────────────────────────────────────────────────────────
 
 
+def _score_email(
+    tid: str, data: dict, match: Match, reason: ScoreEmailReason
+) -> Callable[[str, dict], tuple[str, str]]:
+    """Email renderer for news about a score, with the score as it is now."""
+    disputed = reason == "disputed"
+    sets = match.dispute_sets if disputed else match.sets
+    total = match.dispute_score if disputed else match.score
+    if sets:
+        score_text = ", ".join(f"{s[0]}–{s[1]}" for s in sets)
+    else:
+        score_text = f"{total[0]}–{total[1]}" if total else ""
+    team1 = " & ".join(p.name for p in match.team1)
+    team2 = " & ".join(p.name for p in match.team2)
+
+    def render(_pid: str, info: dict) -> tuple[str, str]:
+        return render_score_email(
+            team1=team1, team2=team2, score_text=score_text, reason=reason, **_email_context(tid, data, info)
+        )
+
+    return render
+
+
 def notify_score_submitted(tid: str, data: dict, match: Match, submitter_id: str) -> None:
-    """Push 'opponent submitted a score — review it' to the opposing team.
+    """Tell the opposing team that a score waits for their review.
 
     Called after a player submits a score that requires confirmation.
     """
@@ -127,52 +253,49 @@ def notify_score_submitted(tid: str, data: dict, match: Match, submitter_id: str
     if not opponents:
         return
 
-    name = data.get("name", "Tournament")
-    alias = data.get("alias")
     score_text = f"{match.score[0]}–{match.score[1]}" if match.score else ""
-    send_push_to_players(
-        tournament_id=tid,
-        player_ids=opponents,
-        title=name,
+    _send_alert(
+        tid,
+        data,
+        "score_review",
+        opponents,
         body=f"Score submitted ({score_text}) — tap to review.",
-        url=_tv_url(tid, alias),
         tag=f"{tid}-score-{match.id}",
+        render_email=_score_email(tid, data, match, "review"),
     )
 
 
 def notify_score_accepted(tid: str, data: dict, match: Match, accepter_id: str) -> None:
-    """Push 'your score was accepted' to the submitting team."""
+    """Tell the submitting team that their score was accepted."""
     submitter_team_ids = _opponent_player_ids(match, accepter_id)
     if not submitter_team_ids:
         return
 
-    name = data.get("name", "Tournament")
-    alias = data.get("alias")
-    send_push_to_players(
-        tournament_id=tid,
-        player_ids=submitter_team_ids,
-        title=name,
+    _send_alert(
+        tid,
+        data,
+        "score_confirmed",
+        submitter_team_ids,
         body="Your score has been confirmed!",
-        url=_tv_url(tid, alias),
         tag=f"{tid}-score-{match.id}",
+        render_email=_score_email(tid, data, match, "confirmed"),
     )
 
 
 def notify_score_disputed(tid: str, data: dict, match: Match, disputer_id: str) -> None:
-    """Push 'opponent disputes your score' to the submitting team."""
+    """Tell the submitting team that the opponents propose a different score."""
     submitter_team_ids = _opponent_player_ids(match, disputer_id)
     if not submitter_team_ids:
         return
 
-    name = data.get("name", "Tournament")
-    alias = data.get("alias")
-    send_push_to_players(
-        tournament_id=tid,
-        player_ids=submitter_team_ids,
-        title=name,
+    _send_alert(
+        tid,
+        data,
+        "score_disputed",
+        submitter_team_ids,
         body="Your opponent proposes a different score — check the TV display.",
-        url=_tv_url(tid, alias),
         tag=f"{tid}-score-{match.id}",
+        render_email=_score_email(tid, data, match, "disputed"),
     )
 
 
@@ -182,13 +305,11 @@ def notify_score_disputed(tid: str, data: dict, match: Match, disputer_id: str) 
 
 
 def notify_winners(tid: str, data: dict, winner_teams: list[list[str]] | list[str]) -> None:
-    """Push 'tournament finished' to all subscribers.
+    """Tell every player that the tournament is finished and who won.
 
     *winner_teams* is a list of teams (each a list of player names).  A flat
     list of names is treated as a single team (legacy ``notify_champion`` form).
     """
-    name = data.get("name", "Tournament")
-    alias = data.get("alias")
     teams: list[list[str]]
     if winner_teams and isinstance(winner_teams[0], str):
         teams = [list(winner_teams)]  # type: ignore[arg-type]
@@ -199,17 +320,16 @@ def notify_winners(tid: str, data: dict, winner_teams: list[list[str]] | list[st
     else:
         champ = " & ".join(teams[0]) if teams and teams[0] else "the champions"
         body = f"Tournament finished! Champion: {champ}"
-    send_push_to_tournament(
-        tournament_id=tid,
-        title=name,
-        body=body,
-        url=_tv_url(tid, alias),
-        tag=f"{tid}-champion",
-    )
+    winners = [" & ".join(t) for t in teams if t]
+
+    def render_email(_pid: str, info: dict) -> tuple[str, str]:
+        return render_tournament_finished_email(winners=winners, **_email_context(tid, data, info))
+
+    _send_alert(tid, data, "finished", None, body=body, tag=f"{tid}-champion", render_email=render_email)
 
 
 def notify_champion(tid: str, data: dict, champion_names: list[str]) -> None:
-    """Push 'tournament finished' for a single champion (wrapper around :func:`notify_winners`)."""
+    """Tell every player about a single champion (wrapper around :func:`notify_winners`)."""
     notify_winners(tid, data, [list(champion_names)] if champion_names else [])
 
 
@@ -219,18 +339,27 @@ def notify_champion(tid: str, data: dict, champion_names: list[str]) -> None:
 
 
 def notify_announcement(tid: str, data: dict, announcement_id: str, text: str) -> None:
-    """Push a new organizer announcement to every subscriber of the tournament.
+    """Send a new organizer announcement to every player of the tournament.
 
     The notification opens the Player Hub event page, where the announcement is listed;
-    the body is the announcement as plain text, cut to about 140 characters.
+    the body is the announcement as plain text, cut to about 140 characters. The email has
+    the whole text.
     """
     body = markdown_to_plain(text)
     if not body:
         return
-    send_push_to_tournament(
-        tournament_id=tid,
-        title=data.get("name", "Tournament"),
+    message = markdown_to_email_text(text)
+
+    def render_email(_pid: str, info: dict) -> tuple[str, str]:
+        return render_tournament_message_email(message=message, **_email_context(tid, data, info))
+
+    _send_alert(
+        tid,
+        data,
+        "announcement",
+        None,
         body=body,
-        url=_hub_event_url(tid),
         tag=f"{tid}-announcement-{announcement_id}",
+        render_email=render_email,
+        url=_hub_event_url(tid),
     )

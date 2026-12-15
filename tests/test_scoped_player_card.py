@@ -436,7 +436,7 @@ class TestLegacyFields:
             "elo_history",
         }
         assert legacy <= set(body)
-        assert set(body) - legacy <= {"is_team", "members", "stages", "stats", "has_profile", "recent_total"}
+        assert set(body) - legacy <= {"is_team", "members", "stages", "league", "stats", "has_profile", "recent_total"}
 
     def test_club_card_keeps_its_shape(self, client, world) -> None:
         res = client.get(

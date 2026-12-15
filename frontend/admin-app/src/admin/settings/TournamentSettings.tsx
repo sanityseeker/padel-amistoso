@@ -1,10 +1,11 @@
 import { Button, Drawer, Group, Stack, Switch, Tabs, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useState } from 'react';
-import { write } from '../../api';
+import { leagueApi, write } from '../../api';
 import { t as tx, useLocale } from '../../i18n';
 import type { TournamentStatus, TvSettings, WorkspaceTournament } from '../../types';
 import { ErrorState, Loading } from '../../components';
+import { PairingBalance, WalkoverWinSwitch } from '../../features/mexicano/MexicanoOptions';
 import { Notice, Section, SectionHelp } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import type { TournamentPrefix } from '../tournament/query';
@@ -65,6 +66,11 @@ export function TournamentSettings({
     invalidate,
     success: 'Visibility updated',
   });
+  const leagueSettings = useAdminMutation({
+    request: (changes: Parameters<typeof leagueApi.settings>[1]) => leagueApi.settings(id, changes),
+    invalidate,
+    success: 'Settings saved',
+  });
   const tvPatch = useTvPatch(id);
   const payments = useAdminPayments(`/tournaments/${id}`);
   const hasPlayoffs = prefix === 'po' || status.phase === 'playoffs' || prefix === 'gp';
@@ -72,8 +78,16 @@ export function TournamentSettings({
     { value: 'general', label: tx('General') },
     { value: 'scoring', label: tx('Scoring') },
     { value: 'tv', label: tx('TV screen') },
-    { value: 'courts', label: prefix === 'mex' ? tx('Courts and pairing') : tx('Courts') },
-    { value: 'communicate', label: tx('Email') },
+    {
+      value: 'courts',
+      label:
+        status.mode === 'league'
+          ? tx('Pairing')
+          : prefix === 'mex'
+            ? tx('Courts and pairing')
+            : tx('Courts'),
+    },
+    { value: 'communicate', label: tx('Notifications') },
     { value: 'payments', label: tx('Payments') },
   ];
   return (
@@ -191,7 +205,21 @@ export function TournamentSettings({
             </Stack>
           </Tabs.Panel>
           <Tabs.Panel flex={1} miw={0} value="scoring">
-            <ScoringSection tid={id} prefix={prefix} settings={settings} />
+            <Stack gap="md">
+              {status.league_config && (
+                <Section
+                  title={tx('League standings')}
+                  description={tx('Applies at once, also to walkovers already in the table.')}
+                >
+                  <WalkoverWinSwitch
+                    checked={status.league_config.walkover_win_counts}
+                    disabled={leagueSettings.isPending}
+                    onChange={(value) => leagueSettings.mutate({ walkover_win_counts: value })}
+                  />
+                </Section>
+              )}
+              <ScoringSection tid={id} prefix={prefix} settings={settings} />
+            </Stack>
           </Tabs.Panel>
           <Tabs.Panel flex={1} miw={0} value="tv">
             <TvSection
@@ -205,7 +233,22 @@ export function TournamentSettings({
           </Tabs.Panel>
           <Tabs.Panel flex={1} miw={0} value="courts">
             <Stack gap="md">
-              <CourtsSection tid={id} prefix={prefix} status={status} />
+              {/* A league has no courts (PATCH /mex/courts is refused). */}
+              {status.mode !== 'league' && (
+                <CourtsSection tid={id} prefix={prefix} status={status} />
+              )}
+              {status.league_config && status.team_mode && (
+                <Section
+                  title={tx('Opponents')}
+                  description={tx('Applies from the next draft or regenerated round.')}
+                >
+                  <PairingBalance
+                    value={status.league_config.pairing_closeness}
+                    disabled={leagueSettings.isPending}
+                    onChange={(value) => leagueSettings.mutate({ pairing_closeness: value })}
+                  />
+                </Section>
+              )}
               {prefix === 'mex' && <MexicanoSettings tid={id} status={status} />}
             </Stack>
           </Tabs.Panel>

@@ -40,11 +40,12 @@ from ..email import (
 )
 from ..email_transport import OutgoingEmail
 from ..models import Court, GPPhase, Player, QuestionType, Sport, TournamentType
-from ..tournaments import GroupPlayoffTournament, MexicanoTournament, PlayoffTournament
+from ..tournaments import GroupPlayoffTournament, PlayoffTournament
 from ..tournaments.player_secrets import generate_passphrase, generate_token
 from .db import add_co_editor, get_db, get_registration_co_editors, get_shared_registration_ids
 from .elo_integration import elo_init_tournament
 from .club_elo import resolve_initial_strengths, team_strength
+from .routes_mex import build_mexicano_engine
 from .helpers import (
     _require_club_join_access,
     _store_tournament,
@@ -1701,30 +1702,8 @@ async def convert_registration(
             else:
                 players = [Player(name=name, id=pid) for name, pid in player_entries]
 
-            try:
-                t = MexicanoTournament(
-                    players=players,
-                    courts=courts,
-                    total_points_per_match=req.total_points_per_match,
-                    num_rounds=req.num_rounds,
-                    skill_gap=req.skill_gap,
-                    win_bonus=req.win_bonus,
-                    strength_weight=req.strength_weight,
-                    loss_discount=req.loss_discount,
-                    balance_tolerance=req.balance_tolerance,
-                    team_mode=req.team_mode,
-                    initial_strength=initial_strength,
-                    teammate_repeat_weight=req.teammate_repeat_weight,
-                    opponent_repeat_weight=req.opponent_repeat_weight,
-                    repeat_decay=req.repeat_decay,
-                    partner_balance_weight=req.partner_balance_weight,
-                    strength_min_matches=req.strength_min_matches,
-                    strength_win_factor=req.strength_win_factor,
-                    strength_draw_factor=req.strength_draw_factor,
-                    strength_loss_factor=req.strength_loss_factor,
-                )
-            except ValueError as e:
-                raise HTTPException(400, str(e))
+            # Session Mexicano or League (a league has no courts).
+            t = build_mexicano_engine(req, players, courts, initial_strength)
             await asyncio.to_thread(
                 _store_tournament,
                 tid,

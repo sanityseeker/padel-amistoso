@@ -3,6 +3,7 @@ import { Group, Loader, Paper, SegmentedControl, SimpleGrid, Stack, Text } from 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { TOURNAMENT_UPDATE_EVENT } from '../../shell/followTournament';
 import { t as tx, useLocale } from '../../i18n';
+import { roundsTitle } from '../../api';
 import { publicApi } from '../../events/api';
 import {
   HistoryLimit,
@@ -23,11 +24,8 @@ const AUTO_CLOSE_MS = 30_000;
 
 type Step = { kind: 'event'; id: string } | { kind: 'profile'; id: string; query: string };
 
-const STAGE_LABEL: Record<MatchStage, string> = {
-  group: 'Group stage',
-  rounds: 'Mexicano rounds',
-  playoff: 'Play-offs',
-};
+const stageLabel = (stage: MatchStage, league: boolean) =>
+  stage === 'rounds' ? roundsTitle(league) : tx(stage === 'group' ? 'Group stage' : 'Play-offs');
 
 /** The public (anonymous) card of one event; also refreshed by the shell's live updates. */
 export const eventCardKey = (tid: string, playerId: string | null) => [
@@ -265,7 +263,9 @@ export function PlayerCardModal({
               )}
               {stageKnown && (
                 <Text variant="eyebrow" data-testid="tv-card-scope-label">
-                  {scope === 'all' ? tx('Whole event') : tx(STAGE_LABEL[scope as MatchStage])}
+                  {scope === 'all'
+                    ? tx('Whole event')
+                    : stageLabel(scope as MatchStage, !!data?.league)}
                 </Text>
               )}
               <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md" verticalSpacing="md">

@@ -12,7 +12,7 @@ import asyncio
 import io
 import time
 import uuid
-from collections import OrderedDict, defaultdict
+from collections import OrderedDict
 from datetime import datetime, timezone
 
 import segno
@@ -25,10 +25,11 @@ from ..auth.models import User
 from ..auth.security import create_player_token, create_profile_token
 from ..models import GPPhase, MexPhase, Player, TournamentType
 from ..tournaments.player_secrets import generate_passphrase, generate_token
+from .club_elo import resolve_initial_strengths
 from .db import get_db
 from .elo_recalc import mark_elo_dirty
 from .elo_store import refresh_profile_elo
-from .helpers import _require_editor_access, schedule_hidden_for
+from .helpers import _require_editor_access, is_league, player_visible_matches, schedule_hidden_for
 from .player_secret_store import (
     add_player_secret,
     get_contacts_for_tournament,
@@ -285,6 +286,22 @@ def _get_or_create_ghost_profile(past_player_id: str, name: str) -> str:
     return ghost_id
 
 
+def _seed_late_joiner(t: object, data: dict, pid: str, profile_id: str) -> None:
+    """Seed a league late joiner from the linked profile's club / community rating."""
+    strengths = resolve_initial_strengths(
+        [pid],
+        None,
+        {pid: profile_id},
+        data.get("sport", "padel"),
+        data.get("community_id", "open"),
+        data.get("club_id"),
+        "elo",
+    )
+    if strengths:
+        t.initial_strength = {**(t.initial_strength or {}), **strengths}
+        t._est_cache = None
+
+
 @router.post("/{tid}/players")
 async def add_player_to_tournament(
     tid: str,
@@ -322,18 +339,7 @@ async def add_player_to_tournament(
         pid = player.id
 
         if t_type == TournamentType.MEXICANO:
-            t.players.append(player)
-            t.scores[pid] = 0
-            t._raw_scores[pid] = 0
-            t._matches_played[pid] = 0
-            t._wins[pid] = 0
-            t._draws[pid] = 0
-            t._losses[pid] = 0
-            t._sit_out_counts[pid] = 0
-            t._partner_history[pid] = defaultdict(int)
-            t._opponent_history[pid] = defaultdict(int)
-            t._player_map[pid] = player
-            t._est_cache = None
+            t.add_player(player)
         elif t_type == TournamentType.GROUP_PLAYOFF:
             try:
                 t.add_player_to_group(player, req.group_name)  # type: ignore[arg-type]
@@ -363,6 +369,9 @@ async def add_player_to_tournament(
                         """,
                         (ghost_profile_id, community_id, sport),
                     )
+            if is_league(t):
+                # A league late joiner starts at 0 points and is paired from their rating.
+                _seed_late_joiner(t, data, pid, ghost_profile_id)
 
         await save_tournament(tid)
 
@@ -412,6 +421,8 @@ async def remove_player_from_tournament(
 
         # Guard: reject removal if the player is in any pending match.
         pending = list(t.pending_matches()) + list(t.pending_playoff_matches())
+        if is_league(t):
+            pending += t.postponed_matches()
         for m in pending:
             if any(p.id == player_id for p in m.team1 + m.team2):
                 raise HTTPException(
@@ -621,6 +632,9 @@ async def get_player_opponents(
     pending_matches: list = []
     if t_type == TournamentType.MEXICANO:
         pending_matches = [m for m in t.pending_matches() if m.team1 and m.team2]
+        if is_league(t):
+            # Draft rounds stay hidden; postponed matches still need arranging.
+            pending_matches = player_visible_matches(t, pending_matches + t.postponed_matches())
         pending_matches += [m for m in t.pending_playoff_matches() if m.team1 and m.team2]
     elif t_type == TournamentType.GROUP_PLAYOFF:
         pending_matches = [m for m in t.pending_group_matches() if m.team1 and m.team2]

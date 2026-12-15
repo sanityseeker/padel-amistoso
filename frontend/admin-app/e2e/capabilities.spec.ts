@@ -429,6 +429,7 @@ test('Info: the guide is public and draws a bracket schema', async ({ browser })
   const page = await context.newPage();
   await page.goto('/admin/info');
   await expect(page.getByTestId('info-page')).toBeVisible();
+  await page.getByRole('tab', { name: 'Reference' }).click();
   await expect(page.getByRole('heading', { name: 'Tournament formats' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ELO rating system' })).toBeVisible();
   await page.getByText('3×4', { exact: true }).click();

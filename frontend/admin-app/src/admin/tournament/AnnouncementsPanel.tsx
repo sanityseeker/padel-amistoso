@@ -1,20 +1,22 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Box, Button, Checkbox, Group, Paper, Stack, Text, Textarea, Title } from '@mantine/core';
 import { IconPin, IconPinnedOff, IconTrash } from '@tabler/icons-react';
-import { write } from '../../api';
+import { api, write } from '../../api';
 import { t as tx, useLocale } from '../../i18n';
 import type { Announcement } from '../../types';
 import { ConfirmAction, EmptyState, FormActions, MutationError, StatusBadge } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import { Markdown } from '../../features/public/Markdown';
 import { AnnouncementTime } from '../../features/public/OrganizerNotes';
+import type { Methods } from '../settings/NotificationMethods';
 import classes from './AnnouncementsPanel.module.css';
 
 /** Server limit of one announcement (backend/api/schemas.py ANNOUNCEMENT_MAX_LENGTH). */
 const MAX_LENGTH = 5000;
 
-// The workspace's Announcements tab (editors only): post during play, optionally with a push to the
-// players who turned notifications on, then pin or delete. Players read the posts on their Hub
+// The workspace's Announcements tab (editors only): post during play, optionally sent to the players by the
+// method in the notification settings, then pin or delete. Players read the posts on their Hub
 // event page and on the TV screen; both reload on the tournament's live-update stream.
 export function AnnouncementsPanel({
   tid,
@@ -47,6 +49,12 @@ export function AnnouncementsPanel({
     success: 'Announcement deleted',
     onSuccess: () => setRemoving(null),
   });
+  const settings = useQuery({
+    queryKey: ['admin', 'email-settings', `/tournaments/${tid}`],
+    queryFn: () => api<{ methods: Methods }>(`/tournaments/${tid}/email-settings`),
+  });
+  const method = settings.data?.methods.announcement;
+  const sends = notify && method !== 'off';
   const blank = !text.trim();
   return (
     <Stack gap="lg" maw={720} data-testid="announcements-panel">
@@ -69,15 +77,22 @@ export function AnnouncementsPanel({
         </Text>
         <Checkbox
           label={tx('Notify players')}
-          description={tx('Send a push notification to players who turned notifications on.')}
-          checked={notify}
+          description={
+            method === 'off'
+              ? tx('Announcements are set to "Do not send" in the notification settings.')
+              : method === 'push'
+                ? tx('Send a push notification to players who turned notifications on.')
+                : tx('Send it to players by the method in the notification settings.')
+          }
+          checked={sends}
+          disabled={method === 'off'}
           onChange={(e) => setNotify(e.currentTarget.checked)}
           data-testid="announcement-notify"
         />
         <MutationError error={post.error} />
         <FormActions>
           <Button
-            onClick={() => post.mutate({ text, notify })}
+            onClick={() => post.mutate({ text, notify: sends })}
             disabled={blank}
             loading={post.isPending}
             data-testid="announcement-post"

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Literal
 
 import aiosmtplib  # noqa: F401  (tests patch ``backend.email.aiosmtplib.send``)
 from email_validator import EmailNotValidError, validate_email as _validate_email
@@ -48,7 +49,7 @@ logger = logging.getLogger(__name__)
 _sender = FailoverSender(quota_cooldown_s=EMAIL_QUOTA_COOLDOWN_S, error_cooldown_s=EMAIL_ERROR_COOLDOWN_S)
 
 # Strong references to fire-and-forget send tasks (asyncio keeps only weak ones).
-_background_tasks: set[asyncio.Task[bool]] = set()
+_background_tasks: set[asyncio.Task] = set()
 
 
 def _transports() -> list[EmailTransport]:
@@ -167,6 +168,20 @@ def send_email_background(
         task.add_done_callback(_background_tasks.discard)
     except RuntimeError:
         logger.debug("No running event loop — cannot send background email")
+
+
+def send_emails_background(emails: list[OutgoingEmail]) -> None:
+    """Fire-and-forget wrapper — schedules ``send_emails`` (one batch) as a background task."""
+    if not emails or not is_configured():
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        logger.debug("No running event loop — cannot send background emails")
+        return
+    task = loop.create_task(send_emails(emails))
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -590,6 +605,135 @@ def render_next_round_email(
     return subject, body
 
 
+ScoreEmailReason = Literal["review", "disputed", "confirmed"]
+
+
+def render_score_email(
+    *,
+    tournament_name: str,
+    player_name: str,
+    team1: str,
+    team2: str,
+    score_text: str,
+    reason: ScoreEmailReason,
+    token: str = "",
+    tournament_id: str = "",
+    tournament_alias: str | None = None,
+    reply_to: str = "",
+    lang: str = "en",
+) -> tuple[str, str]:
+    """Return ``(subject, html_body)`` for news about a match score.
+
+    ``review``: the opponents entered a score that waits for the player's answer.
+    ``disputed``: the opponents answered the player's score with a different one.
+    ``confirmed``: the opponents accepted the player's score.
+    """
+    base = _site_url()
+    login_url = f"{base}/tv/{tournament_alias or tournament_id}?player_token={token}" if base else ""
+    if reason == "disputed":
+        title = _tx(
+            lang,
+            "Your opponents propose a different score",
+            "Tus rivales proponen otro resultado",
+            "Соперники предлагают другой счёт",
+        )
+        ask = _tx(
+            lang,
+            "Open the tournament to accept their score or to answer.",
+            "Abrí el torneo para aceptar su resultado o responder.",
+            "Откройте турнир, чтобы принять их счёт или ответить.",
+        )
+    elif reason == "confirmed":
+        title = _tx(lang, "Score confirmed", "Resultado confirmado", "Счёт подтверждён")
+        ask = _tx(
+            lang,
+            "Your opponents confirmed this score.",
+            "Tus rivales confirmaron este resultado.",
+            "Соперники подтвердили этот счёт.",
+        )
+    else:
+        title = _tx(lang, "Check the score", "Revisá el resultado", "Проверьте счёт")
+        ask = _tx(
+            lang,
+            "Your opponents entered this score. Open the tournament to confirm it or to propose another.",
+            "Tus rivales cargaron este resultado. Abrí el torneo para confirmarlo o proponer otro.",
+            "Соперники ввели этот счёт. Откройте турнир, чтобы подтвердить его или предложить другой.",
+        )
+    greeting = _tx(
+        lang,
+        f"Hi <strong>{_esc(player_name)}</strong>, this is about your match in <strong>{_esc(tournament_name)}</strong>.",
+        f"Hola <strong>{_esc(player_name)}</strong>, se trata de tu partido en <strong>{_esc(tournament_name)}</strong>.",
+        f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Это о вашем матче в турнире <strong>{_esc(tournament_name)}</strong>.",
+    )
+    label = (
+        _tx(lang, "Go to tournament", "Ir al torneo", "Перейти к турниру")
+        if reason == "confirmed"
+        else _tx(lang, "Review the score", "Revisar el resultado", "Проверить счёт")
+    )
+    button = (
+        f'<p style="text-align:center"><a href="{_esc(login_url)}" style="{_BUTTON_STYLE}">{label}</a></p>'
+        if login_url
+        else ""
+    )
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <h2 style="margin-top:0">{title}</h2>
+  <p>{greeting}</p>
+  <p>{_esc(team1)} vs {_esc(team2)}<br><strong style="font-size:1.3em">{_esc(score_text)}</strong></p>
+  <p>{ask}</p>
+  {button}
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_footer(reply_to, lang)}
+</div>"""
+    return f"{title} \u2014 {tournament_name}", body
+
+
+def render_tournament_finished_email(
+    *,
+    tournament_name: str,
+    player_name: str,
+    winners: list[str],
+    token: str = "",
+    tournament_id: str = "",
+    tournament_alias: str | None = None,
+    reply_to: str = "",
+    lang: str = "en",
+) -> tuple[str, str]:
+    """Return ``(subject, html_body)`` for the automatic "tournament finished" alert."""
+    base = _site_url()
+    login_url = f"{base}/tv/{tournament_alias or tournament_id}?player_token={token}" if base else ""
+    title = _tx(lang, "The tournament is finished", "El torneo terminó", "Турнир завершён")
+    greeting = _tx(
+        lang,
+        f"Hi <strong>{_esc(player_name)}</strong>, <strong>{_esc(tournament_name)}</strong> is finished.",
+        f"Hola <strong>{_esc(player_name)}</strong>, terminó <strong>{_esc(tournament_name)}</strong>.",
+        f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Турнир <strong>{_esc(tournament_name)}</strong> завершён.",
+    )
+    label = (
+        _tx(lang, "Winners:", "Ganadores:", "Победители:")
+        if len(winners) > 1
+        else _tx(lang, "Champion:", "Campeón:", "Победитель:")
+    )
+    names = "<br>".join(f"<strong>{_esc(w)}</strong>" for w in winners)
+    winners_line = f"<p>{label}<br>{names}</p>" if winners else ""
+    button = (
+        f'<p style="text-align:center"><a href="{_esc(login_url)}" style="{_BUTTON_STYLE}">'
+        f"{_tx(lang, 'Go to tournament', 'Ir al torneo', 'Перейти к турниру')}</a></p>"
+        if login_url
+        else ""
+    )
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <h2 style="margin-top:0">{title}</h2>
+  <p>{greeting}</p>
+  {winners_line}
+  {button}
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_footer(reply_to, lang)}
+</div>"""
+    return f"{title} \u2014 {tournament_name}", body
+
+
 def render_tournament_results_email(
     *,
     tournament_name: str,
@@ -998,5 +1142,72 @@ def render_club_announcement_email(
   <div style="margin:12px 0;padding:12px 14px;border-radius:8px;background:#f8fafc;border:1px solid #e5e7eb;white-space:pre-wrap">{_esc(message)}</div>
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
   {_footer(reply_to)}
+</div>"""
+    return subject, body
+
+
+def render_league_unavailable_email(
+    *,
+    tournament_name: str,
+    player_name: str,
+    round_number: int,
+    note: str = "",
+    tournament_id: str = "",
+    affected_matches: int = 0,
+    lang: str = "en",
+) -> tuple[str, str]:
+    """Return ``(subject, html_body)`` for the organizer alert "a player can't play this round".
+
+    Sent to the owner and co-editors of a Mexicano League when a player flags
+    themselves unavailable.  *note* is the player's plain-text note (escaped).
+    """
+    base = _site_url()
+    workspace_url = f"{base}/admin/t/{tournament_id}" if base and tournament_id else ""
+    subject = _tx(
+        lang,
+        f"{player_name} can't play round {round_number} — {tournament_name}",
+        f"{player_name} no puede jugar la ronda {round_number} — {tournament_name}",
+        f"{player_name} не может играть в раунде {round_number} — {tournament_name}",
+    )
+    intro = _tx(
+        lang,
+        f"<strong>{_esc(player_name)}</strong> marked that they can't play round {round_number}"
+        f" of <strong>{_esc(tournament_name)}</strong>.",
+        f"<strong>{_esc(player_name)}</strong> indicó que no puede jugar la ronda {round_number}"
+        f" de <strong>{_esc(tournament_name)}</strong>.",
+        f"<strong>{_esc(player_name)}</strong> отметил(а), что не может играть в раунде {round_number}"
+        f" турнира <strong>{_esc(tournament_name)}</strong>.",
+    )
+    affected = (
+        _tx(
+            lang,
+            f"{affected_matches} match(es) of the round include this player. Regenerate the round to re-pair them.",
+            f"{affected_matches} partido(s) de la ronda incluyen a este jugador. Regenerá la ronda para"
+            " volver a emparejarlos.",
+            f"Матчей раунда с этим игроком: {affected_matches}. Пересоздайте раунд, чтобы составить пары заново.",
+        )
+        if affected_matches
+        else ""
+    )
+    note_html = (
+        '<div style="margin:12px 0;padding:12px 14px;border-radius:8px;background:#f8fafc;'
+        f'border:1px solid #e5e7eb;white-space:pre-wrap">{_esc(note)}</div>'
+        if note
+        else ""
+    )
+    button = (
+        f'<p style="text-align:center"><a href="{_esc(workspace_url)}" style="{_BUTTON_STYLE}">'
+        f"{_tx(lang, 'Open the tournament', 'Abrir el torneo', 'Открыть турнир')}</a></p>"
+        if workspace_url
+        else ""
+    )
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <p>{intro}</p>
+  {note_html}
+  {f"<p>{affected}</p>" if affected else ""}
+  {button}
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_no_reply_footer(lang)}
 </div>"""
     return subject, body

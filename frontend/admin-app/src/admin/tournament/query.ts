@@ -32,10 +32,17 @@ interface WorkspaceResponse {
   tournament: WorkspaceTournament | null;
 }
 
-const ctxOf = (prefix: TournamentPrefix, path: string, groupStage: boolean): Ctx =>
+const ctxOf = (
+  prefix: TournamentPrefix,
+  path: string,
+  groupStage: boolean,
+  league: boolean,
+): Ctx =>
   prefix === 'mex'
     ? path === 'matches'
-      ? 'mex'
+      ? league
+        ? 'mex-league'
+        : 'mex'
       : 'mex-playoff'
     : prefix === 'gp'
       ? groupStage
@@ -65,7 +72,7 @@ export function workspaceQuery(id: string, enabled = true) {
         settings: r.tv_settings ?? DEFAULT_SETTINGS,
         groupStage: r.group_stage,
         path: r.path,
-        ctx: ctxOf(r.prefix, r.path, r.group_stage),
+        ctx: ctxOf(r.prefix, r.path, r.group_stage, r.status.mode === 'league'),
         groups: r.groups ?? undefined,
         rounds: r.rounds ?? undefined,
       };

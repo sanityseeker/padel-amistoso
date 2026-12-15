@@ -22,10 +22,12 @@ import { useNavigate } from 'react-router-dom';
 import { api, write } from '../../api';
 import { useAuth } from '../../auth';
 import { t as tx, useLocale } from '../../i18n';
-import type { LobbyDetail } from '../../types';
+import type { LeagueConfig, LobbyDetail } from '../../types';
 import { ActionBar, ActionBarSpacer, MutationError, StatTile } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import {
+  LEAGUE_DEFAULTS,
+  LeagueOptionFields,
   MEXICANO_DEFAULTS,
   MexicanoOptionFields,
   type MexicanoOptions,
@@ -76,8 +78,6 @@ import {
 } from './rules';
 import { Notice } from '../../ui/Notice';
 
-export type { TournamentKind } from './rules';
-
 const lines = (value: string) =>
   value
     .split('\n')
@@ -89,7 +89,16 @@ const initialTeams = () => [newTeam(), newTeam()];
 // Create a tournament, or (with `lobby`) turn a registration lobby into one. Entries are typed one per
 // line or built team by team; the roster picker adds known players; for a lobby the registrants are
 // ticked off instead. The Individual / Team switch and the `team_mode` flag follow rules.ts.
-export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: LobbyDetail }) {
+export function TournamentForm({
+  kind,
+  league = false,
+  lobby,
+}: {
+  kind: TournamentKind;
+  /** Dynamic League (`kind` is `mexicano`): rounds are time windows, players book their own court. */
+  league?: boolean;
+  lobby?: LobbyDetail;
+}) {
   useLocale();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -124,6 +133,9 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
   const [rounds, setRounds] = useState<number | string>(6);
   const [points, setPoints] = useState<number | string>(32);
   const [mex, setMex] = useState<MexicanoOptions>(MEXICANO_DEFAULTS);
+  const [leagueConfig, setLeagueConfig] = useState<LeagueConfig>(LEAGUE_DEFAULTS);
+  // A league has no courts at all.
+  const useCourts = assignCourts && !league;
   const [groups, setGroups] = useState<number | string>(2);
   const [groupLabels, setGroupLabels] = useState<string[]>([]);
   const [draw, setDraw] = useState<{ sig: string; groups: Draw[] } | null>(null);
@@ -150,6 +162,7 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
     sport,
     clubs.data?.find((c) => c.id === club)?.name,
     rules.choice ? mode : null,
+    league,
   );
   const lastSuggested = useRef('');
   useEffect(() => {
@@ -245,7 +258,7 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
         ? espejoScopes()
         : [];
   const scopedCourts =
-    assignCourts && perScopeCourts ? cleanPreferences(courtPrefs, courtScopes, courtNames) : {};
+    useCourts && perScopeCourts ? cleanPreferences(courtPrefs, courtScopes, courtNames) : {};
 
   const create = useAdminMutation({
     request: async () => {
@@ -259,7 +272,7 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
         throw new Error('Player names must be unique.');
       if (rules.builder && builtTeams.some((team) => !teamMembers(team).length))
         throw new Error('Each team needs at least one player.');
-      if (assignCourts && !courtNames.length) throw new Error('Add at least one court.');
+      if (useCourts && !courtNames.length) throw new Error('Add at least one court.');
       if (kind === 'group_playoff' && !rules.teamMode) {
         const smallest = activeDraw
           ? Math.min(...activeDraw.map((g) => g.players.length))
@@ -290,6 +303,7 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
               total_points_per_match: Number(points),
               ...mex,
               skill_gap: mex.skill_gap === '' ? null : Number(mex.skill_gap),
+              ...(league ? { league: true, league_config: leagueConfig } : {}),
             }
           : kind === 'group_playoff'
             ? {
@@ -313,8 +327,8 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
               };
       const common = {
         sport,
-        court_names: assignCourts ? courtNames : [],
-        assign_courts: assignCourts,
+        court_names: useCourts ? courtNames : [],
+        assign_courts: useCourts,
         public: isPublic,
         team_mode: rules.teamMode,
         seeding: seedingMode,
@@ -447,7 +461,7 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
   const tiles = (
     <>
       <StatTile label={rules.builder ? tx('Teams') : tx('Players')} value={entries.length} />
-      <StatTile label={tx('Courts')} value={assignCourts ? courtNames.length : 0} />
+      {!league && <StatTile label={tx('Courts')} value={useCourts ? courtNames.length : 0} />}
       {summary.map((s) => (
         <StatTile key={s.label} label={s.label} value={s.value} />
       ))}
@@ -579,15 +593,24 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
               />
             )}
           </Fieldset>
-          <Fieldset legend={tx('Courts and scoring')}>
+          <Fieldset legend={league ? tx('Rounds and scoring') : tx('Courts and scoring')}>
             <Stack>
-              <Switch
-                label={tx('Assign courts')}
-                description={tx('Off: matches are not given a court.')}
-                checked={assignCourts}
-                onChange={(e) => setAssignCourts(e.currentTarget.checked)}
-              />
-              {assignCourts && (
+              {league && (
+                <Text size="sm" c="dimmed">
+                  {tx(
+                    'One round per time window, full matches in sets. Players arrange their own court.',
+                  )}
+                </Text>
+              )}
+              {!league && (
+                <Switch
+                  label={tx('Assign courts')}
+                  description={tx('Off: matches are not given a court.')}
+                  checked={assignCourts}
+                  onChange={(e) => setAssignCourts(e.currentTarget.checked)}
+                />
+              )}
+              {useCourts && (
                 <NameListField
                   label={tx('Courts')}
                   description={tx('One court per line')}
@@ -600,7 +623,7 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
                   addLabel={tx('Add court')}
                 />
               )}
-              {assignCourts && (
+              {useCourts && (
                 <CourtPreferencesFields
                   enabled={perScopeCourts}
                   onEnabledChange={setPerScopeCourts}
@@ -612,7 +635,7 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
               )}
               {kind === 'mexicano' && (
                 <Stack gap="sm">
-                  <SimpleGrid cols={2}>
+                  <SimpleGrid cols={league ? 1 : 2}>
                     <NumberInput
                       label={tx('Rounds')}
                       min={1}
@@ -623,15 +646,17 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
                       value={rounds}
                       onChange={setRounds}
                     />
-                    <NumberInput
-                      label={tx('Points per match')}
-                      min={1}
-                      max={1000}
-                      allowDecimal={false}
-                      required
-                      value={points}
-                      onChange={setPoints}
-                    />
+                    {!league && (
+                      <NumberInput
+                        label={tx('Points per match')}
+                        min={1}
+                        max={1000}
+                        allowDecimal={false}
+                        required
+                        value={points}
+                        onChange={setPoints}
+                      />
+                    )}
                   </SimpleGrid>
                   <Switch
                     label={tx('Rolling rounds')}
@@ -639,6 +664,13 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
                     checked={rolling}
                     onChange={(e) => setRolling(e.currentTarget.checked)}
                   />
+                  {league && (
+                    <LeagueOptionFields
+                      value={leagueConfig}
+                      onChange={setLeagueConfig}
+                      fixedSides={rules.teamMode}
+                    />
+                  )}
                   <Accordion variant="contained" radius="lg">
                     <Accordion.Item value="advanced">
                       <Accordion.Control>{tx('Advanced settings')}</Accordion.Control>
@@ -647,6 +679,7 @@ export function TournamentForm({ kind, lobby }: { kind: TournamentKind; lobby?: 
                           value={mex}
                           onChange={setMex}
                           fixedTeams={rules.teamMode}
+                          league={league}
                         />
                       </Accordion.Panel>
                     </Accordion.Item>

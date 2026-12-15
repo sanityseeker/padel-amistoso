@@ -9,7 +9,9 @@ import {
   matchDecider,
   pointsTarget,
   scorePayloadOf,
+  setsOnly,
   type Ctx,
+  type MatchShape,
   type ScorePayload,
 } from './scoring';
 import { useReviewActions } from './useScoreActions';
@@ -27,11 +29,14 @@ export interface AdminScoreProps {
   /** Phone: save, then open the next pending match. */
   onNext?: () => void;
   onSubmit: (payload: ScorePayload) => Promise<void> | void;
+  /** Mexicano League: best-of and games per set, for the strict set check. */
+  shape?: MatchShape;
 }
 
 function initialMode(p: AdminScoreProps): InputFormat {
   const { match, ctx, settings, purpose } = p;
   if (!canScoreSets(ctx)) return 'points';
+  if (setsOnly(ctx)) return 'sets';
   if (purpose === 'resolve')
     return match.dispute_sets?.length || match.sets?.length ? 'sets' : 'points';
   return (
@@ -64,14 +69,16 @@ export function AdminScoreEntry(
     onNext,
     onSubmit,
     surface,
+    shape,
   } = props;
   const review = useReviewActions(tid);
   const resolve = purpose === 'resolve';
   const rules: ScoreRules = {
-    modes: canScoreSets(ctx) ? ['points', 'sets'] : ['points'],
-    defaultMode: settings.score_mode[ctx] === 'sets' ? 'sets' : 'points',
+    modes: setsOnly(ctx) ? ['sets'] : canScoreSets(ctx) ? ['points', 'sets'] : ['points'],
+    defaultMode: setsOnly(ctx) || settings.score_mode[ctx] === 'sets' ? 'sets' : 'points',
     total: pointsTarget(match, ctx, totalPoints),
     decider: matchDecider(match, settings),
+    shape: setsOnly(ctx) ? shape : undefined,
   };
   return (
     <ScoreEntry

@@ -283,6 +283,9 @@ class Match:
     # True when the result was recorded because one side withdrew (W/O).
     # The winner comes from the score; walkovers are never ELO-rated.
     walkover: bool = False
+    # League mode: the match was not played in its round and stays open.  It does
+    # not block later rounds and can be scored later.
+    postponed: bool = False
 
     def __getstate__(self) -> dict:
         return self.__dict__.copy()
@@ -306,6 +309,7 @@ class Match:
         state.setdefault("format_override", None)
         state.setdefault("decider", None)
         state.setdefault("walkover", False)
+        state.setdefault("postponed", False)
         self.__dict__.update(state)
 
     @property

@@ -10,6 +10,7 @@ from __future__ import annotations
 from .group_playoff import GroupPlayoffTournament
 from .group_stage import Group, assign_courts, distribute_players_to_groups
 from .mexicano import MexicanoTournament
+from .mexicano.league import MexicanoLeague
 from .playoff import DoubleEliminationBracket, SingleEliminationBracket
 from .playoff_tournament import PlayoffTournament
 
@@ -18,6 +19,7 @@ __all__ = [
     "assign_courts",
     "distribute_players_to_groups",
     "GroupPlayoffTournament",
+    "MexicanoLeague",
     "MexicanoTournament",
     "PlayoffTournament",
     "SingleEliminationBracket",

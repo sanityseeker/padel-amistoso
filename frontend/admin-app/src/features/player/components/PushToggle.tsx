@@ -5,7 +5,8 @@ import { t as tx, useLocale } from '../../../i18n';
 import { playerApi } from '../../../player/api';
 import { Notice } from '../../../ui/Notice';
 
-const KEY = (tid: string) => `padel-push-${tid}`;
+const PREFIX = 'padel-push-';
+const KEY = (tid: string) => `${PREFIX}${tid}`;
 const read = (tid: string) => {
   try {
     return localStorage.getItem(KEY(tid)) === '1';
@@ -19,6 +20,14 @@ const write = (tid: string, on: boolean) => {
     else localStorage.removeItem(KEY(tid));
   } catch {
     /* The subscription itself lives on the server and in the browser. */
+  }
+};
+// The browser has one push subscription for the whole site, shared by every tournament.
+const othersOn = (tid: string) => {
+  try {
+    return Object.keys(localStorage).some((k) => k.startsWith(PREFIX) && k !== KEY(tid));
+  } catch {
+    return true;
   }
 };
 function keyBytes(base64: string) {
@@ -85,13 +94,17 @@ export function PushToggle({
         setOn(true);
         notifications.show({ message: tx('Notifications are on.'), color: 'green' });
       } else {
+        const keepBrowser = othersOn(tid);
         try {
           await playerApi(`/tournaments/${tid}/push/unsubscribe`, undefined, 'POST', token);
-        } catch {
-          /* Best effort: the local subscription is removed anyway. */
+        } catch (e) {
+          // Best effort when the browser subscription goes too. If it stays for another
+          // tournament, the server would keep sending, so the switch must stay on.
+          if (keepBrowser) throw e;
         }
         write(tid, false);
         setOn(false);
+        if (keepBrowser) return;
         try {
           const registration = await navigator.serviceWorker.ready;
           await (await registration.pushManager.getSubscription())?.unsubscribe();

@@ -1,0 +1,1127 @@
+{
+  "players": {
+    "title": {
+      "en": "Play your first event",
+      "es": "Juega tu primer evento",
+      "ru": "Ваше первое событие"
+    },
+    "intro": {
+      "en": "Alex got a link to \"Friday Padel\" in a group chat. Alex does not know the app. Follow Alex from that link to the final table. You need only a phone. You do not install anything.",
+      "es": "Alex recibió un enlace a \"Friday Padel\" en un chat de grupo. Alex no conoce la aplicación. Sigue a Alex desde ese enlace hasta la clasificación final. Solo necesitas un teléfono. No instalas nada.",
+      "ru": "Алексу прислали ссылку на «Friday Padel» в групповой чат. Алекс не знает приложение. Пройдите с Алексом путь от этой ссылки до итоговой таблицы. Нужен только телефон. Ничего устанавливать не нужно."
+    },
+    "stages": [
+      {
+        "title": {
+          "en": "Get your place",
+          "es": "Consigue tu plaza",
+          "ru": "Займите место"
+        },
+        "goal": {
+          "en": "The link opens the page of the event. Read the day, the time and the price. If you can play, take your place.",
+          "es": "El enlace abre la página del evento. Lee el día, la hora y el precio. Si puedes jugar, reserva tu plaza.",
+          "ru": "Ссылка открывает страницу события. Прочитайте день, время и цену. Если вы можете играть, займите место."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Enter the name that your friends know. The organizer uses it to make the matches. Then tap [[Register]].",
+              "es": "Escribe el nombre que conocen tus amigos. El organizador lo usa para hacer los partidos. Después toca [[Register]].",
+              "ru": "Введите имя, которое знают ваши друзья. По нему организатор составляет матчи. Затем нажмите [[Register]]."
+            },
+            "shot": "s-p-signup"
+          },
+          {
+            "text": {
+              "en": "The app shows your passphrase. It has three words, and only you have it. Tap [[Copy]]. Save the words in a safe place.",
+              "es": "La aplicación muestra tu frase de acceso. Tiene tres palabras, y solo tú la tienes. Toca [[Copy]]. Guarda las palabras en un lugar seguro.",
+              "ru": "Приложение показывает вашу кодовую фразу. В ней три слова, и она есть только у вас. Нажмите [[Copy]]. Сохраните слова в надёжном месте."
+            },
+            "shot": "s-p-passphrase"
+          }
+        ],
+        "others": {
+          "en": "The organizer sees your name in the list immediately.",
+          "es": "El organizador ve tu nombre en la lista al momento.",
+          "ru": "Организатор сразу видит ваше имя в списке."
+        },
+        "done": {
+          "en": "The page says that you are registered, and you saved the three words.",
+          "es": "La página confirma tu inscripción, y guardaste las tres palabras.",
+          "ru": "Страница сообщает, что вы зарегистрированы. Три слова сохранены."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "Why do I get a passphrase?",
+              "es": "¿Por qué recibo una frase de acceso?",
+              "ru": "Зачем нужна кодовая фраза?"
+            },
+            "a": {
+              "en": "You use it as a password. It shows the app who you are when you send a score. Do not share it.",
+              "es": "La usas como contraseña. Le dice a la aplicación quién eres cuando envías un resultado. No la compartas.",
+              "ru": "Это ваш пароль. По ней приложение узнаёт вас, когда вы отправляете счёт. Никому её не показывайте."
+            }
+          },
+          {
+            "q": {
+              "en": "I cannot come. What now?",
+              "es": "No puedo ir. ¿Qué hago?",
+              "ru": "Я не смогу прийти. Что делать?"
+            },
+            "a": {
+              "en": "Open the same link again. Log in with your passphrase. Tap [[Withdraw]]. Do this early, because the organizer plans the matches for a fixed number of players.",
+              "es": "Abre otra vez el mismo enlace. Entra con tu frase de acceso. Toca [[Withdraw]]. Hazlo pronto, porque el organizador planifica los partidos para un número fijo de jugadores.",
+              "ru": "Снова откройте ту же ссылку. Войдите с кодовой фразой. Нажмите [[Withdraw]]. Сделайте это заранее: организатор планирует матчи на точное число игроков."
+            }
+          },
+          {
+            "q": {
+              "en": "I played here before.",
+              "es": "Ya jugué aquí antes.",
+              "ru": "У меня уже есть события в этом приложении."
+            },
+            "a": {
+              "en": "Log in to your Player Hub before you register. Then the new event goes to the same profile.",
+              "es": "Entra en tu área del jugador antes de inscribirte. Así el nuevo evento va al mismo perfil.",
+              "ru": "Войдите в личный кабинет до регистрации. Тогда новое событие попадёт в тот же профиль."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Make a profile",
+          "es": "Crea un perfil",
+          "ru": "Создайте профиль"
+        },
+        "goal": {
+          "en": "A profile keeps all your events in one place. It also helps you if you lose your passphrase. You can play without a profile, but it takes only one minute to make one.",
+          "es": "Un perfil guarda todos tus eventos en un lugar. También te ayuda si pierdes tu frase de acceso. Puedes jugar sin perfil, pero crearlo solo lleva un minuto.",
+          "ru": "Профиль собирает все ваши события в одном месте. Он также помогает, если вы потеряете кодовую фразу. Играть можно без профиля, но создать его — дело одной минуты."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "On the same page, open [[Save your player profile]]. Enter your email. Tap [[Save your player profile]] again.",
+              "es": "En la misma página, abre [[Save your player profile]]. Escribe tu correo. Toca otra vez [[Save your player profile]].",
+              "ru": "На той же странице откройте [[Save your player profile]]. Введите email. Снова нажмите [[Save your player profile]]."
+            },
+            "shot": "s-p-profile"
+          },
+          {
+            "text": {
+              "en": "Open the Player Hub. Your event is there. Now wait until the organizer starts the event.",
+              "es": "Abre el área del jugador. Tu evento está ahí. Ahora espera a que el organizador empiece el evento.",
+              "ru": "Откройте личный кабинет. Ваше событие уже там. Теперь подождите, пока организатор начнёт событие."
+            },
+            "shot": "s-p-hub"
+          },
+          {
+            "text": {
+              "en": "Open [[Profile]]. Turn on notifications for this event. Then your phone tells you when your match is ready.",
+              "es": "Abre [[Profile]]. Activa las notificaciones para este evento. Así tu teléfono te avisa cuando tu partido está listo.",
+              "ru": "Откройте [[Profile]]. Включите уведомления для этого события. Тогда телефон сообщит, когда ваш матч готов."
+            },
+            "shot": "p-profile"
+          }
+        ],
+        "others": {
+          "en": "Other players see only your name, not your email.",
+          "es": "Los demás jugadores ven solo tu nombre, no tu correo.",
+          "ru": "Другие игроки видят только ваше имя, но не email."
+        },
+        "done": {
+          "en": "\"Friday Padel\" shows in your Player Hub.",
+          "es": "\"Friday Padel\" aparece en tu área del jugador.",
+          "ru": "«Friday Padel» есть в вашем личном кабинете."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "I lost my passphrase.",
+              "es": "Perdí mi frase de acceso.",
+              "ru": "Кодовая фраза потеряна."
+            },
+            "a": {
+              "en": "On the login page, tap [[Forgot your passphrase?]]. Enter your email. If you have no profile, ask the organizer. The organizer can show you your passphrase.",
+              "es": "En la página de entrada, toca [[Forgot your passphrase?]]. Escribe tu correo. Si no tienes perfil, pregunta al organizador. El organizador puede mostrarte tu frase de acceso.",
+              "ru": "На странице входа нажмите [[Forgot your passphrase?]]. Введите email. Если профиля нет, обратитесь к организатору. Организатор может показать вам кодовую фразу."
+            }
+          },
+          {
+            "q": {
+              "en": "The event is not in my Hub.",
+              "es": "El evento no está en mi área.",
+              "ru": "События нет в моём кабинете."
+            },
+            "a": {
+              "en": "Open [[My events]]. Tap the plus button. Enter the passphrase of that event.",
+              "es": "Abre [[My events]]. Toca el botón más. Escribe la frase de acceso de ese evento.",
+              "ru": "Откройте [[My events]]. Нажмите кнопку «плюс». Введите кодовую фразу этого события."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Find your match",
+          "es": "Encuentra tu partido",
+          "ru": "Найдите свой матч"
+        },
+        "goal": {
+          "en": "The organizer started the first round. You need three facts: which court, with whom, and against whom.",
+          "es": "El organizador empezó la primera ronda. Necesitas tres datos: qué pista, con quién y contra quién.",
+          "ru": "Организатор начал первый раунд. Вам нужно знать три вещи: какой корт, с кем и против кого."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Open the event in your Player Hub. The card under [[Up next]] is your match. It shows your court, your partner and your two opponents.",
+              "es": "Abre el evento en tu área del jugador. La tarjeta bajo [[Up next]] es tu partido. Muestra tu pista, tu pareja y tus dos rivales.",
+              "ru": "Откройте событие в личном кабинете. Карточка в разделе [[Up next]] — ваш матч. На ней ваш корт, партнёр и два соперника."
+            },
+            "shot": "s-p-match"
+          },
+          {
+            "text": {
+              "en": "Go to your court. In a Mexicano, your partner changes in each round. Look at this card again before each match.",
+              "es": "Ve a tu pista. En un Mexicano, tu pareja cambia en cada ronda. Mira esta tarjeta otra vez antes de cada partido.",
+              "ru": "Идите на свой корт. В Mexicano партнёр меняется каждый раунд. Смотрите на эту карточку перед каждым матчем."
+            }
+          }
+        ],
+        "others": {
+          "en": "Each player sees their own match at the same time.",
+          "es": "Cada jugador ve su propio partido al mismo tiempo.",
+          "ru": "Каждый игрок видит свой матч в одно и то же время."
+        },
+        "done": {
+          "en": "You know your court and the names of the other three people.",
+          "es": "Sabes tu pista y los nombres de las otras tres personas.",
+          "ru": "Вы знаете свой корт и имена трёх других игроков."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "I see no match.",
+              "es": "No veo ningún partido.",
+              "ru": "Я не вижу матча."
+            },
+            "a": {
+              "en": "There are two possible causes. The organizer did not start the round yet, or you rest in this round. The page tells you which one is true.",
+              "es": "Hay dos causas posibles. El organizador todavía no empezó la ronda, o descansas en esta ronda. La página te dice cuál es.",
+              "ru": "Есть две возможные причины. Организатор ещё не начал раунд, или в этом раунде у вас отдых. Страница показывает, какая из них."
+            }
+          },
+          {
+            "q": {
+              "en": "How many points do we play?",
+              "es": "¿Cuántos puntos jugamos?",
+              "ru": "Сколько очков мы играем?"
+            },
+            "a": {
+              "en": "In a Mexicano, the two teams play a fixed number of points, for example 24. Play all of them, also if one team has 13 points. Each point counts for you.",
+              "es": "En un Mexicano, los dos equipos juegan un número fijo de puntos, por ejemplo 24. Jugadlos todos, también si un equipo ya tiene 13 puntos. Cada punto cuenta para ti.",
+              "ru": "В Mexicano две команды играют заданное число очков, например 24. Сыграйте все очки, даже если у одной команды уже 13. Каждое очко идёт вам в зачёт."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Send the score",
+          "es": "Envía el resultado",
+          "ru": "Отправьте счёт"
+        },
+        "goal": {
+          "en": "The match is complete. One of the four players enters the score. Agree on the score before you leave the court.",
+          "es": "El partido terminó. Uno de los cuatro jugadores escribe el resultado. Poneos de acuerdo en el resultado antes de salir de la pista.",
+          "ru": "Матч окончен. Один из четырёх игроков вводит счёт. Договоритесь о счёте до того, как уйдёте с корта."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Tap [[Enter score]]. Enter the points of each team. Together, the two numbers must be the total, for example 24. Then tap [[Submit score]].",
+              "es": "Toca [[Enter score]]. Escribe los puntos de cada equipo. Juntos, los dos números deben dar el total, por ejemplo 24. Después toca [[Submit score]].",
+              "ru": "Нажмите [[Enter score]]. Введите очки каждой команды. В сумме два числа должны дать итог, например 24. Затем нажмите [[Submit score]]."
+            },
+            "shot": "s-p-score"
+          },
+          {
+            "text": {
+              "en": "Your match now shows [[Awaiting confirmation]]. Ask an opponent to confirm the score on their phone.",
+              "es": "Tu partido ahora muestra [[Awaiting confirmation]]. Pide a un rival que confirme el resultado en su teléfono.",
+              "ru": "Теперь у матча статус [[Awaiting confirmation]]. Попросите соперника подтвердить счёт на своём телефоне."
+            },
+            "shot": "s-p-waiting"
+          }
+        ],
+        "others": {
+          "en": "The other team sees your score with two buttons: confirm or correct.",
+          "es": "El otro equipo ve tu resultado con dos botones: confirmar o corregir.",
+          "ru": "Другая команда видит ваш счёт и две кнопки: подтвердить или исправить."
+        },
+        "done": {
+          "en": "The match moves to [[Played]], and your points are in the table.",
+          "es": "El partido pasa a [[Played]], y tus puntos están en la clasificación.",
+          "ru": "Матч переходит в раздел [[Played]], а ваши очки — в таблицу."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "I sent a wrong score.",
+              "es": "Envié un resultado incorrecto.",
+              "ru": "Отправлен неверный счёт."
+            },
+            "a": {
+              "en": "Tell the other team. They can tap [[Correct score]]. Then you accept the correction. The organizer can also change the score.",
+              "es": "Díselo al otro equipo. Pueden tocar [[Correct score]]. Después aceptas la corrección. El organizador también puede cambiar el resultado.",
+              "ru": "Скажите другой команде. Они могут нажать [[Correct score]]. Затем вы принимаете исправление. Организатор тоже может изменить счёт."
+            }
+          },
+          {
+            "q": {
+              "en": "I do not see the button.",
+              "es": "No veo el botón.",
+              "ru": "Я не вижу кнопку."
+            },
+            "a": {
+              "en": "In some events, only the organizer enters scores. Tell the organizer your result.",
+              "es": "En algunos eventos, solo el organizador escribe los resultados. Dile tu resultado al organizador.",
+              "ru": "В некоторых событиях счёт вводит только организатор. Сообщите организатору ваш результат."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Check a score from the other team",
+          "es": "Revisa un resultado del otro equipo",
+          "ru": "Проверьте счёт другой команды"
+        },
+        "goal": {
+          "en": "This time, the other team entered the score first. The score counts only after your team confirms it. Do this immediately, because the next round waits for all scores.",
+          "es": "Esta vez, el otro equipo escribió primero el resultado. El resultado cuenta solo cuando tu equipo lo confirma. Hazlo al momento, porque la siguiente ronda espera todos los resultados.",
+          "ru": "На этот раз счёт первой ввела другая команда. Счёт засчитывается только после подтверждения вашей команды. Сделайте это сразу: следующий раунд ждёт все результаты."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Open the event. Check the score. If it is correct, tap [[Confirm score]].",
+              "es": "Abre el evento. Revisa el resultado. Si es correcto, toca [[Confirm score]].",
+              "ru": "Откройте событие. Проверьте счёт. Если он верный, нажмите [[Confirm score]]."
+            },
+            "shot": "s-p-confirm"
+          },
+          {
+            "text": {
+              "en": "If it is wrong, tap [[Correct score]]. Enter the correct score. The other team must then accept it.",
+              "es": "Si es incorrecto, toca [[Correct score]]. Escribe el resultado correcto. Después el otro equipo debe aceptarlo.",
+              "ru": "Если счёт неверный, нажмите [[Correct score]]. Введите верный счёт. Затем другая команда должна его принять."
+            }
+          }
+        ],
+        "others": {
+          "en": "The other team sees your confirmation or your correction.",
+          "es": "El otro equipo ve tu confirmación o tu corrección.",
+          "ru": "Другая команда видит ваше подтверждение или исправление."
+        },
+        "done": {
+          "en": "Your match does not show the yellow label now.",
+          "es": "Tu partido ya no muestra la etiqueta amarilla.",
+          "ru": "У вашего матча больше нет жёлтой метки."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "We cannot agree.",
+              "es": "No nos ponemos de acuerdo.",
+              "ru": "Мы не можем договориться."
+            },
+            "a": {
+              "en": "Tap [[Escalate to the organizer]]. The organizer sees the two scores and decides.",
+              "es": "Toca [[Escalate to the organizer]]. El organizador ve los dos resultados y decide.",
+              "ru": "Нажмите [[Escalate to the organizer]]. Организатор видит оба счёта и принимает решение."
+            }
+          },
+          {
+            "q": {
+              "en": "What if nobody confirms?",
+              "es": "¿Y si nadie confirma?",
+              "ru": "Что, если никто не подтвердит?"
+            },
+            "a": {
+              "en": "The match waits and the next round cannot start. The organizer can confirm the score for you.",
+              "es": "El partido espera y la siguiente ronda no puede empezar. El organizador puede confirmar el resultado por ti.",
+              "ru": "Матч ждёт, и следующий раунд не может начаться. Организатор может подтвердить счёт за вас."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Understand the table",
+          "es": "Entiende la clasificación",
+          "ru": "Разберитесь в таблице"
+        },
+        "goal": {
+          "en": "In a Mexicano, each player collects their own points. After each round, the table shows who has the most points. The app uses the table to select your next partner and opponents.",
+          "es": "En un Mexicano, cada jugador suma sus propios puntos. Después de cada ronda, la clasificación muestra quién tiene más puntos. La aplicación usa la clasificación para elegir tu próxima pareja y tus rivales.",
+          "ru": "В Mexicano каждый игрок набирает свои очки. После каждого раунда таблица показывает, у кого больше очков. По таблице приложение выбирает вам следующего партнёра и соперников."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Look at [[Standings]]. Your row has a color. Alex has 23 points: 14 from the first match and 9 from the second match.",
+              "es": "Mira [[Standings]]. Tu fila tiene color. Alex tiene 23 puntos: 14 del primer partido y 9 del segundo partido.",
+              "ru": "Откройте [[Standings]]. Ваша строка выделена цветом. У Алекса 23 очка: 14 за первый матч и 9 за второй."
+            },
+            "shot": "s-p-table"
+          },
+          {
+            "text": {
+              "en": "To see the matches of a player, tap their name.",
+              "es": "Para ver los partidos de un jugador, toca su nombre.",
+              "ru": "Чтобы увидеть матчи игрока, нажмите на его имя."
+            }
+          },
+          {
+            "text": {
+              "en": "When the next round starts, your new match is at the top of the page.",
+              "es": "Cuando empieza la siguiente ronda, tu nuevo partido está arriba en la página.",
+              "ru": "Когда начинается следующий раунд, ваш новый матч появляется вверху страницы."
+            }
+          }
+        ],
+        "others": {
+          "en": "All players see the same table. The club can also show it on a TV screen.",
+          "es": "Todos los jugadores ven la misma clasificación. El club también puede mostrarla en una pantalla de TV.",
+          "ru": "Все игроки видят одну и ту же таблицу. Клуб может также показать её на экране TV."
+        },
+        "done": {
+          "en": "You know where each of your points comes from.",
+          "es": "Sabes de dónde viene cada uno de tus puntos.",
+          "ru": "Вы знаете, откуда взялось каждое ваше очко."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "We lost. Why did I get points?",
+              "es": "Perdimos. ¿Por qué tengo puntos?",
+              "ru": "Мы проиграли. Почему у меня есть очки?"
+            },
+            "a": {
+              "en": "You get the points that your team won. A 10-14 defeat gives you 10 points. Thus, play each point until the end.",
+              "es": "Recibes los puntos que ganó tu equipo. Una derrota 10-14 te da 10 puntos. Por eso, juega cada punto hasta el final.",
+              "ru": "Вы получаете очки, которые выиграла ваша команда. Поражение 10:14 даёт вам 10 очков. Поэтому играйте каждое очко до конца."
+            }
+          },
+          {
+            "q": {
+              "en": "Why do I play against strong players now?",
+              "es": "¿Por qué ahora juego contra jugadores fuertes?",
+              "ru": "Почему теперь я играю против сильных игроков?"
+            },
+            "a": {
+              "en": "The app tries to make the two teams equal. If you have many points, you can get stronger opponents or a partner with fewer points.",
+              "es": "La aplicación intenta hacer dos equipos iguales. Si tienes muchos puntos, puedes tener rivales más fuertes o una pareja con menos puntos.",
+              "ru": "Приложение старается сделать команды равными. Если у вас много очков, вам могут достаться сильные соперники или партнёр с меньшим числом очков."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "After the event",
+          "es": "Después del evento",
+          "ru": "После события"
+        },
+        "goal": {
+          "en": "The organizer finished the event, and Alex has 68 points from five matches. Your results stay in your Player Hub.",
+          "es": "El organizador terminó el evento, y Alex tiene 68 puntos de cinco partidos. Tus resultados se quedan en tu área del jugador.",
+          "ru": "Организатор завершил событие. У Алекса 68 очков за пять матчей. Ваши результаты остаются в личном кабинете."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Open the event to see the final table and all your matches.",
+              "es": "Abre el evento para ver la clasificación final y todos tus partidos.",
+              "ru": "Откройте событие, чтобы увидеть итоговую таблицу и все ваши матчи."
+            },
+            "shot": "s-p-final"
+          },
+          {
+            "text": {
+              "en": "Open [[Ratings]]. Your rating starts at 1000. It increases when you win and decreases when you lose. A win against a stronger team gives more points.",
+              "es": "Abre [[Ratings]]. Tu ELO empieza en 1000. Sube cuando ganas y baja cuando pierdes. Una victoria contra un equipo más fuerte da más puntos.",
+              "ru": "Откройте [[Ratings]]. Рейтинг начинается с 1000. Он растёт при победе и падает при поражении. Победа над более сильной командой даёт больше очков."
+            },
+            "shot": "s-p-rating"
+          }
+        ],
+        "others": {
+          "en": "Other signed-in players can open your player card and see your matches.",
+          "es": "Otros jugadores con sesión iniciada pueden abrir tu ficha y ver tus partidos.",
+          "ru": "Другие игроки после входа могут открыть вашу карточку и увидеть ваши матчи."
+        },
+        "done": {
+          "en": "The event is in the list of finished events under [[My events]].",
+          "es": "El evento está en la lista de eventos terminados en [[My events]].",
+          "ru": "Событие есть в списке завершённых событий в разделе [[My events]]."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "Is the rating the same as the points of the evening?",
+              "es": "¿El ELO es lo mismo que los puntos de la noche?",
+              "ru": "Рейтинг — это то же, что очки за вечер?"
+            },
+            "a": {
+              "en": "No. The points are only for one event. The rating includes all the events of that community.",
+              "es": "No. Los puntos son solo de un evento. El ELO incluye todos los eventos de esa comunidad.",
+              "ru": "Нет. Очки относятся только к одному событию. Рейтинг учитывает все события этого сообщества."
+            }
+          },
+          {
+            "q": {
+              "en": "How do I find the next event?",
+              "es": "¿Cómo encuentro el próximo evento?",
+              "ru": "Как найти следующее событие?"
+            },
+            "a": {
+              "en": "Open [[Events]]. It shows the public events that you can join. For a private event, you need the link from the organizer.",
+              "es": "Abre [[Events]]. Muestra los eventos públicos a los que puedes unirte. Para un evento privado, necesitas el enlace del organizador.",
+              "ru": "Откройте [[Events]]. Там открытые события, в которые можно записаться. Для закрытого события нужна ссылка от организатора."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "organizers": {
+    "title": {
+      "en": "Run your first event",
+      "es": "Organiza tu primer evento",
+      "ru": "Проведите первое событие"
+    },
+    "intro": {
+      "en": "It is Friday. Eight friends want to play padel on two courts from 19:00 to 21:00. Follow this evening from the first message to the final table. Your event can be larger, but the stages are the same.",
+      "es": "Es viernes. Ocho amigos quieren jugar al pádel en dos pistas de 19:00 a 21:00. Sigue esta noche desde el primer mensaje hasta la clasificación final. Tu evento puede ser más grande, pero las etapas son las mismas.",
+      "ru": "Пятница. Восемь друзей хотят играть в падел на двух кортах с 19:00 до 21:00. Пройдите этот вечер от первого сообщения до итоговой таблицы. Ваше событие может быть больше, но этапы те же."
+    },
+    "stages": [
+      {
+        "title": {
+          "en": "Find out who plays",
+          "es": "Averigua quién juega",
+          "ru": "Узнайте, кто играет"
+        },
+        "goal": {
+          "en": "You need a list of names. Do not collect them in a chat. Make a sign-up page. The app calls this page a lobby. The players add their own names there.",
+          "es": "Necesitas una lista de nombres. No los reúnas en un chat. Crea una página de inscripción. La aplicación la llama inscripciones. Los jugadores escriben ahí su propio nombre.",
+          "ru": "Вам нужен список имён. Не собирайте его в чате. Создайте страницу регистрации. В приложении она называется лобби. Игроки сами вписывают туда свои имена."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "On the start page, tap the plus button. Select the lobby type. Write the day, the time, the place and the price.",
+              "es": "En la página de inicio, toca el botón más. Elige el tipo de inscripciones. Escribe el día, la hora, el lugar y el precio.",
+              "ru": "На стартовой странице нажмите кнопку «плюс». Выберите тип «лобби». Напишите день, время, место и цену."
+            },
+            "shot": "o-lobby-desc"
+          },
+          {
+            "text": {
+              "en": "Tap [[Create lobby]]. Copy the link. Send it to your group. At the club, show the [[QR code]].",
+              "es": "Toca [[Create lobby]]. Copia el enlace. Envíalo a tu grupo. En el club, muestra el [[QR code]].",
+              "ru": "Нажмите [[Create lobby]]. Скопируйте ссылку. Отправьте её в группу. В клубе покажите [[QR code]]."
+            },
+            "shot": "s-o-share"
+          },
+          {
+            "text": {
+              "en": "Open the [[Players]] tab to see the new names.",
+              "es": "Abre la pestaña [[Players]] para ver los nombres nuevos.",
+              "ru": "Откройте вкладку [[Players]], чтобы увидеть новые имена."
+            }
+          }
+        ],
+        "others": {
+          "en": "The players see your description, the list of registered players and a short form. They enter a name. Then they get a personal passphrase.",
+          "es": "Los jugadores ven tu descripción, la lista de inscritos y un formulario corto. Escriben un nombre. Después reciben una frase de acceso personal.",
+          "ru": "Игроки видят ваше описание, список участников и короткую форму. Они вводят имя. Затем получают личную кодовую фразу."
+        },
+        "done": {
+          "en": "The list shows all the people that you expect. Eight players are the best number for two courts, because four people play on each court.",
+          "es": "La lista muestra a todas las personas que esperas. Ocho jugadores es el mejor número para dos pistas, porque juegan cuatro personas en cada pista.",
+          "ru": "В списке все, кого вы ждёте. Для двух кортов лучше всего восемь игроков: на каждом корте играют четыре человека."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "Someone does not want to use the link.",
+              "es": "Alguien no quiere usar el enlace.",
+              "ru": "Кто-то не хочет пользоваться ссылкой."
+            },
+            "a": {
+              "en": "Tap [[Add player]]. Enter the name of the player. You can give them their passphrase later.",
+              "es": "Toca [[Add player]]. Escribe el nombre del jugador. Puedes darle su frase de acceso más tarde.",
+              "ru": "Нажмите [[Add player]]. Введите имя игрока. Кодовую фразу можно отдать ему позже."
+            }
+          },
+          {
+            "q": {
+              "en": "I have seven or nine players.",
+              "es": "Tengo siete o nueve jugadores.",
+              "ru": "У меня семь или девять игроков."
+            },
+            "a": {
+              "en": "You can play with this number. Each match needs four people, so some players rest in each round. In each round, the app selects different players to rest.",
+              "es": "Puedes jugar con ese número. Cada partido necesita cuatro personas, así que algunos jugadores descansan en cada ronda. En cada ronda, la aplicación elige a otros jugadores para descansar.",
+              "ru": "Играть можно и так. Для матча нужны четыре человека, поэтому в каждом раунде у кого-то отдых. В каждом раунде приложение отправляет на отдых других игроков."
+            }
+          },
+          {
+            "q": {
+              "en": "I know all the names already. Do I need a lobby?",
+              "es": "Ya sé todos los nombres. ¿Necesito inscripciones?",
+              "ru": "Я уже знаю все имена. Нужно ли лобби?"
+            },
+            "a": {
+              "en": "No. You can create the tournament directly. Enter one name on each line. Use a lobby if the list of players can change.",
+              "es": "No. Puedes crear el torneo directamente. Escribe un nombre en cada línea. Usa inscripciones si la lista de jugadores puede cambiar.",
+              "ru": "Нет. Турнир можно создать сразу. Введите по одному имени в строке. Используйте лобби, если список игроков может измениться."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Make the tournament",
+          "es": "Crea el torneo",
+          "ru": "Создайте турнир"
+        },
+        "goal": {
+          "en": "The list is ready. Now select the format. Mexicano is good for a social evening. Partners change in each round, and all players continue until the last round.",
+          "es": "La lista está lista. Ahora elige el formato. Mexicano es bueno para una noche social. Las parejas cambian en cada ronda, y todos juegan hasta la última ronda.",
+          "ru": "Список готов. Теперь выберите формат. Mexicano хорошо подходит для дружеского вечера. Партнёры меняются каждый раунд, и все играют до последнего раунда."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "In the lobby, tap [[Convert to tournament]]. Select [[Mexicano]].",
+              "es": "En las inscripciones, toca [[Convert to tournament]]. Elige [[Mexicano]].",
+              "ru": "В лобби нажмите [[Convert to tournament]]. Выберите [[Mexicano]]."
+            },
+            "shot": "s-o-ready"
+          },
+          {
+            "text": {
+              "en": "Clear the checkbox of each person who does not come. Keep [[Individual]], because partners change in each round.",
+              "es": "Desmarca a cada persona que no viene. Deja [[Individual]], porque las parejas cambian en cada ronda.",
+              "ru": "Снимите отметку с каждого, кто не придёт. Оставьте [[Individual]]: партнёры меняются каждый раунд."
+            },
+            "shot": "s-o-roster"
+          },
+          {
+            "text": {
+              "en": "Enter your courts. Enter the number of rounds. Enter the points for each match. For two hours, use 5 rounds of 24 points.",
+              "es": "Escribe tus pistas. Escribe el número de rondas. Escribe los puntos de cada partido. Para dos horas, usa 5 rondas de 24 puntos.",
+              "ru": "Введите корты. Введите число раундов. Введите очки за матч. На два часа возьмите 5 раундов по 24 очка."
+            },
+            "shot": "s-o-rounds"
+          },
+          {
+            "text": {
+              "en": "Tap [[Convert to tournament]] again. The tournament opens, but no match starts yet.",
+              "es": "Toca otra vez [[Convert to tournament]]. El torneo se abre, pero todavía no empieza ningún partido.",
+              "ru": "Снова нажмите [[Convert to tournament]]. Турнир открывается, но матчи ещё не начались."
+            }
+          }
+        ],
+        "others": {
+          "en": "The players see the tournament in their Player Hub, with the text [[Ready to start]]. Their passphrases stay the same.",
+          "es": "Los jugadores ven el torneo en su área del jugador, con el texto [[Ready to start]]. Sus frases de acceso no cambian.",
+          "ru": "Игроки видят турнир в личном кабинете со статусом [[Ready to start]]. Их кодовые фразы не меняются."
+        },
+        "done": {
+          "en": "The tournament screen says [[No round yet]], and the table shows all the names with 0 points.",
+          "es": "La pantalla del torneo dice [[No round yet]], y la clasificación muestra todos los nombres con 0 puntos.",
+          "ru": "На экране турнира написано [[No round yet]], а в таблице все имена с нулём очков."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "What does \"24 points\" mean?",
+              "es": "¿Qué significa \"24 puntos\"?",
+              "ru": "Что значит «24 очка»?"
+            },
+            "a": {
+              "en": "The two teams play 24 points in total, for example 14-10. Each player gets the points of their team. Thus, players also get points when they lose.",
+              "es": "Los dos equipos juegan 24 puntos en total, por ejemplo 14-10. Cada jugador recibe los puntos de su equipo. Por eso, los jugadores también suman puntos cuando pierden.",
+              "ru": "Две команды играют всего 24 очка, например 14:10. Каждый игрок получает очки своей команды. Поэтому очки есть и у проигравших."
+            }
+          },
+          {
+            "q": {
+              "en": "When is a different format better?",
+              "es": "¿Cuándo es mejor otro formato?",
+              "ru": "Когда лучше другой формат?"
+            },
+            "a": {
+              "en": "Select [[Group + Play-off]] if fixed teams play for a place in a final. Select [[Play-offs]] if you want only a bracket. Select [[Dynamic League]] if the group plays for many weeks.",
+              "es": "Elige [[Group + Play-off]] si equipos fijos juegan por un puesto en una final. Elige [[Play-offs]] si solo quieres un cuadro. Elige [[Dynamic League]] si el grupo juega durante muchas semanas.",
+              "ru": "Выберите [[Group + Play-off]], если постоянные пары играют за место в финале. Выберите [[Play-offs]], если нужна только сетка. Выберите [[Dynamic League]], если группа играет много недель."
+            }
+          },
+          {
+            "q": {
+              "en": "Are five rounds correct for me?",
+              "es": "¿Son correctas cinco rondas para mí?",
+              "ru": "Мне подходят пять раундов?"
+            },
+            "a": {
+              "en": "A match of 24 points takes approximately 15 minutes. Add some minutes to change courts. If you are not sure, turn on [[Rolling rounds]]. Then you decide during the event when to stop.",
+              "es": "Un partido de 24 puntos dura unos 15 minutos. Añade unos minutos para cambiar de pista. Si tienes dudas, activa [[Rolling rounds]]. Así decides durante el evento cuándo parar.",
+              "ru": "Матч на 24 очка идёт примерно 15 минут. Добавьте несколько минут на смену кортов. Если не уверены, включите [[Rolling rounds]]. Тогда вы решаете во время события, когда закончить."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Let the players enter the scores",
+          "es": "Deja que los jugadores escriban los resultados",
+          "ru": "Пусть игроки вводят счёт"
+        },
+        "goal": {
+          "en": "You also want to play. If the players enter the scores, you do not have to ask for results. Do this stage before the first round.",
+          "es": "Tú también quieres jugar. Si los jugadores escriben los resultados, no tienes que pedirlos. Haz esta etapa antes de la primera ronda.",
+          "ru": "Вы тоже хотите играть. Если игроки вводят счёт сами, вам не нужно его спрашивать. Пройдите этот этап до первого раунда."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Tap [[Settings]]. Open [[Scoring]]. Make sure that [[Players can submit scores]] is on. Select [[Opponent confirms]].",
+              "es": "Toca [[Settings]]. Abre [[Scoring]]. Comprueba que [[Players can submit scores]] está activado. Elige [[Opponent confirms]].",
+              "ru": "Нажмите [[Settings]]. Откройте [[Scoring]]. Проверьте, что [[Players can submit scores]] включено. Выберите [[Opponent confirms]]."
+            },
+            "shot": "s-o-confirm"
+          },
+          {
+            "text": {
+              "en": "Players from the lobby have their passphrase already. For the other players, open the [[Players]] tab. Tap [[Print all codes]]. Give each player their code.",
+              "es": "Los jugadores de las inscripciones ya tienen su frase de acceso. Para los demás, abre la pestaña [[Players]]. Toca [[Print all codes]]. Da a cada jugador su código.",
+              "ru": "У игроков из лобби кодовая фраза уже есть. Для остальных откройте вкладку [[Players]]. Нажмите [[Print all codes]]. Отдайте каждому игроку его код."
+            },
+            "shot": "s-o-codes"
+          },
+          {
+            "text": {
+              "en": "Tell the players this rule. One player of each match enters the score, and one opponent confirms it.",
+              "es": "Explica esta regla a los jugadores. Un jugador de cada partido escribe el resultado, y un rival lo confirma.",
+              "ru": "Объясните игрокам правило. Один игрок матча вводит счёт, а соперник его подтверждает."
+            }
+          }
+        ],
+        "others": {
+          "en": "The players see the button [[Enter score]] on their own match. They cannot change other matches.",
+          "es": "Los jugadores ven el botón [[Enter score]] en su propio partido. No pueden cambiar otros partidos.",
+          "ru": "Игроки видят кнопку [[Enter score]] у своего матча. Чужие матчи они изменить не могут."
+        },
+        "done": {
+          "en": "One player opened the event on their phone and saw their name.",
+          "es": "Un jugador abrió el evento en su teléfono y vio su nombre.",
+          "ru": "Один игрок открыл событие на телефоне и увидел своё имя."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "Why must an opponent confirm?",
+              "es": "¿Por qué debe confirmar un rival?",
+              "ru": "Зачем подтверждение соперника?"
+            },
+            "a": {
+              "en": "The opponent finds mistakes before the score counts. [[Counts immediately]] is faster, but then a wrong score goes directly into the table.",
+              "es": "El rival encuentra errores antes de que el resultado cuente. [[Counts immediately]] es más rápido, pero entonces un resultado incorrecto va directo a la clasificación.",
+              "ru": "Соперник находит ошибку до того, как счёт засчитан. [[Counts immediately]] быстрее, но тогда неверный счёт сразу попадает в таблицу."
+            }
+          },
+          {
+            "q": {
+              "en": "A player has no phone, or no battery.",
+              "es": "Un jugador no tiene teléfono, o no tiene batería.",
+              "ru": "У игрока нет телефона или сел аккумулятор."
+            },
+            "a": {
+              "en": "You can enter the score. Another player of that match can also enter it.",
+              "es": "Puedes escribir el resultado tú. Otro jugador de ese partido también puede escribirlo.",
+              "ru": "Счёт можете ввести вы. Его может ввести и другой игрок этого матча."
+            }
+          },
+          {
+            "q": {
+              "en": "Can I show the passphrases to the group?",
+              "es": "¿Puedo mostrar las frases de acceso al grupo?",
+              "ru": "Можно показать кодовые фразы всей группе?"
+            },
+            "a": {
+              "en": "No. A person with the passphrase can send scores for that player. Give each player only their own passphrase.",
+              "es": "No. Una persona con la frase de acceso puede enviar resultados por ese jugador. Da a cada jugador solo su propia frase de acceso.",
+              "ru": "Нет. Человек с кодовой фразой может отправлять счёт за этого игрока. Отдайте каждому игроку только его фразу."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Start round 1",
+          "es": "Empieza la ronda 1",
+          "ru": "Начните раунд 1"
+        },
+        "goal": {
+          "en": "All players are at the club. Nobody has points yet. Thus, the app cannot compare the players in round 1. From round 2, it uses the table to make the pairs.",
+          "es": "Todos los jugadores están en el club. Nadie tiene puntos todavía. Por eso, la aplicación no puede comparar a los jugadores en la ronda 1. Desde la ronda 2, usa la clasificación para hacer las parejas.",
+          "ru": "Все игроки в клубе. Очков пока ни у кого нет. Поэтому в раунде 1 приложение не может сравнить игроков. С раунда 2 оно составляет пары по таблице."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Tap [[Start first round]].",
+              "es": "Toca [[Start first round]].",
+              "ru": "Нажмите [[Start first round]]."
+            },
+            "shot": "s-o-first"
+          },
+          {
+            "text": {
+              "en": "The app shows some options for the round. It selects the [[Recommended]] option for you. Check the pairs. Then tap [[Continue]].",
+              "es": "La aplicación muestra algunas opciones para la ronda. Elige por ti la opción [[Recommended]]. Revisa las parejas. Después toca [[Continue]].",
+              "ru": "Приложение показывает несколько вариантов раунда. Оно само выбирает вариант [[Recommended]]. Проверьте пары. Затем нажмите [[Continue]]."
+            },
+            "shot": "s-o-pairs"
+          },
+          {
+            "text": {
+              "en": "Tell the players to look at their phone. It shows their court.",
+              "es": "Pide a los jugadores que miren su teléfono. Muestra su pista.",
+              "ru": "Попросите игроков посмотреть в телефон. Там указан их корт."
+            }
+          }
+        ],
+        "others": {
+          "en": "Each player sees their court, their partner and their opponents. If notifications are on, the player also gets a message.",
+          "es": "Cada jugador ve su pista, su pareja y sus rivales. Si las notificaciones están activadas, el jugador también recibe un mensaje.",
+          "ru": "Каждый игрок видит свой корт, партнёра и соперников. Если уведомления включены, игрок также получает сообщение."
+        },
+        "done": {
+          "en": "You see the matches under [[To play]]. There is one match for each court.",
+          "es": "Ves los partidos en [[To play]]. Hay un partido para cada pista.",
+          "ru": "Матчи видны в разделе [[To play]]. На каждом корте один матч."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "I do not like the pairs.",
+              "es": "No me gustan las parejas.",
+              "ru": "Мне не нравятся пары."
+            },
+            "a": {
+              "en": "Select a different option. To choose each pair yourself, open [[Manual round]].",
+              "es": "Elige otra opción. Para elegir cada pareja tú mismo, abre [[Manual round]].",
+              "ru": "Выберите другой вариант. Чтобы составить пары самому, откройте [[Manual round]]."
+            }
+          },
+          {
+            "q": {
+              "en": "Somebody is late.",
+              "es": "Alguien llega tarde.",
+              "ru": "Кто-то опаздывает."
+            },
+            "a": {
+              "en": "Start the round without them. When they arrive, add them in the [[Players]] tab. They play from the next round.",
+              "es": "Empieza la ronda sin esa persona. Cuando llegue, añádela en la pestaña [[Players]]. Esa persona juega desde la siguiente ronda.",
+              "ru": "Начните раунд без этого игрока. Когда он придёт, добавьте его на вкладке [[Players]]. Он играет со следующего раунда."
+            }
+          },
+          {
+            "q": {
+              "en": "I want to show the matches on a screen at the club.",
+              "es": "Quiero mostrar los partidos en una pantalla del club.",
+              "ru": "Я хочу показать матчи на экране в клубе."
+            },
+            "a": {
+              "en": "Open the menu with the three dots. Tap [[TV view]]. The page shows new scores automatically.",
+              "es": "Abre el menú de los tres puntos. Toca [[TV view]]. La página muestra los nuevos resultados automáticamente.",
+              "ru": "Откройте меню с тремя точками. Нажмите [[TV view]]. Страница сама показывает новый счёт."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "While they play",
+          "es": "Mientras juegan",
+          "ru": "Пока идёт игра"
+        },
+        "goal": {
+          "en": "The players enter the scores. You only help when a score is missing or when a score waits for a decision.",
+          "es": "Los jugadores escriben los resultados. Tú solo ayudas cuando falta un resultado o cuando un resultado espera una decisión.",
+          "ru": "Игроки сами вводят счёт. Вы помогаете, только если счёта нет или счёт ждёт решения."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Look at the number of played matches at the top. You can tap [[Next round]] only when each match has a score.",
+              "es": "Mira el número de partidos jugados arriba. Puedes tocar [[Next round]] solo cuando cada partido tiene resultado.",
+              "ru": "Смотрите на число сыгранных матчей вверху. Нажать [[Next round]] можно только после того, как у всех матчей есть счёт."
+            },
+            "shot": "s-o-round"
+          },
+          {
+            "text": {
+              "en": "If a score waits for an opponent, you see the [[Review]] tab. Ask the opponent to confirm the score. If they cannot, open the tab. Confirm the score there.",
+              "es": "Si un resultado espera a un rival, ves la pestaña [[Review]]. Pide al rival que confirme el resultado. Si no puede, abre la pestaña. Confirma ahí el resultado.",
+              "ru": "Если счёт ждёт соперника, появляется вкладка [[Review]]. Попросите соперника подтвердить счёт. Если он не может, откройте вкладку. Подтвердите счёт там."
+            },
+            "shot": "s-o-waiting"
+          },
+          {
+            "text": {
+              "en": "If a score is missing, ask the four players. Enter the score on the match. Then tap [[Save]].",
+              "es": "Si falta un resultado, pregunta a los cuatro jugadores. Escribe el resultado en el partido. Después toca [[Save]].",
+              "ru": "Если счёта нет, спросите четырёх игроков. Введите счёт в матче. Затем нажмите [[Save]]."
+            }
+          }
+        ],
+        "others": {
+          "en": "The players see the score with the text [[Awaiting confirmation]]. The table changes after an opponent confirms the score.",
+          "es": "Los jugadores ven el resultado con el texto [[Awaiting confirmation]]. La clasificación cambia cuando un rival confirma el resultado.",
+          "ru": "Игроки видят счёт со статусом [[Awaiting confirmation]]. Таблица меняется после подтверждения соперником."
+        },
+        "done": {
+          "en": "There are no matches under [[To play]], and [[Next round]] is blue.",
+          "es": "No quedan partidos en [[To play]], y [[Next round]] está en azul.",
+          "ru": "В разделе [[To play]] нет матчей, а кнопка [[Next round]] синяя."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "The two teams do not agree.",
+              "es": "Los dos equipos no se ponen de acuerdo.",
+              "ru": "Команды не могут договориться."
+            },
+            "a": {
+              "en": "Open [[Review]]. The match shows the two scores. Ask the players which score is correct. Then tap [[Keep original]] or [[Use correction]]. Your decision is final.",
+              "es": "Abre [[Review]]. El partido muestra los dos resultados. Pregunta a los jugadores qué resultado es correcto. Después toca [[Keep original]] o [[Use correction]]. Tu decisión es final.",
+              "ru": "Откройте [[Review]]. В матче видны оба счёта. Спросите игроков, какой счёт верный. Затем нажмите [[Keep original]] или [[Use correction]]. Ваше решение окончательное."
+            }
+          },
+          {
+            "q": {
+              "en": "I saved a wrong score.",
+              "es": "Guardé un resultado incorrecto.",
+              "ru": "Сохранён неверный счёт."
+            },
+            "a": {
+              "en": "Find the match under [[Completed]]. Tap [[Edit score]]. The app calculates the table again.",
+              "es": "Busca el partido en [[Completed]]. Toca [[Edit score]]. La aplicación calcula otra vez la clasificación.",
+              "ru": "Найдите матч в разделе [[Completed]]. Нажмите [[Edit score]]. Приложение пересчитывает таблицу."
+            }
+          },
+          {
+            "q": {
+              "en": "A match takes too long.",
+              "es": "Un partido dura demasiado.",
+              "ru": "Матч идёт слишком долго."
+            },
+            "a": {
+              "en": "Stop the match. Divide the remaining points between the two teams. Together, the two scores must be 24.",
+              "es": "Para el partido. Reparte los puntos que faltan entre los dos equipos. Juntos, los dos resultados deben sumar 24.",
+              "ru": "Остановите матч. Разделите оставшиеся очки между командами. В сумме должно получиться 24."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Start the next round",
+          "es": "Empieza la siguiente ronda",
+          "ru": "Начните следующий раунд"
+        },
+        "goal": {
+          "en": "The app uses the table to make fair matches. For example, a player with many points can get a partner with fewer points. Then the two teams are equal.",
+          "es": "La aplicación usa la clasificación para hacer partidos justos. Por ejemplo, un jugador con muchos puntos puede tener una pareja con menos puntos. Así los dos equipos son iguales.",
+          "ru": "По таблице приложение составляет честные матчи. Например, игрок с большим числом очков может получить партнёра с меньшим. Так команды становятся равными."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Check the table. If a score is wrong, correct it now. The app uses these points to make the new pairs.",
+              "es": "Revisa la clasificación. Si un resultado es incorrecto, corrígelo ahora. La aplicación usa estos puntos para hacer las nuevas parejas.",
+              "ru": "Проверьте таблицу. Если счёт неверный, исправьте его сейчас. По этим очкам приложение составляет новые пары."
+            },
+            "shot": "s-o-next"
+          },
+          {
+            "text": {
+              "en": "Tap [[Next round]]. Check the pairs. Then tap [[Continue]].",
+              "es": "Toca [[Next round]]. Revisa las parejas. Después toca [[Continue]].",
+              "ru": "Нажмите [[Next round]]. Проверьте пары. Затем нажмите [[Continue]]."
+            },
+            "shot": "s-o-next-pairs"
+          },
+          {
+            "text": {
+              "en": "Do the same after each round.",
+              "es": "Haz lo mismo después de cada ronda.",
+              "ru": "Делайте так после каждого раунда."
+            }
+          }
+        ],
+        "others": {
+          "en": "Each player sees their new match immediately. The table shows their position.",
+          "es": "Cada jugador ve su nuevo partido al momento. La clasificación muestra su posición.",
+          "ru": "Каждый игрок сразу видит свой новый матч. Таблица показывает его место."
+        },
+        "done": {
+          "en": "The round number at the top is higher, and each court has a new match.",
+          "es": "El número de ronda de arriba es mayor, y cada pista tiene un partido nuevo.",
+          "ru": "Номер раунда вверху вырос, и на каждом корте новый матч."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "What do [[Balanced]] and [[Seeded]] mean?",
+              "es": "¿Qué significan [[Balanced]] y [[Seeded]]?",
+              "ru": "Что значат [[Balanced]] и [[Seeded]]?"
+            },
+            "a": {
+              "en": "[[Balanced]] gives each player new partners and opponents, and makes equal teams. [[Seeded]] uses only the table, so the same people can meet again. For a social evening, keep the recommended option.",
+              "es": "[[Balanced]] da a cada jugador nuevas parejas y rivales, y hace equipos iguales. [[Seeded]] usa solo la clasificación, así que las mismas personas pueden coincidir otra vez. Para una noche social, deja la opción recomendada.",
+              "ru": "[[Balanced]] даёт каждому новых партнёров и соперников и делает команды равными. [[Seeded]] учитывает только таблицу, поэтому одни и те же игроки могут встретиться снова. Для дружеского вечера оставьте рекомендуемый вариант."
+            }
+          },
+          {
+            "q": {
+              "en": "I found a wrong score after I started the round.",
+              "es": "Encontré un resultado incorrecto después de empezar la ronda.",
+              "ru": "Неверный счёт найден после начала раунда."
+            },
+            "a": {
+              "en": "Correct the score. The table changes, but the pairs of the current round stay the same. The next round uses the correct points.",
+              "es": "Corrige el resultado. La clasificación cambia, pero las parejas de la ronda actual no cambian. La siguiente ronda usa los puntos correctos.",
+              "ru": "Исправьте счёт. Таблица меняется, но пары текущего раунда остаются прежними. Следующий раунд учитывает верные очки."
+            }
+          },
+          {
+            "q": {
+              "en": "A player must go home.",
+              "es": "Un jugador tiene que irse a casa.",
+              "ru": "Игроку нужно уйти домой."
+            },
+            "a": {
+              "en": "Wait until their current match is complete. Open the [[Players]] tab. Open the menu on their row. Tap [[Remove from event]]. Do this before the next round.",
+              "es": "Espera a que termine su partido actual. Abre la pestaña [[Players]]. Abre el menú de su fila. Toca [[Remove from event]]. Hazlo antes de la siguiente ronda.",
+              "ru": "Дождитесь конца его текущего матча. Откройте вкладку [[Players]]. Откройте меню в его строке. Нажмите [[Remove from event]]. Сделайте это до следующего раунда."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Finish the evening",
+          "es": "Termina la noche",
+          "ru": "Завершите вечер"
+        },
+        "goal": {
+          "en": "The last round is complete. You have two options. Use the table as the final result, or play a final with the best players.",
+          "es": "La última ronda está completa. Tienes dos opciones. Usa la clasificación como resultado final, o juega una final con los mejores jugadores.",
+          "ru": "Последний раунд сыгран. Есть два варианта. Взять таблицу как итог или сыграть финал с лучшими игроками."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Tap [[End rounds]].",
+              "es": "Toca [[End rounds]].",
+              "ru": "Нажмите [[End rounds]]."
+            },
+            "shot": "s-o-end"
+          },
+          {
+            "text": {
+              "en": "To use the table as the result, open the menu. Then tap [[Finish tournament]].",
+              "es": "Para usar la clasificación como resultado, abre el menú. Después toca [[Finish tournament]].",
+              "ru": "Чтобы взять таблицу как итог, откройте меню. Затем нажмите [[Finish tournament]]."
+            },
+            "shot": "s-o-finish"
+          },
+          {
+            "text": {
+              "en": "To play a final, tap [[Start play-offs]]. Select the number of players for the final.",
+              "es": "Para jugar una final, toca [[Start play-offs]]. Elige el número de jugadores para la final.",
+              "ru": "Чтобы сыграть финал, нажмите [[Start play-offs]]. Выберите число игроков для финала."
+            }
+          },
+          {
+            "text": {
+              "en": "To keep the results, open the menu. Then tap [[Export results]].",
+              "es": "Para guardar los resultados, abre el menú. Después toca [[Export results]].",
+              "ru": "Чтобы сохранить результаты, откройте меню. Затем нажмите [[Export results]]."
+            },
+            "shot": "s-o-export"
+          }
+        ],
+        "others": {
+          "en": "The players see the final table in their Player Hub. The matches also change their rating.",
+          "es": "Los jugadores ven la clasificación final en su área del jugador. Los partidos también cambian su ELO.",
+          "ru": "Игроки видят итоговую таблицу в личном кабинете. Матчи также меняют их рейтинг."
+        },
+        "done": {
+          "en": "The event shows [[Finished]] and the name of the champion.",
+          "es": "El evento muestra [[Finished]] y el nombre del campeón.",
+          "ru": "У события статус [[Finished]] и имя чемпиона."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "I ended the rounds too early.",
+              "es": "Terminé las rondas demasiado pronto.",
+              "ru": "Раунды завершены слишком рано."
+            },
+            "a": {
+              "en": "Open the menu. Tap [[Undo end of rounds]]. You can do this only before you finish the tournament or start the play-offs.",
+              "es": "Abre el menú. Toca [[Undo end of rounds]]. Solo puedes hacerlo antes de terminar el torneo o de empezar los play-offs.",
+              "ru": "Откройте меню. Нажмите [[Undo end of rounds]]. Это можно сделать, только пока турнир не завершён и плей-офф не начат."
+            }
+          },
+          {
+            "q": {
+              "en": "Do I need a final?",
+              "es": "¿Necesito una final?",
+              "ru": "Нужен ли финал?"
+            },
+            "a": {
+              "en": "No. If you have little time, use the table. If you have 30 minutes and a free court, you can play a final.",
+              "es": "No. Si tienes poco tiempo, usa la clasificación. Si tienes 30 minutos y una pista libre, puedes jugar una final.",
+              "ru": "Нет. Если времени мало, возьмите таблицу. Если есть 30 минут и свободный корт, можно сыграть финал."
+            }
+          },
+          {
+            "q": {
+              "en": "How do I prepare the next Friday?",
+              "es": "¿Cómo preparo el próximo viernes?",
+              "ru": "Как подготовить следующую пятницу?"
+            },
+            "a": {
+              "en": "Create a new lobby. Send the link to the same group. Players with a Player Hub profile keep their rating and their history.",
+              "es": "Crea unas inscripciones nuevas. Envía el enlace al mismo grupo. Los jugadores con perfil en el área del jugador conservan su ELO y su historial.",
+              "ru": "Создайте новое лобби. Отправьте ссылку той же группе. Игроки с профилем в личном кабинете сохраняют рейтинг и историю."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

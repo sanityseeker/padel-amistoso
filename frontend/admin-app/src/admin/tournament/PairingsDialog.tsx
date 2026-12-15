@@ -14,13 +14,15 @@ import {
   Switch,
   Tabs,
   Text,
+  TextInput,
 } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
 import { FormActions, ResponsiveSheet } from '../../ui';
 import { t as tx, useLocale } from '../../i18n';
-import { api, write } from '../../api';
-import type { PairingProposal, RepeatDetail } from '../../types';
+import { api, leagueApi, write } from '../../api';
+import type { LeagueFlag, PairingProposal, RepeatDetail } from '../../types';
+import { fromLocalInput, leagueErrorText } from '../../features/tournaments/league/model';
 import { roundStats, type PlayerStat, type RoundContext } from './pairings';
 import { Notice } from '../../ui/Notice';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -70,6 +72,7 @@ function Metrics({
   violations,
   excess,
   sitOut,
+  sitOutLabel = 'Sitting out: {names}',
   hideRepeats,
 }: {
   gap: number;
@@ -78,6 +81,8 @@ function Metrics({
   violations: number;
   excess: number;
   sitOut?: string[];
+  /** League rounds leave extras out instead of rotating sit-outs. */
+  sitOutLabel?: string;
   /** The proposal card already shows a repeats badge. */
   hideRepeats?: boolean;
 }) {
@@ -107,15 +112,37 @@ function Metrics({
         </Text>
       )}
       {!!sitOut?.length && (
-        <Text size="xs" c="dimmed">
-          {tx('Sitting out: {names}', { names: sitOut.join(', ') })}
+        <Text size="xs" c="dimmed" data-testid="proposal-left-out">
+          {tx(sitOutLabel, { names: sitOut.join(', ') })}
         </Text>
       )}
     </Stack>
   );
 }
 
-function ProposalCard({ proposal, details }: { proposal: PairingProposal; details: boolean }) {
+/** What a proposal repeats. Fixed sides (1v1, fixed teams) can only repeat a whole match, so the badge
+ *  counts rematches. With changing partners it shows the weighted partner and opponent repeats. */
+function repeatLabel(proposal: PairingProposal, teamMode: boolean) {
+  if (!teamMode)
+    return proposal.repeat_count > 0
+      ? tx('{n} repeats', { n: fixed(proposal.repeat_count) })
+      : tx('No repeats');
+  const n = proposal.matches.filter((m) => m.repeat_count > 0).length;
+  if (n === 0) return tx('No rematches');
+  return n === 1 ? tx('1 rematch') : tx('{n} rematches', { n });
+}
+
+function ProposalCard({
+  proposal,
+  details,
+  league = false,
+  teamMode = false,
+}: {
+  proposal: PairingProposal;
+  details: boolean;
+  league?: boolean;
+  teamMode?: boolean;
+}) {
   return (
     <Radio.Card value={proposal.option_id} p="sm" radius="md" data-testid="proposal">
       <Group wrap="nowrap" align="flex-start" gap="sm">
@@ -131,15 +158,9 @@ function ProposalCard({ proposal, details }: { proposal: PairingProposal; detail
             {proposal.strategy === 'seeded' && (
               <StatusBadge variant="outline">{tx('Seeded')}</StatusBadge>
             )}
-            {proposal.repeat_count > 0 ? (
-              <StatusBadge tone="warning" variant="light">
-                {tx('{n} repeats', { n: fixed(proposal.repeat_count) })}
-              </StatusBadge>
-            ) : (
-              <StatusBadge tone="success" variant="light">
-                {tx('No repeats')}
-              </StatusBadge>
-            )}
+            <StatusBadge tone={proposal.repeat_count > 0 ? 'warning' : 'success'} variant="light">
+              {repeatLabel(proposal, teamMode)}
+            </StatusBadge>
           </Group>
           <Metrics
             gap={proposal.score_imbalance}
@@ -148,6 +169,7 @@ function ProposalCard({ proposal, details }: { proposal: PairingProposal; detail
             violations={proposal.skill_gap_violations ?? 0}
             excess={proposal.skill_gap_worst_excess ?? 0}
             sitOut={proposal.sit_out_names}
+            sitOutLabel={league ? 'Left out: {names}' : undefined}
             hideRepeats
           />
           {proposal.matches.map((m, i) => (
@@ -194,6 +216,7 @@ export function PairingsDialog({
   ratings = {},
   skillGap = null,
   previousRound = [],
+  league,
   onClose,
 }: {
   tid: string;
@@ -209,6 +232,9 @@ export function PairingsDialog({
   ratings?: RoundContext['ratings'];
   skillGap?: number | null;
   previousRound?: RoundContext['previousRound'];
+  /** Mexicano League: the pick becomes a draft round (POST /mex/rounds/draft) with a time window.
+   *  Extras are left out automatically, so there is no sit-out picker and no manual round. */
+  league?: { round: number; flags: Record<string, LeagueFlag> };
   onClose: () => void;
 }) {
   useLocale();
@@ -220,6 +246,8 @@ export function PairingsDialog({
   const [statPlayer, setStatPlayer] = useState<string | null>(null);
   const [details, setDetails] = useState(false);
   const [tab, setTab] = useState<string | null>('suggested');
+  const [windowStart, setWindowStart] = useState('');
+  const [deadline, setDeadline] = useState('');
   const forcedOk = sitOuts.length === 0 || sitOuts.length === sitOutCount;
   const proposals = useQuery({
     queryKey: ['admin', 'pairings', tid, count, sitOuts.join(','), balance],
@@ -257,10 +285,35 @@ export function PairingsDialog({
   };
   const commit = useMutation({
     // Without proposals the server picks the recommended pairing itself (the old behaviour).
-    mutationFn: () =>
-      write(`/tournaments/${tid}/mex/next-round`, picked ? { option_id: picked } : {}),
+    mutationFn: async () => {
+      if (!league) {
+        await write(`/tournaments/${tid}/mex/next-round`, picked ? { option_id: picked } : {});
+        return;
+      }
+      const result = await leagueApi.draft(tid, {
+        option_id: picked,
+        window_start: fromLocalInput(windowStart),
+        deadline: fromLocalInput(deadline),
+      });
+      const names = Object.fromEntries(players.map((p) => [p.id, p.name]));
+      if (result.left_out_ids.length)
+        notifications.show({
+          color: 'yellow',
+          message: tx('Left out of round {n}: {names}', {
+            n: result.current_round,
+            names: result.left_out_ids.map((id) => names[id] ?? id).join(', '),
+          }),
+        });
+    },
     onSuccess: done,
   });
+  const flagged = league ? Object.values(league.flags).map((f) => f.name) : [];
+  const windowError =
+    fromLocalInput(windowStart) != null &&
+    fromLocalInput(deadline) != null &&
+    fromLocalInput(deadline)! <= fromLocalInput(windowStart)!
+      ? tx('The deadline must be after the window start')
+      : undefined;
 
   // Manual round: four selects per match.
   const matchCount = Math.max(1, Math.floor(players.length / 4));
@@ -300,14 +353,50 @@ export function PairingsDialog({
   return (
     <ResponsiveSheet opened onClose={onClose} title={title} size="lg">
       <Tabs value={tab} onChange={goToManual} keepMounted={false}>
-        <Tabs.List mb="md">
-          <Tabs.Tab value="suggested">{tx('Suggested pairings')}</Tabs.Tab>
-          <Tabs.Tab value="manual">{tx('Manual round')}</Tabs.Tab>
-        </Tabs.List>
+        {!league && (
+          <Tabs.List mb="md">
+            <Tabs.Tab value="suggested">{tx('Suggested pairings')}</Tabs.Tab>
+            <Tabs.Tab value="manual">{tx('Manual round')}</Tabs.Tab>
+          </Tabs.List>
+        )}
         <Tabs.Panel value="suggested">
           <Stack>
             {(commit.error || proposals.error) && (
-              <Notice tone="danger">{tx((commit.error || proposals.error)!.message)}</Notice>
+              <Notice tone="danger">
+                {leagueErrorText((commit.error || proposals.error)!.message)}
+              </Notice>
+            )}
+            {league && (
+              <Stack gap="xs" data-testid="league-round-window">
+                <Text size="sm" c="dimmed">
+                  {tx(
+                    'Players see the round only after you publish it. They arrange their own court within the window.',
+                  )}
+                </Text>
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                  <TextInput
+                    type="datetime-local"
+                    label={tx('Window start')}
+                    value={windowStart}
+                    onChange={(e) => setWindowStart(e.currentTarget.value)}
+                  />
+                  <TextInput
+                    type="datetime-local"
+                    label={tx('Deadline')}
+                    value={deadline}
+                    error={windowError}
+                    onChange={(e) => setDeadline(e.currentTarget.value)}
+                  />
+                </SimpleGrid>
+                {flagged.length > 0 && (
+                  <Notice tone="warning" data-testid="league-draft-flags">
+                    {tx("Can't play round {n}, not paired: {names}", {
+                      n: league.round,
+                      names: flagged.join(', '),
+                    })}
+                  </Notice>
+                )}
+              </Stack>
             )}
             {proposals.isFetching && !list.length ? (
               <Group gap="xs">
@@ -333,7 +422,12 @@ export function PairingsDialog({
                           'Top recommended option based on skill-gap compliance, score gap, and repeats.',
                         )}
                       </Text>
-                      <ProposalCard proposal={best} details={details} />
+                      <ProposalCard
+                        proposal={best}
+                        details={details}
+                        league={!!league}
+                        teamMode={teamMode}
+                      />
                     </>
                   )}
                   {balanced.length > 0 && (
@@ -345,7 +439,13 @@ export function PairingsDialog({
                         )}
                       </Text>
                       {balanced.map((p) => (
-                        <ProposalCard key={p.option_id} proposal={p} details={details} />
+                        <ProposalCard
+                          key={p.option_id}
+                          proposal={p}
+                          details={details}
+                          league={!!league}
+                          teamMode={teamMode}
+                        />
                       ))}
                     </>
                   )}
@@ -356,12 +456,24 @@ export function PairingsDialog({
                         {tx('Focuses on a strict separation by the current ranking.')}
                       </Text>
                       {seeded.map((p) => (
-                        <ProposalCard key={p.option_id} proposal={p} details={details} />
+                        <ProposalCard
+                          key={p.option_id}
+                          proposal={p}
+                          details={details}
+                          league={!!league}
+                          teamMode={teamMode}
+                        />
                       ))}
                     </>
                   )}
                   {others.map((p) => (
-                    <ProposalCard key={p.option_id} proposal={p} details={details} />
+                    <ProposalCard
+                      key={p.option_id}
+                      proposal={p}
+                      details={details}
+                      league={!!league}
+                      teamMode={teamMode}
+                    />
                   ))}
                 </Stack>
               </Radio.Group>
@@ -490,15 +602,17 @@ export function PairingsDialog({
               )}
             </Accordion>
             <Text size="sm" c="dimmed">
-              {tx('This updates the tournament and its public view.')}
+              {league
+                ? tx('This creates a draft round. Nothing is public until you publish it.')
+                : tx('This updates the tournament and its public view.')}
             </Text>
             <FormActions sticky onCancel={onClose}>
               <Button
                 loading={commit.isPending}
-                disabled={proposals.isFetching && !list.length}
+                disabled={(proposals.isFetching && !list.length) || !!windowError}
                 onClick={() => commit.mutate()}
               >
-                {tx('Continue')}
+                {league ? tx('Create draft round') : tx('Continue')}
               </Button>
             </FormActions>
           </Stack>

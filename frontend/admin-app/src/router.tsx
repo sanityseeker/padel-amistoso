@@ -19,6 +19,7 @@ import {
   CommunitySummaryPage,
   EventsApp,
   Hub,
+  GuidePage,
   InfoPage,
   LobbyPage,
   NewTournamentPage,
@@ -58,6 +59,7 @@ export const createAppRouter = () =>
         { path: '/tv/:slug', element: <TvPage />, handle: { title: 'Tournament' } },
         { path: '/register/:slug', element: <RegisterPage />, handle: { title: 'Sign-up' } },
         { path: '/club/:slug', element: <ClubPathPage />, handle: { title: 'Club' } },
+        { path: '/guide/:role?', element: <GuidePage />, handle: { title: 'Guide' } },
         { path: '/404', element: <NotFound />, handle: { title: 'Page not found' } },
         {
           path: '/player',

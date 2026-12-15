@@ -515,7 +515,10 @@ async def serve_admin_asset(asset_path: str) -> Response:
     asset = (directory / asset_path).resolve()
     if not asset.is_relative_to(directory) or not asset.is_file():
         return Response(status_code=404)
-    return FileResponse(asset, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    # Not every system's mime table knows WebP (the guide screenshots); it would go out as text.
+    media_type = "image/webp" if asset.suffix == ".webp" else None
+    headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+    return FileResponse(asset, headers=headers, media_type=media_type)
 
 
 @lru_cache(maxsize=64)
@@ -736,6 +739,13 @@ async def serve_events_spa(rest: str, request: Request) -> Response:
     return _spa_response(request)
 
 
+@app.get("/guide")
+@app.get("/guide/{rest:path}", include_in_schema=False)
+async def serve_guide(request: Request, rest: str = "") -> Response:
+    """The public player and organizer guide (the React shell)."""
+    return _spa_response(request)
+
+
 @app.get("/tv")
 async def serve_tv_root(request: Request) -> Response:
     """The bare TV picker merged into /events — keep old links working."""
@@ -836,6 +846,10 @@ _SPA_LAZY_PREFIXES = (
     "admin-assets/PlayerSparkline-",
     "admin-assets/AreaGradient-",
     "admin-assets/InfoPage-",
+    # The guide: its text, and one screenshot per step and language.
+    "admin-assets/GuideRole-",
+    "admin-assets/GuidePage-",
+    "admin-assets/guide-",
     "admin-assets/ru-",
 )
 

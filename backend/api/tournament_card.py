@@ -17,6 +17,7 @@ from ..tournaments.playoff import bracket_matches
 from . import state
 from .club_elo import elo_scope, get_tournament_display_elos
 from .db import get_db
+from .helpers import is_league_tournament
 from .player_card import HISTORY_DEFAULT_LIMIT, HISTORY_HARD_CAP, participant_profiles
 
 STAGE_ALL = "all"
@@ -234,6 +235,7 @@ def build_tournament_player_card(
         "draws": total["draws"],
         "losses": total["losses"],
         "stages": stages,
+        "league": is_league_tournament(tid),
         "stats": stats,
         "recent_matches": recent[: min(limit, HISTORY_HARD_CAP)],
         "recent_total": len(recent),

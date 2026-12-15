@@ -1,12 +1,9 @@
 """
-Deliver organizer sends to tournament players by push, email or both.
+Pick the channel of a message to tournament players: push, email or both.
 
-A tournament's ``delivery`` setting (see :class:`TournamentEmailSettings`) picks the channel:
-
-- ``email``: email only, as before.
-- ``push_first``: a push notification to players who turned notifications on for this
-  tournament, email to the rest.
-- ``both``: push to subscribers and email to everyone with an address.
+Each notification type of a tournament has its own method (see :class:`NotificationMethods`).
+:class:`PlayerDelivery` uses it for the messages the organizer sends, and
+:func:`alert_channels` for the alerts the app sends by itself (``push_events.py``).
 
 The server cannot see whether a player installed the app. A push subscription is the signal:
 the player turned notifications on in the Player Hub or on the TV page.
@@ -24,8 +21,10 @@ from pydantic import BaseModel
 
 from ..email import _tx, is_valid_email, send_email
 from ..email import is_configured as email_is_configured
-from .push import is_push_available, send_push_to_players, subscribed_player_ids
-from .schemas import TournamentEmailSettings
+from ..models import Match
+from . import player_secret_store
+from .push import is_push_available, push_ttl, send_push_to_players, subscribed_player_ids
+from .schemas import AlertKind, AlertMethod, SendMethod, TournamentEmailSettings
 
 # Push services reject payloads over about 4 KB after encryption; organizer messages can be
 # 2000 characters (up to 4 KB of Cyrillic), so the notification body is cut short.
@@ -41,12 +40,22 @@ class DeliveryCounts(BaseModel):
     failed: int = 0
 
 
-def ensure_can_send(es: TournamentEmailSettings) -> None:
-    """Raise 400 when the tournament's delivery mode has no working channel on this server."""
-    if email_is_configured():
+def _uses_push(method: AlertMethod) -> bool:
+    return method in ("push", "push_first", "both")
+
+
+def _uses_email(method: AlertMethod) -> bool:
+    return method in ("email", "push_first", "both")
+
+
+def ensure_can_send(method: SendMethod) -> None:
+    """Raise 400 when *method* has no working channel on this server."""
+    if _uses_email(method) and email_is_configured():
         return
-    if es.delivery != "email" and is_push_available():
+    if _uses_push(method) and is_push_available():
         return
+    if method == "push":
+        raise HTTPException(400, "Notifications are not set up on this server.")
     raise HTTPException(400, "Email is not configured on this server")
 
 
@@ -60,6 +69,78 @@ def _clip(text: str) -> str:
     return text if len(text) <= PUSH_BODY_MAX else text[: PUSH_BODY_MAX - 1].rstrip() + "…"
 
 
+def email_settings_of(data: dict) -> TournamentEmailSettings:
+    """The tournament's email and delivery settings, or the defaults."""
+    return TournamentEmailSettings(**(data.get("email_settings") or {}))
+
+
+@dataclass(frozen=True)
+class AlertChannels:
+    """How one automatic alert goes out: by push or not, and the players who get an email."""
+
+    settings: TournamentEmailSettings
+    push: bool
+    email_to: dict[str, dict]
+    """Player id -> login record (name, email, token, lang)."""
+
+
+def alert_channels(tid: str, data: dict, kind: AlertKind, player_ids: set[str] | None) -> AlertChannels:
+    """Pick the channels of an alert to *player_ids* (``None``: every player of the tournament).
+
+    With no email on this server an alert that is not off goes by push, so that none is lost.
+    """
+    es = email_settings_of(data)
+    method: AlertMethod = getattr(es.methods, kind)
+    if method == "off":
+        return AlertChannels(es, False, {})
+    if not email_is_configured() or not _uses_email(method):
+        return AlertChannels(es, True, {})
+    secrets = player_secret_store.get_secrets_for_tournament(tid)
+    wanted = set(secrets) if player_ids is None else player_ids & set(secrets)
+    if method == "push_first" and is_push_available():
+        wanted -= subscribed_player_ids(tid)
+    email_to = {pid: secrets[pid] for pid in sorted(wanted) if is_valid_email(secrets[pid].get("email") or "")}
+    return AlertChannels(es, _uses_push(method), email_to)
+
+
+def match_info_by_player(
+    matches: list[Match], secrets: dict[str, dict], *, email_as_contact: bool = False
+) -> dict[str, list[dict]]:
+    """Per player, the matches as ``render_next_round_email`` and ``push_next_round`` take them.
+
+    The other players' shared contacts are included. ``email_as_contact`` shows the email
+    address of those who shared none; automatic alerts leave it off, because nobody decided
+    to pass those addresses on.
+    """
+
+    def contact(pid: str) -> str:
+        info = secrets.get(pid) or {}
+        return info.get("contact") or (info.get("email") if email_as_contact else "") or ""
+
+    result: dict[str, list[dict]] = {}
+    for match in matches:
+        everyone = match.team1 + match.team2
+        for team, rivals in ((match.team1, match.team2), (match.team2, match.team1)):
+            for player in team:
+                result.setdefault(player.id, []).append(
+                    {
+                        # Empty for singles and team mode: there is no partner to show.
+                        "teammates": ", ".join(p.name for p in team if p.id != player.id),
+                        "opponents": ", ".join(p.name for p in rivals),
+                        "court": match.court.name if match.court else "",
+                        "comment": match.comment or "",
+                        "contacts": [
+                            {"name": p.name, "info": contact(p.id)}
+                            for p in everyone
+                            if p.id != player.id and contact(p.id)
+                        ],
+                        "round_number": match.round_number,
+                        "round_label": match.round_label,
+                    }
+                )
+    return result
+
+
 @dataclass
 class PlayerDelivery:
     """Send one bulk message to many players of one tournament, choosing the channel per player."""
@@ -67,12 +148,13 @@ class PlayerDelivery:
     tid: str
     data: dict
     es: TournamentEmailSettings
+    method: SendMethod
     counts: DeliveryCounts = field(default_factory=DeliveryCounts)
 
     def __post_init__(self) -> None:
-        self._email_on = email_is_configured()
+        self._email_on = _uses_email(self.method) and email_is_configured()
         self._push_ids: set[str] = (
-            subscribed_player_ids(self.tid) if self.es.delivery != "email" and is_push_available() else set()
+            subscribed_player_ids(self.tid) if _uses_push(self.method) and is_push_available() else set()
         )
 
     def reachable(self, pid: str, email: str) -> bool:
@@ -89,13 +171,13 @@ class PlayerDelivery:
         tag: str,
         subject: str | None = None,
     ) -> None:
-        """Send to one player by the channels the delivery mode picks, and count the result.
+        """Send to one player by the channels the method picks, and count the result.
 
         ``render_email`` returns ``(subject, html)``; ``subject`` overrides its subject.
         """
         has_email = self._email_on and bool(email) and is_valid_email(email)
         use_push = pid in self._push_ids
-        use_email = has_email and (self.es.delivery != "push_first" or not use_push)
+        use_email = has_email and (self.method != "push_first" or not use_push)
         if not use_push and not use_email:
             self.counts.skipped += 1
             return
@@ -108,6 +190,7 @@ class PlayerDelivery:
                 body=_clip(push_body()),
                 url=f"/tv/{alias or self.tid}",
                 tag=tag,
+                ttl=push_ttl(self.data),
             )
             self.counts.pushed += 1
         if use_email:

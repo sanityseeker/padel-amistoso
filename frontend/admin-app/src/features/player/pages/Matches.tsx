@@ -86,7 +86,9 @@ function EntryCard({ entry, onUnlink }: { entry: Entry; onUnlink: (entry: Entry)
       <Group gap={6} mt="xs">
         <Badge variant="light">{tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel')}</Badge>
         <Text size="xs" c="dimmed">
-          {entry.tournament_type ? formatType(entry.tournament_type) : tx('Registration lobby')}
+          {entry.tournament_type
+            ? formatType(entry.tournament_type, entry.league)
+            : tx('Registration lobby')}
         </Text>
         {entry.rank && <StatusBadge>#{entry.rank}</StatusBadge>}
         <EntryPaymentBadge entry={entry} />

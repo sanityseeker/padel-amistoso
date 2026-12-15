@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from ..auth.deps import get_current_user_optional
 from ..auth.models import User, UserRole
 from ..models import GPPhase, MexPhase, Sport, TournamentType
-from .helpers import _is_editor, get_scope_branding
+from .helpers import _is_editor, get_scope_branding, is_league
 from .routes_crud import get_tv_settings
 from .routes_gp import gp_groups, gp_playoffs, gp_status
 from .routes_mex import mex_matches, mex_playoffs, mex_status
@@ -52,6 +52,7 @@ class WorkspaceTournament(BaseModel):
     id: str
     name: str
     type: TournamentType
+    league: bool = False
     sport: Sport
     phase: str
     alias: str | None = None
@@ -102,6 +103,7 @@ def _list_entry(tid: str, data: dict[str, Any]) -> WorkspaceTournament:
         id=tid,
         name=data["name"],
         type=data["type"],
+        league=is_league(t),
         sport=data.get("sport", Sport.PADEL),
         phase=t.phase if t else GPPhase.SETUP,
         alias=data.get("alias"),

@@ -82,7 +82,7 @@ const STEPS: Record<string, string[]> = {
 /** Hover card: phase, matches done, courts, the slot shortcut and the three quick links. */
 function Preview({ info, slot }: { info: EntryInfo; slot: number }) {
   const actions = useItemActions();
-  const steps = info.type ? STEPS[info.type] : null;
+  const steps = info.league ? ['Dynamic League', 'Finished'] : info.type ? STEPS[info.type] : null;
   const active = info.finished
     ? (steps?.length ?? 0)
     : info.type === 'group_playoff' && info.phase === 'playoffs'

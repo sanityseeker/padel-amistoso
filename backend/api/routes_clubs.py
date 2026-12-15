@@ -989,12 +989,13 @@ async def build_public_event_items(club_id: str | None, club_row: dict | None = 
     Each item has: ``id``, ``pin_key``, ``name``, ``alias``, ``status``
     (``in_progress`` / ``open_registration`` / ``upcoming`` / ``finished``),
     ``kind`` (``tournament`` / ``registration``), ``sport``, ``type``,
+    ``league`` (a Mexicano League; its ``type`` is ``mexicano``),
     ``pinned``, ``club_id``, ``club_name``, ``club_logo_url``,
     ``community_id``, ``community_name``, ``registrant_count`` and
     ``join_code_required``. Pinned items come first, in the order stored in
     the club's ``pinned_tournament_ids``.
     """
-    from .helpers import get_scope_branding  # noqa: PLC0415
+    from .helpers import get_scope_branding, is_league  # noqa: PLC0415
     from .routes_registration import _get_registrant_counts  # noqa: PLC0415
     from .state import _tournaments  # noqa: PLC0415
 
@@ -1033,6 +1034,7 @@ async def build_public_event_items(club_id: str | None, club_row: dict | None = 
                     "kind": "tournament",
                     "sport": data.get("sport", "padel"),
                     "type": data.get("type", "group_playoff"),
+                    "league": is_league(t_obj),
                     "pinned": pin_idx is not None,
                     "club_id": data.get("club_id"),
                     "club_name": branding["club_name"],
@@ -1077,6 +1079,7 @@ async def build_public_event_items(club_id: str | None, club_row: dict | None = 
                     "kind": "registration",
                     "sport": r["sport"] or "padel",
                     "type": "registration",
+                    "league": False,
                     "pinned": pin_idx is not None,
                     "club_id": r.get("club_id"),
                     "club_name": branding["club_name"],

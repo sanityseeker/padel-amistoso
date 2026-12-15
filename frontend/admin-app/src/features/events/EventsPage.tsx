@@ -81,7 +81,7 @@ function Rows({ events }: { events: PublicEvent[] }) {
               <Text size="xs" c="dimmed">
                 {event.kind === 'registration'
                   ? tx('{count} registered', { count: event.registrant_count || 0 })
-                  : formatType(event.type)}
+                  : formatType(event.type, event.league)}
               </Text>
               {event.join_code_required && (
                 <StatusBadge size="xs" variant="outline">

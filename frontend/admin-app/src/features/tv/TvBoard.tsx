@@ -1,3 +1,4 @@
+import { roundsTitle } from '../../api';
 import { useCallback, useState } from 'react';
 import { StatusBadge } from '../../ui/StatusBadge';
 import {
@@ -30,6 +31,7 @@ import {
   toStandingRows,
 } from '../tournaments';
 import { BracketImage } from './BracketImage';
+import { isLeague, leagueShape, windowText } from '../tournaments/league/model';
 import { ctxOf, isTbd, sortTbdLast, type Breakdown, type TvLive, type TvMeta } from './model';
 import type { useTvPlayer } from './useTvPlayer';
 import { Section, type OpenState } from './TvSection';
@@ -44,6 +46,8 @@ const ENDPOINT: Record<Ctx, string> = {
   'gp-group': 'gp/record-group',
   'gp-playoff': 'gp/record-playoff',
   mex: 'mex/record',
+  // Sets go to `${endpoint}-tennis`: /mex/record-tennis.
+  'mex-league': 'mex/record',
   'mex-playoff': 'mex/record-playoff',
   'po-playoff': 'po/record',
 };
@@ -62,7 +66,7 @@ function Legend({
   draws = false,
   columns,
 }: {
-  kind: 'standings' | 'leaderboard' | 'double';
+  kind: 'standings' | 'leaderboard' | 'league' | 'double';
   sets?: boolean;
   draws?: boolean;
   columns?: string[];
@@ -91,12 +95,21 @@ function Legend({
   const all: LegendRow[] =
     kind === 'standings'
       ? [...record, ...scoring]
-      : [
-          ['points', 'Pts', 'Total points'],
-          ...record,
-          ['avg', 'Avg', 'Average points per match'],
-          ['buchholz', 'Bh', 'Buchholz tie-break'],
-        ];
+      : kind === 'league'
+        ? [
+            ['leaguePoints', 'Pts', 'League points'],
+            ...record,
+            ['ppm', 'Pts/M', 'League points per match'],
+            ['setDiff', 'Sets ±', 'Set difference'],
+            ['gameDiff', 'Games ±', 'Game difference'],
+            ['absences', 'Abs', 'Rounds flagged as unavailable'],
+          ]
+        : [
+            ['points', 'Pts', 'Total points'],
+            ...record,
+            ['avg', 'Avg', 'Average points per match'],
+            ['buchholz', 'Bh', 'Buchholz tie-break'],
+          ];
   const rows = columns ? all.filter(([key]) => columns.includes(key)) : all;
   return (
     <Popover width={320} position="bottom-end" shadow="md" withinPortal>
@@ -149,7 +162,11 @@ function Legend({
               <br />
               {kind === 'standings'
                 ? tx('1. Wins  2. Sets diff (sets scoring)  3. Point diff  4. Points for')
-                : tx('1. Total points  2. Buchholz (opponent strength)')}
+                : kind === 'league'
+                  ? tx(
+                      '1. League points (per match when match counts differ)  2. Set difference  3. Game difference',
+                    )
+                  : tx('1. Total points  2. Buchholz (opponent strength)')}
             </Text>
           </Stack>
         )}
@@ -758,16 +775,19 @@ function Leaderboard({
   const teams = Object.keys(status.team_roster ?? {}).length > 0;
   const rows = standingsRows(status.leaderboard ?? []);
   const [columns, onColumns] = useShownColumns();
+  const league = isLeague(status);
   return (
     <Section
       id="standings"
       title={tx('Leaderboard')}
       state={state}
-      info={<Legend kind="leaderboard" draws={hasDraws(rows)} columns={columns} />}
+      info={
+        <Legend kind={league ? 'league' : 'leaderboard'} draws={hasDraws(rows)} columns={columns} />
+      }
     >
       <StandingsTable
         rows={rows}
-        preset="mexicano"
+        preset={league ? 'league' : 'mexicano'}
         density="tv"
         highlightId={highlight}
         nameLabel={teams ? tx('Team') : undefined}
@@ -832,6 +852,9 @@ export function sectionKeys(live: TvLive): TvSectionInfo[] {
   const out: TvSectionInfo[] = [];
   const hasCourts = live.status.assign_courts !== false;
   const hidden = s.hide_schedule === true;
+  // A league round has no courts: its section is the round itself (window and open matches).
+  if (!hidden && isLeague(live.status) && phase === 'mexicano' && live.status.current_round)
+    out.push({ key: 'courts', label: tx('Current round') });
   // A hidden schedule has no courts, no group tables and no bracket; only played matches remain.
   const hideGroups = hidden && live.kind === 'group_playoff';
   if (!hidden && ((hasCourts && s.show_courts !== false) || s.show_pending_matches === true))
@@ -907,11 +930,14 @@ export function TvBoard({
   const playoffPhase = phase === 'playoffs' || phase === 'finished';
   const split = status.espejo_split === true;
   const roster = status.team_roster ?? {};
+  const league = isLeague(status);
   const scoring = (ctx: Ctx): ScoringData => ({
     tv: {
       allow_player_scoring: settings.allow_player_scoring !== false,
       score_mode: settings.score_mode ?? {},
-      set_decider: settings.set_decider ?? 'full_set',
+      // A pending league match inherits the league's third-set format.
+      set_decider:
+        (ctx === 'mex-league' ? status.league_config?.decider : settings.set_decider) ?? 'full_set',
       score_confirmation: settings.score_confirmation ?? 'immediate',
       correction_window_seconds: settings.correction_window_seconds ?? 0,
     },
@@ -919,6 +945,7 @@ export function TvBoard({
     endpoint: ENDPOINT[ctx],
     context: ctx,
     setsAvailable: ctx !== 'mex',
+    shape: ctx === 'mex-league' ? leagueShape(status.league_config) : undefined,
     historyIds: new Set<string>(),
   });
   const scope: Scope = { tid, live, player, split, scoring, onCard };
@@ -931,7 +958,7 @@ export function TvBoard({
   let grouped: Record<string, Match[]> | null = null;
   const courtTitle = tx('Court assignments');
   const kind = live.kind;
-  const ctx = ctxOf(kind, playoffPhase);
+  const ctx = ctxOf(kind, playoffPhase, league);
   if (kind === 'group_playoff') {
     const all = Object.entries(live.groups?.matches ?? {});
     pendingMatches = playoffPhase
@@ -948,12 +975,20 @@ export function TvBoard({
   } else if (kind === 'playoff') {
     pendingMatches = sortTbdLast(playoffs.pending.filter((m) => m.status !== 'completed'));
   } else {
+    // A league round stays open for days; its postponed matches from earlier rounds are still to play.
+    const postponed = !playoffPhase && league ? (live.rounds?.postponed ?? []) : [];
+    const current = live.rounds?.current_matches ?? [];
     pendingMatches = sortTbdLast(
-      (playoffPhase ? playoffs.pending : (live.rounds?.current_matches ?? [])).filter(
-        (m) => m.status !== 'completed',
-      ),
+      (playoffPhase
+        ? playoffs.pending
+        : [...current, ...postponed.filter((p) => !current.some((m) => m.id === p.id))]
+      ).filter((m) => m.status !== 'completed'),
     );
   }
+  const leagueRound =
+    league && !playoffPhase && !hidden && status.current_round_info
+      ? status.current_round_info
+      : null;
 
   const hasBracket = kind !== 'mexicano' || playoffs.matches.length > 0;
   const bracket = !hidden &&
@@ -1012,7 +1047,32 @@ export function TvBoard({
       {hidden && !only && (
         <EmptyState title={tx('The organizer has not published the schedule yet.')} />
       )}
-      {!hidden && show('courts') && (
+      {leagueRound && show('courts') && (
+        <Section
+          id="league-round"
+          title={tx('Round {round}', { round: leagueRound.round_number })}
+          state={state}
+        >
+          <Stack gap="sm">
+            <Text className={classes.text} data-testid="tv-league-window">
+              {windowText(leagueRound) ?? tx('No time window')}
+              {status.deadline_passed ? ` · ${tx('Deadline passed')}` : ''}
+            </Text>
+            {pendingMatches.length === 0 ? (
+              <Text c="dimmed">{tx('Every match of this round has a result.')}</Text>
+            ) : (
+              <PendingList
+                matches={pendingMatches}
+                ctx={ctx}
+                scope={scope}
+                grouped={null}
+                state={state}
+              />
+            )}
+          </Stack>
+        </Section>
+      )}
+      {!hidden && !leagueRound && show('courts') && (
         <Courts
           title={courtTitle}
           matches={pendingMatches}
@@ -1024,7 +1084,7 @@ export function TvBoard({
           state={state}
         />
       )}
-      {!hidden && !only && settings.show_pending_matches !== true && (
+      {!hidden && !only && !leagueRound && settings.show_pending_matches !== true && (
         <YourMatches
           matches={pendingMatches}
           onCourt={showCourts ? [...currentByCourt(pendingMatches).values()] : []}
@@ -1075,10 +1135,10 @@ export function TvBoard({
           {show('past') &&
             past(
               'past-mexicano',
-              tx('Mexicano rounds'),
+              roundsTitle(league),
               live.rounds?.all_matches ?? [],
-              'mex',
-              true,
+              league ? 'mex-league' : 'mex',
+              !league,
             )}
         </>
       )}

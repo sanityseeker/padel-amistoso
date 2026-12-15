@@ -1,5 +1,6 @@
 import { ApiError } from '../api';
 import type { Session } from './types';
+import type { LeagueAvailability } from '../types';
 
 export const PLAYER_TOKEN = 'padel-player-profile';
 export const PLAYER_DATA = 'padel-player-profile-data';
@@ -61,3 +62,27 @@ export function eventUrl(entry: {
     return `/register/${slug}${entry.auto_login_token ? `?token=${encodeURIComponent(entry.auto_login_token)}` : ''}`;
   return `/tv/${slug}${entry.auto_login_token ? `?player_token=${encodeURIComponent(entry.auto_login_token)}` : ''}`;
 }
+
+// Mexicano League "I can't play" flags. Only the tournament player token (POST /{tid}/player-auth)
+// is accepted; the token is always passed explicitly, so no stored credential is ever read.
+export const leaguePlayerApi = {
+  availability: (tid: string, token: string) =>
+    playerApi<LeagueAvailability>(
+      `/tournaments/${tid}/mex/rounds/my-availability`,
+      undefined,
+      'GET',
+      token,
+    ),
+  setUnavailable: (
+    tid: string,
+    round: number,
+    token: string,
+    body: { available: boolean; note: string },
+  ) =>
+    playerApi<{ round_number: number; unavailable: boolean; note: string }>(
+      `/tournaments/${tid}/mex/rounds/${round}/unavailable`,
+      body,
+      'POST',
+      token,
+    ),
+};

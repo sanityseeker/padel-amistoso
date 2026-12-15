@@ -407,8 +407,8 @@ async def remind_unpaid_tournament(
         settings=settings,
     )
     es = _get_tournament_email_settings(tid)
-    ensure_can_send(es)
-    delivery = PlayerDelivery(tid, data, es)
+    ensure_can_send(es.methods.payment_reminder)
+    delivery = PlayerDelivery(tid, data, es, es.methods.payment_reminder)
     unreachable: list[str] = []
     for row in _pending_rows(listing):
         info = by_id.get(row.player_id)

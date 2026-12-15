@@ -183,7 +183,7 @@ test('custom TV information stays hidden when empty and renders Markdown when fi
   await expect(info).toBeVisible();
 });
 
-test('standings keep P, the W–L record and the main column on a 360px phone', async ({
+test('standings keep the main column on a 360px phone and add the record with more room', async ({
   page,
   request,
 }) => {
@@ -193,20 +193,22 @@ test('standings keep P, the W–L record and the main column on a 360px phone', 
   await page.goto(`/tv/${id}`);
   const table = page.getByRole('table').first();
   await expect(table.getByRole('columnheader', { name: /Total points/ })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: /Wins and losses/ })).toHaveCount(0);
+  await expect(table.getByRole('columnheader', { name: /Matches played/ })).toHaveCount(0);
+  // The table fits the phone instead of scrolling sideways.
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true);
+  await page.setViewportSize({ width: 560, height: 800 });
   await expect(table.getByRole('columnheader', { name: /Wins and losses/ })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: /Matches played/ })).toBeVisible();
-  // The legend explains the phone's record column, and not the W and L columns it replaces.
+  // The legend explains the record column, and not the W and L columns it replaces.
   await page
     .locator('[data-section="standings"]')
     .getByRole('button', { name: 'Column legend' })
     .click();
   await expect(page.getByRole('dialog').getByText('Wins and losses')).toBeVisible();
   await expect(page.getByRole('dialog').getByText('Matches won')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  // The name keeps its room: the table fits the phone instead of scrolling sideways.
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    .toBe(true);
 });
 
 test('the organizer display flags and an old query link are honoured', async ({

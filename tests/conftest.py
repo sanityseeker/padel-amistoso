@@ -72,6 +72,7 @@ def _clean_state(tmp_path):
     rpa_mod._rate_limiter._log.clear()
     gp_mod._create_rate_limiter.clear()
     mex_mod._create_rate_limiter.clear()
+    mex_mod._flag_rate_limiter.clear()
     po_mod._create_rate_limiter.clear()
     reg_mod._create_rate_limiter.clear()
     reg_mod._public_register_rate_limiter.clear()
@@ -110,7 +111,7 @@ def _clean_state(tmp_path):
     # Disable real Web Push sending in tests and reset VAPID state.
     push_mod._clear_push_state()
     orig_do_send_push = push_mod._do_send_push
-    push_mod._do_send_push = lambda sub_info, payload: None
+    push_mod._do_send_push = lambda *args, **kwargs: None
 
     # Disable persistence for the duration of the test.
     orig_save_tournament = state_mod._save_tournament
@@ -297,6 +298,7 @@ def _clean_state(tmp_path):
     rpa_mod._rate_limiter._log.clear()
     gp_mod._create_rate_limiter.clear()
     mex_mod._create_rate_limiter.clear()
+    mex_mod._flag_rate_limiter.clear()
     po_mod._create_rate_limiter.clear()
     reg_mod._create_rate_limiter.clear()
     reg_mod._public_register_rate_limiter.clear()

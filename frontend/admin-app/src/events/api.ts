@@ -8,6 +8,7 @@ export interface PublicEvent {
   kind: 'tournament' | 'registration';
   sport: 'padel' | 'tennis';
   type: string;
+  league?: boolean;
   club_id: string | null;
   club_name: string | null;
   club_logo_url: string | null;

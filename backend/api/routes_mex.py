@@ -5,9 +5,9 @@ Mexicano tournament routes.
 from __future__ import annotations
 
 import asyncio
-
+import time
 import uuid
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -17,8 +17,9 @@ from .club_elo import elo_scope, resolve_initial_strengths, team_strength
 from .rate_limit import BoundedRateLimiter
 from ..auth.deps import get_current_user, get_current_user_optional, get_current_player, PlayerIdentity
 from ..auth.models import User
-from ..models import Court, EliminationType, InputFormat, Player, ScoreConfirmation, TournamentType
-from ..tournaments import MexicanoTournament
+from ..models import Court, EliminationType, InputFormat, MatchStatus, Player, ScoreConfirmation, TournamentType
+from ..tournaments import MexicanoLeague, MexicanoTournament
+from ..tournaments.mexicano.league import RoundInfo, RoundStatus
 from ..tournaments.playoff import bracket_matches
 from ..viz import SchemaTheme, render_playoff_schema
 from .helpers import (
@@ -47,17 +48,31 @@ from .helpers import (
     _hold_for_format_review,
     _is_off_format_player_submit,
     _mark_admin_score,
+    _is_editor,
+    is_league,
+    is_league_draft_match,
+    player_visible_matches,
 )
 from .schemas import (
+    AdminUnavailableRequest,
+    CloseRoundRequest,
+    ConvertRegistrationRequest,
     CreateMexicanoRequest,
     CustomRoundRequest,
+    DraftRoundRequest,
     NextRoundRequest,
     PatchMexSettingsRequest,
+    PlayerUnavailableRequest,
+    LeagueSettingsRequest,
+    PostponeMatchRequest,
     RecordScoreRequest,
     RecordTennisScoreRequest,
+    RegenerateRoundRequest,
+    RoundWindowRequest,
     StartMexicanoPlayoffsRequest,
     UpdateCourtsRequest,
 )
+from .league_alerts import email_organizers_unavailable
 from .routes_withdrawals import withdraw_unavailable_ids, withdrawal_summaries
 from .state import (
     _tournament_versions,
@@ -86,8 +101,55 @@ _create_rate_limiter = BoundedRateLimiter(
 )
 
 
+# Player "can't play" flags: per tournament + player, not per IP (players share venue Wi-Fi).
+_FLAG_MAX_ATTEMPTS = 10
+_FLAG_WINDOW_SECONDS = 60
+_flag_rate_limiter = BoundedRateLimiter(
+    max_attempts=_FLAG_MAX_ATTEMPTS,
+    window_seconds=_FLAG_WINDOW_SECONDS,
+    max_tracked_ips=_CREATE_MAX_TRACKED_IPS,
+)
+
+
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+def build_mexicano_engine(
+    req: CreateMexicanoRequest | ConvertRegistrationRequest,
+    players: list[Player],
+    courts: list[Court],
+    initial_strength: dict[str, float] | None,
+) -> MexicanoTournament:
+    """Build the Mexicano engine for a create or convert request: a session or a league.
+
+    A league never has courts.  Raises ``HTTPException(400)`` on invalid settings.
+    """
+    kwargs: dict[str, Any] = dict(
+        total_points_per_match=req.total_points_per_match,
+        num_rounds=req.num_rounds,
+        skill_gap=req.skill_gap,
+        win_bonus=req.win_bonus,
+        strength_weight=req.strength_weight,
+        loss_discount=req.loss_discount,
+        balance_tolerance=req.balance_tolerance,
+        team_mode=req.team_mode,
+        initial_strength=initial_strength,
+        teammate_repeat_weight=req.teammate_repeat_weight,
+        opponent_repeat_weight=req.opponent_repeat_weight,
+        repeat_decay=req.repeat_decay,
+        partner_balance_weight=req.partner_balance_weight,
+        strength_min_matches=req.strength_min_matches,
+        strength_win_factor=req.strength_win_factor,
+        strength_draw_factor=req.strength_draw_factor,
+        strength_loss_factor=req.strength_loss_factor,
+    )
+    try:
+        if req.league:
+            return MexicanoLeague(players, [], league_config=req.league_config, **kwargs)
+        return MexicanoTournament(players=players, courts=courts, **kwargs)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @router.post("/mexicano")
@@ -145,30 +207,7 @@ async def create_mexicano(req: CreateMexicanoRequest, request: Request, user=Dep
     else:
         players = individual_players
 
-    try:
-        t = MexicanoTournament(
-            players=players,
-            courts=courts,
-            total_points_per_match=req.total_points_per_match,
-            num_rounds=req.num_rounds,
-            skill_gap=req.skill_gap,
-            win_bonus=req.win_bonus,
-            strength_weight=req.strength_weight,
-            loss_discount=req.loss_discount,
-            balance_tolerance=req.balance_tolerance,
-            team_mode=req.team_mode,
-            initial_strength=initial_strength,
-            teammate_repeat_weight=req.teammate_repeat_weight,
-            opponent_repeat_weight=req.opponent_repeat_weight,
-            repeat_decay=req.repeat_decay,
-            partner_balance_weight=req.partner_balance_weight,
-            strength_min_matches=req.strength_min_matches,
-            strength_win_factor=req.strength_win_factor,
-            strength_draw_factor=req.strength_draw_factor,
-            strength_loss_factor=req.strength_loss_factor,
-        )
-    except ValueError as e:
-        raise HTTPException(400, str(e))
+    t = build_mexicano_engine(req, players, courts, initial_strength)
 
     if team_roster:
         t.team_roster = team_roster
@@ -211,17 +250,106 @@ def _mex_stage_progress(t: MexicanoTournament) -> dict:
         return stage_progress_payload(bracket_matches(t.playoff_bracket))
     if t.phase != "mexicano":
         return stage_progress_payload(None)
+    # A league draft round is not in play yet.
+    matches = player_visible_matches(t, t.all_matches())
     if not t.num_rounds:
-        return {**stage_progress_payload(t.all_matches()), "stage_total": None}
+        return {**stage_progress_payload(matches), "stage_total": None}
     per_round = len(t.rounds[0]) if t.rounds else 0
-    return stage_progress_payload(t.all_matches(), t.num_rounds * per_round)
+    return stage_progress_payload(matches, t.num_rounds * per_round)
+
+
+def _visible_current_round(t: MexicanoTournament, editor: bool) -> int:
+    """The latest round the caller may see: a league draft round counts for editors only."""
+    n = t.current_round
+    if not editor and n and is_league(t) and t.round_info(n).status == RoundStatus.DRAFT:
+        return n - 1
+    return n
+
+
+def _round_payload(t: MexicanoLeague, info: RoundInfo, editor: bool) -> dict:
+    """Public data of one league round; availability flags and notes only for editors."""
+    matches = t.rounds[info.round_number - 1] if info.round_number <= len(t.rounds) else []
+    out: dict[str, Any] = {
+        "round_number": info.round_number,
+        "status": info.status.value,
+        "window_start": info.window_start,
+        "deadline": info.deadline,
+        "match_count": len(matches),
+        "completed_count": sum(1 for m in matches if m.status == MatchStatus.COMPLETED),
+        "postponed_count": sum(1 for m in matches if m.postponed and m.status != MatchStatus.COMPLETED),
+        "annulled_count": len(info.annulled),
+        "regenerated_count": info.regenerated_count,
+    }
+    if editor:
+        out["available_ids"] = list(info.available_ids)
+        out["unavailable"] = _flags_payload(t, info.unavailable_flags)
+        out["annulled"] = [snap.model_dump() for snap in info.annulled]
+    return out
+
+
+def _flags_payload(t: MexicanoLeague, flags: dict) -> dict[str, dict]:
+    names = {p.id: p.name for p in t._player_map.values()}
+    return {
+        pid: {"name": names.get(pid, ""), "note": flag.note, "flagged_at": flag.flagged_at}
+        for pid, flag in flags.items()
+    }
+
+
+def _league_status(t: MexicanoTournament, editor: bool) -> dict:
+    """League fields of ``/mex/status`` (neutral values for a session Mexicano)."""
+    if not isinstance(t, MexicanoLeague):
+        return {
+            "mode": "session",
+            "league_config": None,
+            "round_info": [],
+            "current_round_info": None,
+            "deadline_passed": False,
+            "postponed_match_ids": [],
+            "league_flags": None,
+            "affected_match_ids": [],
+        }
+    infos = [i for i in t.round_infos() if editor or i.status != RoundStatus.DRAFT]
+    rounds = [_round_payload(t, i, editor) for i in infos]
+    current = infos[-1] if infos else None
+    deadline_passed = (
+        current is not None
+        and current.status == RoundStatus.PUBLISHED
+        and current.deadline is not None
+        and time.time() > current.deadline
+    )
+    flags = None
+    if editor:
+        n = t.current_round
+        flags = {
+            "current_round": n,
+            "current": _flags_payload(t, t.unavailable_flags(n)) if n else {},
+            "next_round": n + 1,
+            "next": _flags_payload(t, t.unavailable_flags(n + 1)),
+        }
+    return {
+        "mode": "league",
+        "league_config": t.league_config.model_dump(mode="json"),
+        "round_info": rounds,
+        "current_round_info": rounds[-1] if rounds else None,
+        "deadline_passed": deadline_passed,
+        "postponed_match_ids": [m.id for m in t.postponed_matches()],
+        "league_flags": flags,
+        "affected_match_ids": t.affected_match_ids() if editor else [],
+    }
 
 
 @router.get("/{tid}/mex/status")
 async def mex_status(tid: str, user: User | None = Depends(get_current_user_optional)) -> dict:
-    """Return comprehensive Mexicano tournament status including leaderboard, rounds, and sit-out info."""
+    """Return comprehensive Mexicano tournament status including leaderboard, rounds, and sit-out info.
+
+    League tournaments add ``mode``, ``league_config``, ``round_info`` and
+    ``deadline_passed``; draft rounds and availability flags/notes are
+    included for editors only.
+    """
     data = _get_tournament(tid, _MEX)
     t: MexicanoTournament = data["tournament"]
+    editor = _is_editor(tid, user)
+    visible_round = _visible_current_round(t, editor)
     sport = data.get("sport", "padel")
     elos = get_tournament_display_elos(tid, sport)
     board = t.leaderboard()
@@ -229,7 +357,7 @@ async def mex_status(tid: str, user: User | None = Depends(get_current_user_opti
         entry["elo"] = round(elos.get(entry["player_id"], 0), 1) or None
     return {
         "elo_scope": elo_scope(data),
-        "current_round": t.current_round,
+        "current_round": visible_round,
         "num_rounds": t.num_rounds,
         "rolling": t.num_rounds == 0,
         "mexicano_ended": t.mexicano_ended,
@@ -264,6 +392,7 @@ async def mex_status(tid: str, user: User | None = Depends(get_current_user_opti
             and len(t.sit_outs) == len(t.rounds)
             and not t.mexicano_ended
             and not schedule_hidden_for(tid, user)
+            and visible_round == t.current_round
             else []
         ),
         "missed_games": {
@@ -280,6 +409,7 @@ async def mex_status(tid: str, user: User | None = Depends(get_current_user_opti
         "withdraw_unavailable_ids": withdraw_unavailable_ids(t),
         "sport": data.get("sport", "padel"),
         **_mex_stage_progress(t),
+        **_league_status(t, editor),
     }
 
 
@@ -287,20 +417,36 @@ async def mex_status(tid: str, user: User | None = Depends(get_current_user_opti
 async def mex_matches(tid: str, user: User | None = Depends(get_current_user_optional)) -> dict:
     """Return current-round matches, all pending matches, and historical match list with breakdowns."""
     t: MexicanoTournament = _get_tournament(tid, _MEX)["tournament"]
+    league = is_league(t)
+
+    def ser(m) -> dict:
+        # League matches are scored in sets: no points target.
+        return _serialize_match(m, None if league else t._points_target_for(m))
+
+    editor = _is_editor(tid, user)
+    visible_round = _visible_current_round(t, editor)
+    extra: dict[str, Any] = {}
+    if league:
+        extra["postponed"] = [ser(m) for m in t.postponed_matches()]
     if schedule_hidden_for(tid, user):
         return {
-            "current_round": t.current_round,
+            "current_round": visible_round,
             "current_matches": [],
             "pending": [],
-            "all_matches": [_serialize_match(m, t._points_target_for(m)) for m in t.all_matches() if _visible_match(m)],
+            "all_matches": [ser(m) for m in t.all_matches() if _visible_match(m, t)],
             "breakdowns": t.all_match_breakdowns(),
+            **({"postponed": []} if league else {}),
         }
+    current = t.rounds[visible_round - 1] if visible_round else []
+    pending = t.pending_matches() if visible_round == t.current_round else []
+    all_matches = t.all_matches() if editor else player_visible_matches(t, t.all_matches())
     return {
-        "current_round": t.current_round,
-        "current_matches": [_serialize_match(m, t._points_target_for(m)) for m in t.current_round_matches()],
-        "pending": [_serialize_match(m, t._points_target_for(m)) for m in t.pending_matches()],
-        "all_matches": [_serialize_match(m, t._points_target_for(m)) for m in t.all_matches()],
+        "current_round": visible_round,
+        "current_matches": [ser(m) for m in current],
+        "pending": [ser(m) for m in pending],
+        "all_matches": [ser(m) for m in all_matches],
         "breakdowns": t.all_match_breakdowns(),
+        **extra,
     }
 
 
@@ -315,6 +461,8 @@ async def mex_record(
     async with get_tournament_lock(tid):
         data = _get_tournament(tid, _MEX)
         t: MexicanoTournament = data["tournament"]
+        if is_league(t):
+            raise HTTPException(400, "League matches are scored in sets; use /mex/record-tennis")
         match = _find_match(t, req.match_id)
         if match is None:
             raise HTTPException(404, "Match not found")
@@ -346,6 +494,344 @@ async def mex_record(
     if is_player_action and is_required:
         notify_score_submitted(tid, data, match, player.player_id)
     return {"ok": True, "breakdown": breakdown}
+
+
+# ---------------------------------------------------------------------------
+# Mexicano League
+# ---------------------------------------------------------------------------
+
+
+def _get_league(tid: str) -> tuple[dict, MexicanoLeague]:
+    """The tournament data and its league engine, or 400 for a session Mexicano."""
+    data = _get_tournament(tid, _MEX)
+    t = data["tournament"]
+    if not isinstance(t, MexicanoLeague):
+        raise HTTPException(400, "This Mexicano is not a league")
+    return data, t
+
+
+def _round_matches(t: MexicanoLeague, n: int) -> list:
+    return list(t.rounds[n - 1]) if 0 < n <= len(t.rounds) else []
+
+
+@router.post("/{tid}/mex/record-tennis")
+async def mex_record_tennis(
+    tid: str,
+    req: RecordTennisScoreRequest,
+    user: User | None = Depends(get_current_user_optional),
+    player: PlayerIdentity | None = Depends(get_current_player),
+) -> dict:
+    """Record a league round match in sets (organizer or a player of the match).
+
+    Players follow the tournament's score confirmation (immediate or required);
+    a player score under another third-set decider goes to organizer review.
+    Organizer scores are confirmed at once and clear any dispute or review.
+    Postponed matches of closed rounds can still be scored and are rated then.
+    """
+    async with get_tournament_lock(tid):
+        data = _get_tournament(tid, _MEX)
+        t = data["tournament"]
+        if not isinstance(t, MexicanoLeague):
+            raise HTTPException(400, "Set scores for Mexicano rounds are only used in league mode")
+        match = _find_match(t, req.match_id)
+        if match is None or t._match_index.get(match.id) is not match:
+            raise HTTPException(404, "Match not found")
+        _require_score_permission(tid, match, user, player)
+        if is_league_draft_match(t, match):
+            raise HTTPException(409, "Publish the round before scoring its matches")
+        is_player_action = player is not None and user is None
+        total1, total2, sets_tuples, _, decider = _prepare_set_score(
+            data, match, req.sets, req.decider if is_player_action else None
+        )
+        if _is_off_format_player_submit(data, match, "mex-league", InputFormat.SETS, user, player, decider):
+            _hold_for_format_review(match, player.player_id, (total1, total2), sets_tuples, decider)
+            await save_tournament(tid)
+            return {"ok": True, "review": True}
+        is_required = (
+            is_player_action
+            and _get_tv_settings(tid).get("score_confirmation", ScoreConfirmation.IMMEDIATE)
+            == ScoreConfirmation.REQUIRED
+        )
+        try:
+            if is_required:
+                t.store_pending_sets(req.match_id, sets_tuples, decider)
+            else:
+                t.record_result_sets(req.match_id, sets_tuples, decider)
+        except (KeyError, ValueError, RuntimeError) as e:
+            raise HTTPException(400, str(e))
+        if is_player_action:
+            _apply_player_score_metadata(
+                match,
+                player.player_id,
+                score=[total1, total2],
+                sets=[list(s) for s in sets_tuples],
+                confirmed=not is_required,
+            )
+        else:
+            _mark_admin_score(match, user.username if user else None)
+        await save_tournament(tid)
+        if not is_required:
+            elo_after_score(tid, data, match)
+        await update_live_stats(tid)
+    if is_required:
+        notify_score_submitted(tid, data, match, player.player_id)
+    return {
+        "ok": True,
+        "score": [total1, total2],
+        "sets": [list(s) for s in sets_tuples],
+        "status": match.status.value,
+        "score_confirmed": match.score_confirmed,
+    }
+
+
+@router.post("/{tid}/mex/rounds/draft")
+async def mex_league_draft(
+    tid: str, req: DraftRoundRequest = DraftRoundRequest(), user=Depends(get_current_user)
+) -> dict:
+    """Create the next league round as a draft (editors only; players do not see it yet)."""
+    _require_editor_access(tid, user)
+    async with get_tournament_lock(tid):
+        _data, t = _get_league(tid)
+        try:
+            matches = t.create_draft(req.option_id, window_start=req.window_start, deadline=req.deadline)
+        except (RuntimeError, ValueError, KeyError) as e:
+            raise HTTPException(400, str(e))
+        await save_tournament(tid)
+        info = t.round_info(t.current_round)
+        return {
+            "current_round": t.current_round,
+            "round": _round_payload(t, info, editor=True),
+            "matches": [_serialize_match(m) for m in matches],
+            "left_out_ids": [p.id for p in (t.sit_outs[-1] if t.sit_outs else [])],
+        }
+
+
+@router.patch("/{tid}/mex/rounds/{n}/window")
+async def mex_league_window(tid: str, n: int, req: RoundWindowRequest, user=Depends(get_current_user)) -> dict:
+    """Set or clear the time window of a draft or published league round."""
+    _require_editor_access(tid, user)
+    async with get_tournament_lock(tid):
+        _data, t = _get_league(tid)
+        try:
+            info = t.update_round_window(n, req.window_start, req.deadline)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except (RuntimeError, ValueError) as e:
+            raise HTTPException(400, str(e))
+        await save_tournament(tid)
+        return {"round": _round_payload(t, info, editor=True)}
+
+
+@router.post("/{tid}/mex/rounds/{n}/publish")
+async def mex_league_publish(tid: str, n: int, user=Depends(get_current_user)) -> dict:
+    """Publish a draft round: players, the TV and the Hub see it and its players get a push."""
+    _require_editor_access(tid, user)
+    async with get_tournament_lock(tid):
+        data, t = _get_league(tid)
+        try:
+            info = t.publish(n)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
+        await save_tournament(tid)
+        matches = _round_matches(t, n)
+        payload = _round_payload(t, info, editor=True)
+    notify_matches_ready(tid, data, matches)
+    return {"round": payload}
+
+
+@router.post("/{tid}/mex/rounds/{n}/close")
+async def mex_league_close(tid: str, n: int, req: CloseRoundRequest, user=Depends(get_current_user)) -> dict:
+    """Close a published round.  Every unplayed match needs a resolution.
+
+    ``postpone`` keeps the match open (scorable later), ``walkover`` scores it
+    6-0 6-0 for ``winner_team`` (never ELO-rated), ``annul`` deletes it.
+    """
+    _require_editor_access(tid, user)
+    async with get_tournament_lock(tid):
+        _data, t = _get_league(tid)
+        try:
+            result = t.close_round(n, req.resolutions)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        for mid in result.walkover_ids:
+            m = t._match_index.get(mid)
+            if m is not None:
+                _mark_admin_score(m, user.username)
+                m.score_history[-1]["action"] = "walkover"
+        await save_tournament(tid)
+        await update_live_stats(tid)
+        return {"result": result.model_dump(), "round": _round_payload(t, t.round_info(n), editor=True)}
+
+
+@router.post("/{tid}/mex/matches/{mid}/postpone")
+async def mex_league_postpone(tid: str, mid: str, req: PostponeMatchRequest, user=Depends(get_current_user)) -> dict:
+    """Mark an unplayed match of a published round as postponed (or undo it while the round is open)."""
+    _require_editor_access(tid, user)
+    async with get_tournament_lock(tid):
+        _data, t = _get_league(tid)
+        if mid not in t._match_index:
+            raise HTTPException(404, "Match not found")
+        try:
+            t.set_postponed(mid, req.postponed)
+        except (RuntimeError, ValueError) as e:
+            raise HTTPException(409, str(e))
+        await save_tournament(tid)
+        return {"ok": True, "match": _serialize_match(t._match_index[mid])}
+
+
+@router.patch("/{tid}/mex/league-settings")
+async def mex_league_settings(tid: str, req: LeagueSettingsRequest, user=Depends(get_current_user)) -> dict:
+    """Change the league settings that may change at any time; the standings are rebuilt."""
+    _require_editor_access(tid, user)
+    async with get_tournament_lock(tid):
+        _data, t = _get_league(tid)
+        t.update_league_config(**req.model_dump(exclude_none=True))
+        await save_tournament(tid)
+        return {"league_config": t.league_config.model_dump(mode="json")}
+
+
+@router.post("/{tid}/mex/rounds/{n}/regenerate")
+async def mex_league_regenerate(tid: str, n: int, req: RegenerateRoundRequest, user=Depends(get_current_user)) -> dict:
+    """Re-pair the latest draft or published round; locked matches are never touched.
+
+    In a published round the players of the new matches get a "match ready" push.
+    """
+    _require_editor_access(tid, user)
+    async with get_tournament_lock(tid):
+        data, t = _get_league(tid)
+        if n != t.current_round:
+            raise HTTPException(409, "Only the latest round can be regenerated")
+        try:
+            result = t.regenerate(req.scope, req.extra_ids)
+        except (RuntimeError, ValueError) as e:
+            raise HTTPException(409, str(e))
+        await save_tournament(tid)
+        info = t.round_info(n)
+        added_ids = {snap.match_id for snap in result.added}
+        added = [m for m in _round_matches(t, n) if m.id in added_ids]
+        published = info.status == RoundStatus.PUBLISHED
+        payload = {
+            "result": result.model_dump(),
+            "round": _round_payload(t, info, editor=True),
+            "matches": [_serialize_match(m) for m in _round_matches(t, n)],
+        }
+    if published and added:
+        notify_matches_ready(tid, data, added)
+    return payload
+
+
+async def _set_flag(
+    tid: str, t: MexicanoLeague, subject_id: str, n: int, available: bool, note: str
+) -> tuple[str, list[str]]:
+    """Validate the round and set the flag; return the pairing entry and affected match ids."""
+    if n not in (t.current_round, t.current_round + 1) or n < 1:
+        raise HTTPException(400, f"Round {n} is not the current or the next round")
+    try:
+        entry_id = t._resolve_entry_id(subject_id)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    try:
+        affected = t.set_unavailable(entry_id, n, available=available, note=note)
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(409, str(e))
+    await save_tournament(tid)
+    return entry_id, affected
+
+
+def _flagger_name(t: MexicanoLeague, entry_id: str, player_id: str) -> str:
+    """Display name of who flagged: the player, or "member (team)" in team mode."""
+    entry_name = t._player_map[entry_id].name if entry_id in t._player_map else ""
+    if entry_id == player_id:
+        return entry_name
+    members = t.team_roster.get(entry_id) or []
+    names = t.team_member_names.get(entry_id) or []
+    if player_id in members and members.index(player_id) < len(names):
+        return f"{names[members.index(player_id)]} ({entry_name})"
+    return entry_name
+
+
+def _flag_response(t: MexicanoLeague, entry_id: str, n: int, affected: list[str]) -> dict:
+    flag = t.unavailable_flags(n).get(entry_id)
+    return {
+        "round_number": n,
+        "player_id": entry_id,
+        "unavailable": flag is not None,
+        "note": flag.note if flag else "",
+        "affected_match_ids": affected,
+    }
+
+
+@router.post("/{tid}/mex/rounds/{n}/unavailable")
+async def mex_league_player_unavailable(
+    tid: str,
+    n: int,
+    req: PlayerUnavailableRequest,
+    player: PlayerIdentity | None = Depends(get_current_player),
+) -> dict:
+    """A player flags themselves "can't play" for the current or the next round (or clears it).
+
+    Player token only: an organizer JWT is not a player token and gets 403.
+    The subject is always the token's player (a team member flags their team).
+    409 once the player has a score in the round, or when they were removed.
+    The owner and co-editors are emailed when a flag is set.
+    """
+    if player is None or player.tournament_id != tid:
+        raise HTTPException(403, "Player authentication required")
+    limiter_key = f"{tid}:{player.player_id}"
+    _flag_rate_limiter.check(limiter_key, "Too many availability changes — try again later")
+    _flag_rate_limiter.record(limiter_key)
+    async with get_tournament_lock(tid):
+        data, t = _get_league(tid)
+        if any(p.id == player.player_id for p in t._removed_players):
+            raise HTTPException(409, "You were removed from this tournament")
+        entry_id, affected = await _set_flag(tid, t, player.player_id, n, req.available, req.note)
+        response = _flag_response(t, entry_id, n, affected)
+        player_name = _flagger_name(t, entry_id, player.player_id)
+    if not req.available:
+        email_organizers_unavailable(
+            tid,
+            data,
+            player_name=player_name,
+            round_number=n,
+            note=req.note,
+            affected_matches=len(affected),
+        )
+    return response
+
+
+@router.get("/{tid}/mex/rounds/my-availability")
+async def mex_league_my_availability(tid: str, player: PlayerIdentity | None = Depends(get_current_player)) -> dict:
+    """The calling player's own flags for the current and the next round (player token only)."""
+    if player is None or player.tournament_id != tid:
+        raise HTTPException(403, "Player authentication required")
+    _data, t = _get_league(tid)
+    try:
+        entry_id = t._resolve_entry_id(player.player_id)
+    except ValueError:
+        return {"player_id": player.player_id, "rounds": []}
+    rounds = []
+    for n in (t.current_round, t.current_round + 1):
+        if n < 1:
+            continue
+        flag = t.unavailable_flags(n).get(entry_id)
+        rounds.append({"round_number": n, "unavailable": flag is not None, "note": flag.note if flag else ""})
+    return {"player_id": entry_id, "rounds": rounds}
+
+
+@router.post("/{tid}/mex/rounds/{n}/flags")
+async def mex_league_admin_flag(tid: str, n: int, req: AdminUnavailableRequest, user=Depends(get_current_user)) -> dict:
+    """An organizer sets or clears a player's "can't play" flag for the current or the next round."""
+    _require_editor_access(tid, user)
+    async with get_tournament_lock(tid):
+        _data, t = _get_league(tid)
+        entry_id, affected = await _set_flag(tid, t, req.player_id, n, req.available, req.note)
+        return _flag_response(t, entry_id, n, affected)
 
 
 @router.patch("/{tid}/mex/settings")
@@ -394,6 +880,8 @@ async def mex_update_courts(tid: str, req: UpdateCourtsRequest, user=Depends(get
     async with get_tournament_lock(tid):
         data = _get_tournament(tid, _MEX)
         t: MexicanoTournament = data["tournament"]
+        if is_league(t):
+            raise HTTPException(400, "League rounds are time windows and have no courts")
         courts = [Court(name=n) for n in req.court_names]
         t.update_courts(courts)
         data["assign_courts"] = len(courts) > 0
@@ -452,10 +940,12 @@ async def mex_next_round(tid: str, req: NextRoundRequest = NextRoundRequest(), u
             raise HTTPException(400, "Current round has unfinished matches")
         try:
             t.generate_next_round(option_id=req.option_id)
-        except (RuntimeError, KeyError) as e:
+        except (RuntimeError, KeyError, ValueError) as e:
             raise HTTPException(400, str(e))
         await save_tournament(tid)
-    notify_matches_ready(tid, data, t.current_round_matches())
+    # A league round starts as a draft: players hear about it when it is published.
+    if not is_league(t):
+        notify_matches_ready(tid, data, t.current_round_matches())
     return {"current_round": t.current_round}
 
 

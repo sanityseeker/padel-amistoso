@@ -12,7 +12,8 @@ import type {
 import type { TournamentPrefix } from './query';
 
 // Scoring contexts.
-export type Ctx = 'gp-group' | 'gp-playoff' | 'mex' | 'mex-playoff' | 'po-playoff';
+// `mex-league`: Mexicano League rounds, scored in sets only (`/mex/record-tennis`).
+export type Ctx = 'gp-group' | 'gp-playoff' | 'mex' | 'mex-league' | 'mex-playoff' | 'po-playoff';
 
 export interface TournamentPageData {
   type: Tournament['type'];
@@ -53,11 +54,14 @@ const ENDPOINTS: Record<Ctx, { points: string; sets: string | null }> = {
   'gp-group': { points: 'gp/record-group', sets: 'gp/record-group-tennis' },
   'gp-playoff': { points: 'gp/record-playoff', sets: 'gp/record-playoff-tennis' },
   mex: { points: 'mex/record', sets: null },
+  'mex-league': { points: 'mex/record', sets: 'mex/record-tennis' },
   'mex-playoff': { points: 'mex/record-playoff', sets: 'mex/record-playoff-tennis' },
   'po-playoff': { points: 'po/record', sets: 'po/record-tennis' },
 };
 
 export const canScoreSets = (ctx: Ctx) => ctx !== 'mex';
+/** League matches take sets only; there is no points entry. */
+export const setsOnly = (ctx: Ctx) => ctx === 'mex-league';
 
 export function recordRequest(tid: string, ctx: Ctx, matchId: string, payload: ScorePayload) {
   const entry = ENDPOINTS[ctx];
@@ -76,6 +80,7 @@ export function recordRequest(tid: string, ctx: Ctx, matchId: string, payload: S
 // else the stage default (tv_settings.score_mode).
 export function inputFormat(match: Match, ctx: Ctx, settings: TvSettings): InputFormat {
   if (!canScoreSets(ctx)) return 'points';
+  if (setsOnly(ctx)) return 'sets';
   return (
     match.format_override?.mode ??
     (match.sets?.length ? 'sets' : null) ??
@@ -93,6 +98,7 @@ export const pointsTarget = (match: Match, ctx: Ctx, total = 0) =>
     ? (match.effective_points_target ?? match.format_override?.points_target ?? total)
     : 0;
 
+// The deciding set of a full-length match: the third of three.
 export const isTiebreakSet = (index: number, count: number, decider: SetDecider) =>
   decider === 'match_tiebreak' && count === 3 && index === 2;
 
@@ -123,13 +129,27 @@ export type ScoreError =
   | { code: 'third' }
   | { code: 'winner' }
   | { code: 'tiebreak' }
+  | { code: 'shape'; n: number }
+  | { code: 'extra' }
   | { code: 'sum'; target: number }
   | { code: 'empty' };
 
+/** League match format: strict set shapes (6-4, 7-5, 7-6 for 6-game sets) in a best-of-1 or best-of-3 match. */
+export interface MatchShape {
+  bestOf: 1 | 3;
+  gamesPerSet: number;
+}
+
 // Mirrors validate_set_scores and validate_decider_sets in the backend; the page words the errors.
-export function validateSets(sets: Score[], decider: SetDecider): ScoreError | null {
+// With `shape` (a league match) it mirrors validate_match_sets: every set finished, the match over.
+export function validateSets(
+  sets: Score[],
+  decider: SetDecider,
+  shape?: MatchShape,
+): ScoreError | null {
   if (!sets.length) return { code: 'no-sets' };
   for (const [i, s] of sets.entries()) if (s[0] === s[1]) return { code: 'tied', n: i + 1 };
+  if (shape) return validateMatchShape(sets, decider, shape);
   const won1 = sets.filter((s) => s[0] > s[1]).length;
   const won2 = sets.filter((s) => s[1] > s[0]).length;
   if (sets.length >= 3 && sets[0][0] > sets[0][1] === sets[1][0] > sets[1][1])
@@ -141,6 +161,29 @@ export function validateSets(sets: Score[], decider: SetDecider): ScoreError | n
     if (hi < 10 || hi - lo < 2) return { code: 'tiebreak' };
   }
   return null;
+}
+
+function validateMatchShape(
+  sets: Score[],
+  decider: SetDecider,
+  { bestOf, gamesPerSet: g }: MatchShape,
+): ScoreError | null {
+  const need = Math.floor(bestOf / 2) + 1;
+  if (sets.length > bestOf) return { code: 'extra' };
+  let won1 = 0;
+  let won2 = 0;
+  for (const [i, s] of sets.entries()) {
+    if (Math.max(won1, won2) >= need) return { code: 'third' };
+    const hi = Math.max(...s);
+    const lo = Math.min(...s);
+    if (decider === 'match_tiebreak' && sets.length === bestOf && i === bestOf - 1) {
+      if (hi < 10 || hi - lo < 2 || (hi > 10 && hi - lo !== 2)) return { code: 'tiebreak' };
+    } else if (!((hi === g && lo <= g - 2) || (hi === g + 1 && (lo === g - 1 || lo === g))))
+      return { code: 'shape', n: i + 1 };
+    if (s[0] > s[1]) won1 += 1;
+    else won2 += 1;
+  }
+  return Math.max(won1, won2) < need ? { code: 'winner' } : null;
 }
 
 export function validatePoints(boxes: SetRow, target: number): ScoreError | null {

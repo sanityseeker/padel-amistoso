@@ -32,6 +32,8 @@ from .helpers import (
     _require_club_join_access,
     _require_editor_access,
     _require_owner_or_admin,
+    is_league,
+    player_visible_matches,
     get_scope_branding as _get_tournament_branding,
     revalidate_scope_for_community,
 )
@@ -46,6 +48,8 @@ from .player_delivery import (
     PlayerDelivery,
     any_channel_configured,
     ensure_can_send,
+    email_settings_of,
+    match_info_by_player,
     push_next_round,
     push_results,
     push_started,
@@ -127,6 +131,7 @@ async def list_tournaments(current_user: User | None = Depends(get_current_user_
                 "id": tid,
                 "name": data["name"],
                 "type": data["type"],
+                "league": is_league(t),
                 "alias": data.get("alias"),
                 "team_mode": t.team_mode if t else False,
                 "has_team_roster": bool(t.team_roster) if t and hasattr(t, "team_roster") else False,
@@ -353,8 +358,7 @@ async def update_tv_settings(tid: str, req: TvSettingsRequest, user: User = Depe
 
 def _get_email_settings(tid: str) -> TournamentEmailSettings:
     """Return the current email settings for a tournament, falling back to defaults."""
-    stored = _tournaments[tid].get("email_settings")
-    return TournamentEmailSettings(**stored) if stored else TournamentEmailSettings()
+    return email_settings_of(_tournaments[tid])
 
 
 def _email_settings_out(tid: str, settings: TournamentEmailSettings) -> dict:
@@ -368,7 +372,7 @@ def _email_settings_out(tid: str, settings: TournamentEmailSettings) -> dict:
 
 @router.get("/{tid}/email-settings")
 async def get_email_settings(tid: str, user: User = Depends(get_current_user)) -> dict:
-    """Return the per-tournament email settings, the delivery mode and how many players have push on."""
+    """Return the per-tournament email settings, the method of each notification and how many players have push on."""
     _require_editor_access(tid, user)
     if tid not in _tournaments:
         raise HTTPException(404, "Tournament not found")
@@ -389,7 +393,8 @@ async def update_email_settings(
             raise HTTPException(404, "Tournament not found")
         current = _get_email_settings(tid)
         patch = req.model_dump(exclude_none=True)
-        updated = current.model_copy(update=patch)
+        methods = current.methods.model_copy(update=patch.pop("methods", {}))
+        updated = current.model_copy(update={**patch, "methods": methods})
         _tournaments[tid]["email_settings"] = updated.model_dump()
         await save_tournament(tid)
     return _email_settings_out(tid, updated)
@@ -522,6 +527,7 @@ async def get_tournament_meta(tid: str) -> dict:
         "id": tid,
         "name": data["name"],
         "type": data["type"],
+        "league": is_league(t),
         "alias": data.get("alias"),
         "team_mode": t.team_mode if t else False,
         "phase": t.phase if t else GPPhase.SETUP,
@@ -659,7 +665,7 @@ async def starting_ratings(
 
 @router.post("/{tid}/notify-players")
 async def notify_tournament_players(tid: str, request: Request, user: User = Depends(get_current_user)) -> dict:
-    """Tell every player the tournament started, by push or email per the delivery setting."""
+    """Tell every player the tournament started, by push or email per its method in the notification settings."""
     if not any_channel_configured():
         raise HTTPException(400, "Email is not configured on this server")
 
@@ -673,9 +679,9 @@ async def notify_tournament_players(tid: str, request: Request, user: User = Dep
 
     data = _tournaments[tid]
     es = _get_email_settings(tid)
-    ensure_can_send(es)
+    ensure_can_send(es.methods.started)
 
-    delivery = PlayerDelivery(tid, data, es)
+    delivery = PlayerDelivery(tid, data, es, es.methods.started)
     for pid, info in get_secrets_for_tournament(tid).items():
         lang = info.get("lang", "en")
         await delivery.deliver(
@@ -791,7 +797,7 @@ async def send_all_tournament_emails(tid: str, request: Request, user: User = De
 async def send_tournament_message_emails(
     tid: str, req: TournamentMessageRequest, request: Request, user: User = Depends(get_current_user)
 ) -> dict:
-    """Send an organizer message to every player, by push or email per the delivery setting."""
+    """Send an organizer message to every player, by push or email per its method in the notification settings."""
     if not any_channel_configured():
         raise HTTPException(400, "Email is not configured on this server")
 
@@ -805,9 +811,9 @@ async def send_tournament_message_emails(
 
     data = _tournaments[tid]
     es = _get_email_settings(tid)
-    ensure_can_send(es)
+    ensure_can_send(es.methods.message)
 
-    delivery = PlayerDelivery(tid, data, es)
+    delivery = PlayerDelivery(tid, data, es, es.methods.message)
     tag = f"{tid}-message-{int(time.time())}"
     for pid, info in get_secrets_for_tournament(tid).items():
         await delivery.deliver(
@@ -831,7 +837,7 @@ async def send_tournament_message_emails(
 
 @router.post("/{tid}/send-next-round-emails")
 async def send_next_round_emails(tid: str, request: Request, user: User = Depends(get_current_user)) -> dict:
-    """Tell the players in the current round where to go, by push or email per the delivery setting."""
+    """Tell the players in the current round where to go, by push or email per its method in the notification settings."""
     if not any_channel_configured():
         raise HTTPException(400, "Email is not configured on this server")
 
@@ -848,7 +854,7 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
     tournament_name = data["name"]
     alias = data.get("alias")
     es = _get_email_settings(tid)
-    ensure_can_send(es)
+    ensure_can_send(es.methods.next_round)
 
     # Determine current round matches across all tournament types
     current_matches: list = []
@@ -866,8 +872,8 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
             round_number = max((m.round_number for m in current_matches), default=1)
             stage = "Play-offs"
         else:
-            # Mexicano regular phase
-            current_matches = tournament.current_round_matches()
+            # Mexicano regular phase (a league draft round is not announced)
+            current_matches = player_visible_matches(tournament, tournament.current_round_matches())
             round_number = tournament.current_round
             stage = "Mexicano"
     elif hasattr(tournament, "groups"):
@@ -917,60 +923,7 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
     # Load secrets once for contact/email lookups
     secrets = get_secrets_for_tournament(tid)
 
-    def _player_contact(pid: str) -> str:
-        """Return the best available contact string for a player."""
-        info = secrets.get(pid)
-        if not info:
-            return ""
-        return info.get("contact") or info.get("email") or ""
-
-    # Build per-player match info
-    player_matches: dict[str, list[dict]] = {}
-    for match in current_matches:
-        court_name = match.court.name if match.court else ""
-        comment = match.comment if match.comment else ""
-        m_round = match.round_number
-        m_label = match.round_label
-        all_players = match.team1 + match.team2
-        for player in match.team1:
-            # Empty teammates means singles or team mode — no partner to show
-            teammates = ", ".join(p.name for p in match.team1 if p.id != player.id)
-            opponents = ", ".join(p.name for p in match.team2)
-            contacts = [
-                {"name": p.name, "info": _player_contact(p.id)}
-                for p in all_players
-                if p.id != player.id and _player_contact(p.id)
-            ]
-            player_matches.setdefault(player.id, []).append(
-                {
-                    "teammates": teammates,
-                    "opponents": opponents,
-                    "court": court_name,
-                    "comment": comment,
-                    "contacts": contacts,
-                    "round_number": m_round,
-                    "round_label": m_label,
-                }
-            )
-        for player in match.team2:
-            teammates = ", ".join(p.name for p in match.team2 if p.id != player.id)
-            opponents = ", ".join(p.name for p in match.team1)
-            contacts = [
-                {"name": p.name, "info": _player_contact(p.id)}
-                for p in all_players
-                if p.id != player.id and _player_contact(p.id)
-            ]
-            player_matches.setdefault(player.id, []).append(
-                {
-                    "teammates": teammates,
-                    "opponents": opponents,
-                    "court": court_name,
-                    "comment": comment,
-                    "contacts": contacts,
-                    "round_number": m_round,
-                    "round_label": m_label,
-                }
-            )
+    player_matches = match_info_by_player(current_matches, secrets, email_as_contact=True)
 
     # Detect bye teams: players in a TBD match (one team set, opponent still unknown).
     # We find which feeder match is still pending so we can tell them who they're waiting for.
@@ -1011,7 +964,7 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
 
     if not player_matches:
         raise HTTPException(400, "No current-round matches to notify about")
-    delivery = PlayerDelivery(tid, data, es)
+    delivery = PlayerDelivery(tid, data, es, es.methods.next_round)
     for pid, matches_info in player_matches.items():
         info = secrets.get(pid)
         if not info:
@@ -1041,7 +994,7 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
 
 @router.post("/{tid}/send-results-emails")
 async def send_results_emails(tid: str, request: Request, user: User = Depends(get_current_user)) -> dict:
-    """Send the final standings to every player, by push or email per the delivery setting."""
+    """Send the final standings to every player, by push or email per its method in the notification settings."""
     if not any_channel_configured():
         raise HTTPException(400, "Email is not configured on this server")
 
@@ -1058,7 +1011,7 @@ async def send_results_emails(tid: str, request: Request, user: User = Depends(g
     tournament_name = data["name"]
     alias = data.get("alias")
     es = _get_email_settings(tid)
-    ensure_can_send(es)
+    ensure_can_send(es.methods.results)
 
     # Build leaderboard based on tournament type
     leaderboard: list[dict] = []
@@ -1109,7 +1062,7 @@ async def send_results_emails(tid: str, request: Request, user: User = Depends(g
     # Build a lookup: player_id -> leaderboard entry
     player_lb = {e["player_id"]: e for e in leaderboard}
 
-    delivery = PlayerDelivery(tid, data, es)
+    delivery = PlayerDelivery(tid, data, es, es.methods.results)
     for pid, info in get_secrets_for_tournament(tid).items():
         entry = player_lb.get(pid)
         if not entry:

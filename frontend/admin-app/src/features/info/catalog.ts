@@ -468,6 +468,16 @@ export const SECTIONS: InfoSection[] = [
         ],
       },
       {
+        title: 'txt_txt_info_formats_league_title',
+        paras: [
+          {
+            key: 'txt_txt_info_formats_league_desc',
+            html: false,
+            list: false,
+          },
+        ],
+      },
+      {
         title: 'txt_txt_info_formats_po_title',
         paras: [
           {
@@ -738,6 +748,9 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_gp_desc2:
       '<ul><li><strong>Team mode:</strong> fixed pairs play against all other pairs in their group (a full round-robin).</li><li><strong>Player (Americano) mode:</strong> partners change each round, so each player plays with every other player at least once. The app makes the matchups of each round from the current group standings, so that each round stays competitive.</li></ul>',
     txt_txt_info_formats_gp_title: 'Group + Play-off',
+    txt_txt_info_formats_league_desc:
+      'A league that runs over many weeks. Each round has a deadline. The players arrange their matches and play full matches in sets. The opponents of each round come from the standings. A win gives 3 points and a loss in the deciding set gives 1 point. In singles and with fixed pairs, the organizer selects the balance between new opponents and opponents of a similar level.',
+    txt_txt_info_formats_league_title: 'Dynamic League',
     txt_txt_info_formats_mex_desc1:
       'The app generates the pairings of each round from the current standings. Leaders play against leaders, and lower-ranked players play against players of a similar rank. In each round, the organizer can compare several proposed pairing sets and select the best balance. The number of rounds can be unlimited (you stop when you want) or fixed.',
     txt_txt_info_formats_mex_desc2:
@@ -754,7 +767,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_title: 'Tournament formats',
     txt_txt_info_github_link: 'Full documentation on GitHub →',
     txt_txt_info_glance_designed_desc:
-      'The app has three tournament formats: Group + Play-off, Mexicano, and Direct Play-offs. It also has co-editors, score entry by players, announcements, and links that you can share. When you convert a registration lobby into a tournament, all player passphrases stay the same.',
+      'The app has four tournament formats: Group + Play-off, Mexicano, Dynamic League, and Direct Play-offs. It also has co-editors, score entry by players, announcements, and links that you can share. When you convert a registration lobby into a tournament, all player passphrases stay the same.',
     txt_txt_info_glance_designed_title: 'Formats and tools',
     txt_txt_info_glance_no_accounts_desc:
       'Players do not create a username or a password. The app gives each player a unique passphrase: a short sequence of words. The passphrase opens the personal match view, score entry, and the Player Hub. The organizer can give the passphrase as a printed card, as a QR code, or by email.',
@@ -942,6 +955,9 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_gp_desc2:
       '<ul><li><strong>Modo equipos:</strong> las parejas fijas juegan contra todas las demás del grupo — una liguilla completa.</li><li><strong>Modo jugadores (Americano):</strong> los compañeros rotan cada ronda para que cada jugador forme pareja con todos los demás al menos una vez; los emparejamientos se forman dinámicamente para mantener cada ronda competitiva respecto a la clasificación actual del grupo.</li></ul>',
     txt_txt_info_formats_gp_title: 'Grupo + Play-off',
+    txt_txt_info_formats_league_desc:
+      'Una liga que dura varias semanas. Cada ronda tiene una fecha límite. Los jugadores organizan sus partidos y juegan partidos completos por sets. Los rivales de cada ronda salen de la clasificación. Una victoria da 3 puntos y una derrota en el set decisivo da 1 punto. En individuales y con parejas fijas, el organizador elige el equilibrio entre rivales nuevos y rivales de nivel similar.',
+    txt_txt_info_formats_league_title: 'Liga dinámica',
     txt_txt_info_formats_mex_desc1:
       'Los emparejamientos se generan cada ronda según la clasificación actual: los líderes juegan contra los líderes, los jugadores más débiles contra los de nivel similar. Cada ronda el administrador puede revisar varios conjuntos de emparejamientos propuestos y elegir el mejor equilibrio. Las rondas pueden ser ilimitadas (termina cuando quieras) o fijarse en un número concreto.',
     txt_txt_info_formats_mex_desc2:
@@ -958,7 +974,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_title: 'Formatos de torneo',
     txt_txt_info_github_link: 'Documentación completa en GitHub →',
     txt_txt_info_glance_designed_desc:
-      'Varios formatos de torneo (Grupo+Playoff, Mexicano, Playoffs directos), coeditores, auto-puntuación de jugadores, anuncios y enlaces compartibles. Convertir un lobby de registro en un torneo en directo transfiere todas las credenciales de jugador sin cambios.',
+      'Varios formatos de torneo (Grupo+Playoff, Mexicano, Liga dinámica, Playoffs directos), coeditores, auto-puntuación de jugadores, anuncios y enlaces compartibles. Convertir un lobby de registro en un torneo en directo transfiere todas las credenciales de jugador sin cambios.',
     txt_txt_info_glance_designed_title: 'Formatos y herramientas',
     txt_txt_info_glance_no_accounts_desc:
       'Los participantes nunca crean usuario ni contraseña. Cada jugador recibe una contraseña única — una secuencia corta de palabras — que da acceso a su vista personal de partidos, registro de puntuaciones y el Player Hub. El organizador puede compartirla como tarjeta impresa, código QR o por email.',
@@ -1146,6 +1162,9 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_gp_desc2:
       '<ul><li><strong>Командный режим:</strong> постоянные пары играют со всеми другими парами группы (полная круговая система).</li><li><strong>Личный режим (Americano):</strong> партнёры меняются каждый раунд, поэтому каждый игрок играет с каждым хотя бы раз. Приложение составляет матчи каждого раунда по текущей таблице группы, чтобы раунды оставались равными.</li></ul>',
     txt_txt_info_formats_gp_title: 'Группы + плей-офф',
+    txt_txt_info_formats_league_desc:
+      'Лига, которая идёт много недель. У каждого раунда есть срок. Игроки сами договариваются о матчах и играют полные матчи по сетам. Соперники в каждом раунде зависят от таблицы. Победа даёт 3 очка, поражение в решающем сете — 1 очко. В одиночном разряде и с постоянными парами организатор выбирает баланс между новыми соперниками и соперниками близкого уровня.',
+    txt_txt_info_formats_league_title: 'Динамическая лига',
     txt_txt_info_formats_mex_desc1:
       'Приложение составляет пары каждого раунда по текущей таблице. Лидеры играют с лидерами, остальные — с игроками близкого места. В каждом раунде организатор может сравнить несколько вариантов пар и выбрать лучший баланс. Число раундов может быть неограниченным (вы завершаете их сами) или постоянным.',
     txt_txt_info_formats_mex_desc2:
@@ -1162,7 +1181,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_title: 'Форматы турниров',
     txt_txt_info_github_link: 'Полная документация на GitHub →',
     txt_txt_info_glance_designed_desc:
-      'В приложении три формата турниров: группы + плей-офф, Mexicano и плей-офф. Также есть соредакторы, ввод счёта игроками, объявления и ссылки, которыми можно поделиться. При преобразовании лобби регистрации в турнир кодовые фразы игроков не меняются.',
+      'В приложении четыре формата турниров: группы + плей-офф, Mexicano, динамическая лига и плей-офф. Также есть соредакторы, ввод счёта игроками, объявления и ссылки, которыми можно поделиться. При преобразовании лобби регистрации в турнир кодовые фразы игроков не меняются.',
     txt_txt_info_glance_designed_title: 'Форматы и инструменты',
     txt_txt_info_glance_no_accounts_desc:
       'Игрокам не нужны имя пользователя и пароль. Приложение выдаёт каждому игроку уникальную кодовую фразу из нескольких слов. Она открывает личный список матчей, ввод счёта и личный кабинет. Организатор может передать кодовую фразу на печатной карточке, как QR-код или по email.',

@@ -29,6 +29,14 @@ export interface StandingRow {
   pointsFor?: number;
   pointsAgainst?: number;
   pointDiff?: number;
+  /** Mexicano League: 3/1/0 points, points per match, set and game difference, absences. */
+  leaguePoints?: number;
+  pointsPerMatch?: number;
+  setDiff?: number;
+  gameDiff?: number;
+  absences?: number;
+  /** False: below the league's minimum participation, ranked after everyone else. */
+  qualified?: boolean;
   /** Extra line shown in the expanded row (for example a tier name). */
   note?: string;
   /** The row has no card to open (a leaderboard row without a profile). */
@@ -37,8 +45,8 @@ export interface StandingRow {
 
 export interface StandingsTableProps {
   rows: StandingRow[];
-  /** `group` and `mexicano` rank by points; `leaderboard` ranks by ELO (Player Hub, club page). */
-  preset: 'group' | 'mexicano' | 'leaderboard';
+  /** `group`, `mexicano` and `league` rank by points; `leaderboard` ranks by ELO (Player Hub, club page). */
+  preset: 'group' | 'mexicano' | 'league' | 'leaderboard';
   /** The signed-in player's row gets a rule and a tint. */
   highlightId?: string;
   /** How many places are marked: 1-3 in podium colors, the rest with an accent ring (default 3). */
@@ -66,7 +74,10 @@ type NumKey =
   | 'setsLost'
   | 'setsDiff'
   | 'pointsAgainst'
-  | 'pointDiff';
+  | 'pointDiff'
+  | 'setDiff'
+  | 'gameDiff'
+  | 'absences';
 interface Column {
   key: string;
   label: string;
@@ -83,6 +94,8 @@ interface Column {
   /** Columns this one sums up: they are left out of the expanded row while it is shown. */
   covers?: string[];
   score?: boolean;
+  /** Show a "+" before positive values (differences). */
+  signed?: boolean;
 }
 const num =
   (k: NumKey) =>
@@ -106,15 +119,19 @@ function columnsFor(
       { key: 'elo', label: eloLabel, get: num('elo'), score: true },
       { key: 'played', label: tx('Matches'), get: num('played') },
     ];
-  // Separate P, W and L need room; a narrower table (a phone) shows one W–L record instead, as sports
-  // apps do, so losses never drop out. P stays at every width.
-  const RECORD = 460;
+  // A phone keeps rank, name and the columns that decide the rank, so a name stays readable; the
+  // record, matches and the rest open in the row's details. From RECORD_FROM the row has P and one W–L
+  // record, as sports apps do; separate W and L need more room. TV type is larger and needs more.
+  const at = (px: number) => (tv ? px + 40 : px);
+  const RECORD_FROM = at(420);
+  const RECORD = at(460);
   const played: Column = {
     key: 'played',
     label: tx('P'),
     // `abbr`: a description that starts with the abbreviation's letter (Russian И – Игры).
     title: tx('Matches played', { context: 'abbr' }),
     get: (r) => r.played ?? 0,
+    min: RECORD_FROM,
   };
   const wins: Column = {
     key: 'wins',
@@ -138,9 +155,72 @@ function columnsFor(
     // More wins first, then fewer losses.
     get: (r) => (r.wins ?? 0) - (r.losses ?? 0) / 1000,
     text: (r) => [r.wins ?? 0, r.losses ?? 0, ...(withDraws ? [draws(r)] : [])].join('–'),
+    min: RECORD_FROM,
     max: RECORD,
-    covers: ['wins', 'losses'],
+    covers: ['wins', 'losses', 'draws'],
   };
+  // Draws have no column of their own: when the W–L–D record is hidden, they open in the row's details.
+  const drawn: Column[] = withDraws
+    ? [
+        {
+          key: 'draws',
+          label: tx('D'),
+          title: tx('Matches drawn'),
+          get: draws,
+          min: Infinity,
+        },
+      ]
+    : [];
+  // Mexicano (sessions and leagues) has more columns, so it splits the record later than a group does.
+  const SPLIT = at(560);
+  if (preset === 'league') {
+    return [
+      {
+        key: 'leaguePoints',
+        label: tx('Pts'),
+        title: tx('League points'),
+        get: (r) => r.leaguePoints ?? r.points ?? 0,
+        score: true,
+      },
+      { ...record, max: SPLIT },
+      played,
+      { ...wins, min: SPLIT },
+      { ...losses, min: SPLIT },
+      {
+        key: 'ppm',
+        label: tx('Pts/M'),
+        title: tx('League points per match'),
+        get: (r) => r.pointsPerMatch ?? 0,
+        digits: 2,
+        // Per-match points decide the rank when match counts differ: then the column never leaves.
+        min: rows[0]?.rankedByAvg ? 0 : at(300),
+      },
+      {
+        key: 'setDiff',
+        label: tx('Sets ±'),
+        title: tx('Set difference'),
+        get: num('setDiff'),
+        signed: true,
+        min: at(440),
+      },
+      {
+        key: 'gameDiff',
+        label: tx('Games ±'),
+        title: tx('Game difference'),
+        get: num('gameDiff'),
+        signed: true,
+        min: at(520),
+      },
+      {
+        key: 'absences',
+        label: tx('Abs'),
+        title: tx('Rounds flagged as unavailable'),
+        get: num('absences'),
+        min: at(600),
+      },
+      elo,
+    ];
+  }
   if (preset === 'mexicano')
     return [
       {
@@ -150,19 +230,19 @@ function columnsFor(
         get: (r) => r.points ?? 0,
         score: true,
       },
-      record,
+      { ...record, max: SPLIT },
       played,
-      wins,
-      losses,
+      { ...wins, min: SPLIT },
+      { ...losses, min: SPLIT },
+      ...drawn,
       {
         key: 'avg',
         label: tx('Avg'),
         title: tx('Average points per match'),
         get: (r) => r.avg ?? 0,
         digits: 2,
-        // The Avg column stays when it decides the rank. TV type is larger, so it needs more room there
-        // before the name gets squeezed.
-        min: rows[0]?.rankedByAvg ? 0 : tv ? 360 : 340,
+        // The Avg column never leaves when it decides the rank.
+        min: rows[0]?.rankedByAvg ? 0 : at(400),
       },
       {
         key: 'buchholz',
@@ -170,7 +250,7 @@ function columnsFor(
         title: tx('Buchholz tie-break'),
         get: num('buchholz'),
         digits: 2,
-        min: 560,
+        min: at(560),
       },
       elo,
     ];
@@ -198,6 +278,7 @@ function columnsFor(
     played,
     wins,
     losses,
+    ...drawn,
     ...(sets
       ? [
           { key: 'setsWon', label: tx('SW'), title: tx('Sets won'), get: num('setsWon'), min: 600 },
@@ -239,21 +320,12 @@ function columnsFor(
 type Sort = { key: string; dir: 'asc' | 'desc' } | null;
 
 /** A team name breaks only between partners ("Ana Pérez &" / "Bea Ruiz"), never inside a name. */
+const nameParts = (name: string) => name.split(/(?<=\s[&/])\s+/);
+
 function NameText({ name, withdrawn }: { name: string; withdrawn?: boolean }) {
-  const parts = name.split(/(?<=\s[&/])\s+/);
+  const parts = nameParts(name);
   return (
-    <span
-      className={classes.nameText}
-      title={name}
-      data-withdrawn={withdrawn ? '' : undefined}
-      // Long names get smaller type to fit the column (StandingsTable.module.css).
-      style={
-        {
-          '--len': name.length,
-          '--part': Math.max(...parts.map((p) => p.length)),
-        } as CSSProperties
-      }
-    >
+    <span className={classes.nameText} title={name} data-withdrawn={withdrawn ? '' : undefined}>
       {parts.map((part, i) => (
         <Fragment key={i}>
           {i > 0 && ' '}
@@ -312,7 +384,15 @@ export function StandingsTable({
   const hasDetail = (r: StandingRow) =>
     !board && (hidden.some((c) => c.get(r) != null) || !!r.note);
   const deciding =
-    preset === 'mexicano' && !sort ? (rows[0]?.rankedByAvg ? 'avg' : 'points') : undefined;
+    preset === 'mexicano' && !sort
+      ? rows[0]?.rankedByAvg
+        ? 'avg'
+        : 'points'
+      : preset === 'league' && !sort
+        ? rows[0]?.rankedByAvg
+          ? 'ppm'
+          : 'leaguePoints'
+        : undefined;
   // One bold column: the sorted one, else the one that decides the rank, else the main score.
   const strong = sort?.key ?? deciding ?? all.find((c) => c.score)?.key;
   const sorted = sort
@@ -344,7 +424,9 @@ export function StandingsTable({
   const fmt = (c: Column, r: StandingRow) => {
     if (c.text) return c.text(r);
     const v = c.get(r);
-    return v == null ? '—' : c.digits ? v.toFixed(c.digits) : v;
+    if (v == null) return '—';
+    const text = c.digits ? v.toFixed(c.digits) : String(v);
+    return c.signed && v > 0 ? `+${text}` : text;
   };
   // A number column is as wide as its longest value or its header (plus the sort arrow), so the
   // name keeps the rest of the row.
@@ -358,6 +440,15 @@ export function StandingsTable({
           className={classes.table}
           data-density={density}
           data-narrow={narrow ? '' : undefined}
+          data-cards={onSelect ? '' : undefined}
+          // One type size for every name, from the longest one (StandingsTable.module.css), so the
+          // column reads as one list instead of rows in different sizes.
+          style={
+            {
+              '--len': Math.max(0, ...rows.map((r) => r.name.length)),
+              '--part': Math.max(0, ...rows.flatMap((r) => nameParts(r.name).map((p) => p.length))),
+            } as CSSProperties
+          }
         >
           <Table.Thead>
             <Table.Tr>
@@ -414,6 +505,7 @@ export function StandingsTable({
                     className={classes.row}
                     data-self={r.id === highlightId ? '' : undefined}
                     data-removed={r.removed ? '' : undefined}
+                    data-unqualified={r.qualified === false && !r.removed ? '' : undefined}
                     data-open={expandable && open === r.id ? '' : undefined}
                     data-cut={!sort && qualifyCount && i === qualifyCount - 1 ? '' : undefined}
                   >
@@ -469,6 +561,11 @@ export function StandingsTable({
                           >
                             <IconId size={16} />
                           </ActionIcon>
+                        )}
+                        {r.qualified === false && !r.removed && (
+                          <StatusBadge size="xs" variant="outline" tone="warning">
+                            {tx('Below minimum')}
+                          </StatusBadge>
                         )}
                         {r.removed && (
                           <StatusBadge size="xs" variant="outline">
@@ -536,6 +633,13 @@ export function StandingsTable({
       {legend && (
         <Text size="xs" c="dimmed" data-testid="standings-legend">
           {legend}
+        </Text>
+      )}
+      {rows.some((r) => r.qualified === false && !r.removed) && (
+        <Text size="xs" c="dimmed" data-testid="standings-unqualified">
+          {tx(
+            'Below minimum: played fewer matches than the league minimum and ranked after the others.',
+          )}
         </Text>
       )}
       {!!qualifyCount && qualifyCount < rows.length && (

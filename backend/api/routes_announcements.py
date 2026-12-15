@@ -84,7 +84,7 @@ async def get_announcements(tid: str) -> list[Announcement]:
 async def create_announcement(
     tid: str, req: AnnouncementCreate, user: User = Depends(get_current_user)
 ) -> Announcement:
-    """Post an announcement; with ``notify`` it is also pushed to the tournament's subscribers."""
+    """Post an announcement; with ``notify`` it is also sent to the players, by its notification method."""
     _require_editor_access(tid, user)
     key = f"{user.username}:{tid}"
     _post_rate_limiter.check(key, "Too many announcements — try again in a minute")

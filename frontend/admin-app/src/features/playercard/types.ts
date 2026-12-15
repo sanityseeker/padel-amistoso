@@ -58,6 +58,8 @@ export interface EventCard {
   is_team?: boolean;
   members?: EventMember[];
   stages?: MatchStage[];
+  /** A Dynamic League: its `rounds` stage is named after it. */
+  league?: boolean;
   stats?: Record<string, StageStats>;
   elo: number | null;
   elo_delta_total: number | null;

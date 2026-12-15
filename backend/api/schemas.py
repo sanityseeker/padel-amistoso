@@ -4,10 +4,10 @@ Pydantic request / response schemas for the REST API.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from email_validator import EmailNotValidError, validate_email as _validate_email
-from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.models import (
     EliminationType,
@@ -19,6 +19,7 @@ from backend.models import (
     Sport,
     TournamentType,
 )
+from backend.tournaments.mexicano.league import LeagueConfig, MatchResolution
 from backend.tournaments.withdrawal import (
     DEFAULT_WALKOVER_POINTS,
     DEFAULT_WALKOVER_SETS,
@@ -204,6 +205,9 @@ class CreateMexicanoRequest(BaseModel):
     player_profile_ids: dict[str, str] = Field(default_factory=dict)
     teams: list[list[str]] = Field(default_factory=list)
     team_names: list[str | None] = Field(default_factory=list)
+    # Mexicano League: multi-day rounds scored in sets, no courts.
+    league: bool = False
+    league_config: LeagueConfig = Field(default_factory=LeagueConfig)
 
     @field_validator("team_names", mode="before")
     @classmethod
@@ -226,6 +230,10 @@ class CreateMexicanoRequest(BaseModel):
     def validate_player_count_and_teams(self) -> "CreateMexicanoRequest":
         if not self.team_mode and len(self.player_names) < 4:
             raise ValueError("Need at least 4 players for Mexicano format (or enable team mode)")
+        if self.league:
+            # A league round is a time window, not a court schedule.
+            self.assign_courts = False
+            self.court_names = []
         if self.assign_courts and len(self.court_names) < 1:
             raise ValueError("Need at least 1 court when assign_courts is True")
         if self.teams:
@@ -476,24 +484,82 @@ class EmailSettings(BaseModel):
     reply_to: str = ""
 
 
-DeliveryMode = Literal["email", "push_first", "both"]
-"""How organizer sends reach tournament players.
+SendMethod = Literal["push", "email", "push_first", "both"]
+"""How a message reaches tournament players.
 
-``email``: email only. ``push_first``: a push notification to players who turned
-notifications on, email to the rest. ``both``: push and email to everyone reachable.
+``push``: a notification to players who turned notifications on. ``email``: email only.
+``push_first``: a notification to players who turned them on, email to the rest.
+``both``: push and email to everyone reachable.
 """
+
+AlertMethod = Literal["off", "push", "email", "push_first", "both"]
+"""A :data:`SendMethod`, or ``off``: the alert is not sent."""
+
+
+class NotificationMethods(BaseModel):
+    """The method of each notification type of a tournament.
+
+    Login codes are not here: they always go by email.
+    """
+
+    # Sent by the organizer with a button. No ``off``: the organizer just does not send them.
+    started: SendMethod = "both"
+    next_round: SendMethod = "both"
+    results: SendMethod = "both"
+    message: SendMethod = "both"
+    payment_reminder: SendMethod = "both"
+    # Sent by the app. The first three need the player to act, so they also go by email.
+    match_ready: AlertMethod = "both"
+    score_review: AlertMethod = "both"
+    score_disputed: AlertMethod = "both"
+    score_confirmed: AlertMethod = "push"
+    finished: AlertMethod = "push"
+    announcement: AlertMethod = "push"
+
+
+SendKind = Literal["started", "next_round", "results", "message", "payment_reminder"]
+AlertKind = Literal["match_ready", "score_review", "score_disputed", "score_confirmed", "finished", "announcement"]
+
+
+class NotificationMethodsRequest(BaseModel):
+    """Partial update of :class:`NotificationMethods`. An unknown type is an error."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    started: SendMethod | None = None
+    next_round: SendMethod | None = None
+    results: SendMethod | None = None
+    message: SendMethod | None = None
+    payment_reminder: SendMethod | None = None
+    match_ready: AlertMethod | None = None
+    score_review: AlertMethod | None = None
+    score_disputed: AlertMethod | None = None
+    score_confirmed: AlertMethod | None = None
+    finished: AlertMethod | None = None
+    announcement: AlertMethod | None = None
 
 
 class TournamentEmailSettingsRequest(EmailSettingsRequest):
-    """Partial update for a tournament's email settings, plus the delivery mode."""
+    """Partial update for a tournament's email settings and notification methods."""
 
-    delivery: DeliveryMode | None = None
+    methods: NotificationMethodsRequest | None = None
 
 
 class TournamentEmailSettings(EmailSettings):
-    """A tournament's email settings. Lobbies have no push, so only tournaments carry ``delivery``."""
+    """A tournament's email settings. Lobbies have no push, so only tournaments carry ``methods``."""
 
-    delivery: DeliveryMode = "email"
+    methods: NotificationMethods = Field(default_factory=NotificationMethods)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_old_delivery(cls, values: object) -> object:
+        """Tournaments saved before ``methods`` have one ``delivery`` for the organizer's messages."""
+        if not isinstance(values, dict) or "delivery" not in values:
+            return values
+        values = dict(values)
+        old = values.pop("delivery")
+        values.setdefault("methods", dict.fromkeys(get_args(SendKind), old))
+        return values
 
 
 class TournamentEmailSettingsOut(TournamentEmailSettings):
@@ -659,6 +725,89 @@ class PatchMexSettingsRequest(BaseModel):
 
 class NextRoundRequest(BaseModel):
     option_id: str | None = None
+
+
+class RoundWindowRequest(BaseModel):
+    """Time window of a league round (unix timestamps; both optional)."""
+
+    window_start: float | None = Field(default=None, ge=0)
+    deadline: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _check_order(self) -> "RoundWindowRequest":
+        if self.window_start is not None and self.deadline is not None and self.deadline <= self.window_start:
+            raise ValueError("The deadline must be after the window start")
+        return self
+
+
+class DraftRoundRequest(RoundWindowRequest):
+    """Create the next league round as a draft, optionally from a proposal."""
+
+    option_id: str | None = None
+
+
+def _plain_note(value: str) -> str:
+    """A short plain-text note: stripped, control characters (except newlines) removed."""
+    return "".join(ch for ch in value if ch == "\n" or ch.isprintable()).strip()
+
+
+class PlayerUnavailableRequest(BaseModel):
+    """A player flags themselves "can't play" for a league round.
+
+    There is deliberately no ``player_id``: the subject is always the player
+    of the token.  Unknown fields are rejected.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool = False
+    note: str = Field(default="", max_length=200)
+
+    @field_validator("note")
+    @classmethod
+    def _clean_note(cls, v: str) -> str:
+        return _plain_note(v)
+
+
+class AdminUnavailableRequest(BaseModel):
+    """An organizer sets or clears a player's "can't play" flag."""
+
+    player_id: str = Field(min_length=1, max_length=64)
+    available: bool = False
+    note: str = Field(default="", max_length=200)
+
+    @field_validator("note")
+    @classmethod
+    def _clean_note(cls, v: str) -> str:
+        return _plain_note(v)
+
+
+class RegenerateRoundRequest(BaseModel):
+    """Re-pair the latest league round.  ``affected`` keeps every match without a flagged player."""
+
+    scope: Literal["full", "affected"] = "affected"
+    extra_ids: list[str] = Field(default_factory=list, max_length=256)
+
+
+class CloseRoundRequest(BaseModel):
+    """Close a published league round; every unplayed match needs a resolution."""
+
+    resolutions: dict[str, MatchResolution] = Field(default_factory=dict)
+
+
+class PostponeMatchRequest(BaseModel):
+    """Mark an unplayed league match as postponed (or undo it while its round is open)."""
+
+    postponed: bool = True
+
+
+class LeagueSettingsRequest(BaseModel):
+    """League settings that can change while the league runs.  A field left out keeps its value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    walkover_win_counts: bool | None = None
+    pairing_closeness: int | None = Field(default=None, ge=0, le=100)
 
 
 class CustomMatchSpec(BaseModel):
@@ -1149,6 +1298,9 @@ class ConvertRegistrationRequest(BaseModel):
     # "elo": manual strengths, then each linked player's rating; "manual": only
     # the strengths given; "none": no seeding (random draw).
     seeding: SeedingMode = "elo"
+    # Mexicano League (tournament_type=mexicano only): rounds scored in sets, no courts.
+    league: bool = False
+    league_config: LeagueConfig = Field(default_factory=LeagueConfig)
 
     @field_validator("team_names", mode="before")
     @classmethod
@@ -1164,6 +1316,11 @@ class ConvertRegistrationRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_teams(self) -> "ConvertRegistrationRequest":
+        if self.league:
+            if self.tournament_type != TournamentType.MEXICANO:
+                raise ValueError("league requires tournament_type=mexicano")
+            self.assign_courts = False
+            self.court_names = []
         if self.tournament_type == TournamentType.PLAYOFF and self.sport == Sport.PADEL and not self.team_mode:
             raise ValueError("Play-off conversion for padel requires team_mode=True")
 

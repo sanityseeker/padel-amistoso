@@ -125,7 +125,7 @@ function Rows({ items, hideSport }: { items: ClubEvent[]; hideSport: boolean }) 
                   ? tx('{n} registered', {
                       n: event.registrant_count || 0,
                     })
-                  : formatType(event.type)}
+                  : formatType(event.type, event.league)}
               </Text>
               {event.join_code_required && (
                 <StatusBadge size="xs" variant="outline">

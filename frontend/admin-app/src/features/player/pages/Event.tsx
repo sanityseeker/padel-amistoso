@@ -3,7 +3,7 @@ import { IconExternalLink, IconInfoCircle, IconMessage } from '@tabler/icons-rea
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { t as tx, useLocale } from '../../../i18n';
-import { formatType } from '../../../api';
+import { formatType, roundsTitle } from '../../../api';
 import { ErrorState, Loading } from '../../../components';
 import { eventUrl } from '../../../player/api';
 import {
@@ -26,6 +26,7 @@ import type { PathRound, PlayerMatch } from '../../../player/types';
 import { useEventData, usesCourts } from '../eventData';
 import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
+import { LeagueRoundCard } from '../LeagueRoundCard';
 import { MatchContacts, useMatchContacts } from '../MatchContacts';
 import { Notice } from '../../../ui/Notice';
 import {
@@ -138,7 +139,9 @@ function EventView({ kind, id }: { kind: string; id: string }) {
       dense
       back={{ to: '/player/matches', label: tx('My events') }}
       eyebrow={[
-        entry.tournament_type ? formatType(entry.tournament_type) : tx('Registration lobby'),
+        entry.tournament_type
+          ? formatType(entry.tournament_type, entry.league)
+          : tx('Registration lobby'),
         tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel'),
       ].join(' · ')}
       title={entry.entity_name}
@@ -172,7 +175,13 @@ function EventView({ kind, id }: { kind: string; id: string }) {
   const data = event.data;
   const failure = event.error;
   const standings = data?.status.leaderboard
-    ? [{ name: '', rows: data.status.leaderboard, preset: 'mexicano' as const }]
+    ? [
+        {
+          name: '',
+          rows: data.status.leaderboard,
+          preset: data.status.mode === 'league' ? ('league' as const) : ('mexicano' as const),
+        },
+      ]
     : data?.standings
       ? Object.entries(data.standings).map(([name, rows]) => ({
           name,
@@ -243,7 +252,9 @@ function EventView({ kind, id }: { kind: string; id: string }) {
       : data.withdrawn
         ? tx('You are withdrawn from this event.')
         : data.sittingOut
-          ? tx('You sit out this round')
+          ? data.league
+            ? tx('You are left out of this round.')
+            : tx('You sit out this round')
           : !data.tv.allow_player_scoring
             ? tx('Your organizer enters the scores for this event.')
             : readOnly
@@ -271,9 +282,11 @@ function EventView({ kind, id }: { kind: string; id: string }) {
   const earlier = data?.earlier ?? null;
   const playedEarlier = earlier ? played.filter((p) => data?.historyIds.has(p.id)) : [];
   const playedNow = earlier ? played.filter((p) => !data?.historyIds.has(p.id)) : played;
-  const earlierTitle = earlier === 'mexicano' ? tx('Mexicano rounds') : tx('Group stage');
+  const earlierTitle = earlier === 'mexicano' ? roundsTitle(!!entry.league) : tx('Group stage');
   const earlierStandings =
-    earlier === 'mexicano' ? tx('Mexicano standings') : tx('Group standings');
+    earlier === 'mexicano'
+      ? tx(entry.league ? 'League standings' : 'Mexicano standings')
+      : tx('Group standings');
   const results = Object.fromEntries(
     played.map((p) => [p.view.roundLabel ?? '', resultOf(p.view)]),
   );
@@ -367,6 +380,15 @@ function EventView({ kind, id }: { kind: string; id: string }) {
           />
         )}
         <EntryPaymentBlock entry={entry} />
+        {data?.league && !data.finished && !data.withdrawn && (
+          <LeagueRoundCard
+            tid={id}
+            token={readOnly ? null : event.token}
+            round={data.league.round}
+            deadlinePassed={data.league.deadlinePassed}
+            ended={data.league.ended}
+          />
+        )}
         {failure && <ErrorState error={failure} retry={() => void event.refetch()} />}
         {!failure && !data && <Loading />}
         {data && (

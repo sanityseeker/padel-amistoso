@@ -34,6 +34,8 @@ export interface Entry {
   auto_login_token: string | null;
   sport: string;
   tournament_type: string | null;
+  /** A Dynamic League; its `tournament_type` is `mexicano`. */
+  league?: boolean;
   entity_deleted: boolean;
   rank: number | null;
   total_players: number | null;

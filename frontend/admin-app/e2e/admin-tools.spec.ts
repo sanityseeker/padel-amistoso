@@ -49,6 +49,115 @@ test('Mexicano standings show Avg, mark the deciding column and sort on click', 
   expect(await first().innerText()).toBe(backendFirst);
 });
 
+/** The name is shown whole: neither the name nor a part of it ends in an ellipsis. */
+async function expectFullName(page: Page, name: string) {
+  const text = page.locator('table').locator(`[title="${name}"]`).first();
+  await expect(text).toBeVisible();
+  expect(
+    await text.evaluate((e) =>
+      [e, ...e.querySelectorAll('*')].every((n) => n.scrollWidth <= n.clientWidth + 1),
+    ),
+  ).toBe(true);
+}
+
+test('session Mexicano standings at phone width keep the core columns and full names', async ({
+  page,
+  request,
+}) => {
+  const long = [
+    'Hermenegildo Castellanos',
+    'Concepción Arrizabalaga',
+    'Maximiliano Fernández',
+    'Inmaculada Valderrama',
+    'Guadalupe Etxeberria',
+  ];
+  // Five players on one court: one sits out, so match counts differ and Avg decides the rank.
+  const { id: byAvg } = await createTournament(request, 'mex', `Phone avg ${Date.now()}`, {
+    player_names: long,
+  });
+  await scoreRound(request, byAvg, [[15, 9]]);
+  const { id: byPts } = await createTournament(request, 'mex', `Phone pts ${Date.now()}`, {
+    player_names: long.slice(0, 4),
+  });
+  await scoreRound(request, byPts, [[12, 12]]);
+  await loginAdmin(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const heads = () =>
+    page
+      .locator('table')
+      .first()
+      .locator('thead th')
+      .evaluateAll((ths) => ths.map((th) => th.getAttribute('title') ?? th.textContent?.trim()));
+
+  await page.goto(`/admin/t/${byAvg}`);
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  await expect(page.getByRole('columnheader', { name: 'Total points' })).toBeVisible();
+  await expect.poll(heads).toEqual(['#', 'Player', 'Total points', 'Average points per match']);
+  for (const name of long) await expectFullName(page, name);
+  // The hidden stats open in the row's details.
+  await page.getByRole('button', { name: long[0], exact: true }).first().click();
+  await expect(page.getByText('Matches played', { exact: true })).toBeVisible();
+  await expect(page.getByText('Buchholz tie-break', { exact: true })).toBeVisible();
+
+  await page.goto(`/admin/t/${byPts}`);
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  await expect(page.getByRole('columnheader', { name: 'Total points' })).toBeVisible();
+  await expect.poll(heads).toEqual(['#', 'Player', 'Total points']);
+  for (const name of long.slice(0, 4)) await expectFullName(page, name);
+  // A draw stays readable without the W–L–D column.
+  await page.getByRole('button', { name: long[0], exact: true }).first().click();
+  await expect(page.getByText('Matches drawn', { exact: true })).toBeVisible();
+
+  // Desktop keeps the full set the side pane always had.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect
+    .poll(heads)
+    .toEqual([
+      '#',
+      'Player',
+      'Total points',
+      'Wins, losses and draws',
+      'Matches played',
+      'Average points per match',
+    ]);
+  await expect(page.getByText('Matches drawn', { exact: true })).toHaveCount(0);
+});
+
+test('group standings at phone width keep the deciding difference and full names', async ({
+  page,
+  request,
+}) => {
+  const long = [
+    'Hermenegildo Castellanos',
+    'Concepción Arrizabalaga',
+    'Maximiliano Fernández',
+    'Inmaculada Valderrama',
+    'Guadalupe Etxeberria',
+    'Bartolomé Villalobos',
+    'Leocadia Santamaría',
+    'Florentino Hinojosa',
+  ];
+  const { id } = await createTournament(request, 'gp', `Phone group ${Date.now()}`, {
+    player_names: long,
+  });
+  await loginAdmin(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/admin/t/${id}`);
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  const head = page.locator('table').first().locator('thead th');
+  await expect(page.getByRole('columnheader', { name: 'Point difference' })).toBeVisible();
+  await expect
+    .poll(() => head.evaluateAll((ths) => ths.slice(2).map((th) => th.getAttribute('title'))))
+    .toEqual(['Point difference']);
+  const shown = await page
+    .locator('table')
+    .first()
+    .locator('tbody [title]')
+    .evaluateAll((ns) => ns.map((n) => n.getAttribute('title') ?? ''));
+  for (const name of shown.filter((n) => long.includes(n))) await expectFullName(page, name);
+  expect(shown.filter((n) => long.includes(n)).length).toBeGreaterThan(0);
+});
+
 test('settings drawer: alias, courts, scoring and co-editors', async ({ page, request }) => {
   const { id, headers } = await createTournament(request, 'mex', `Settings ${Date.now()}`);
   const username = `coeditor-${Date.now().toString(36)}`;
@@ -118,7 +227,7 @@ test('settings drawer: alias, courts, scoring and co-editors', async ({ page, re
   await drawer.getByRole('tab', { name: 'Payments' }).click();
   await expect(drawer.getByLabel(/^Fee per player/)).toBeVisible();
   await expect(drawer.getByTestId('stat-collected')).toHaveCount(0);
-  await drawer.getByRole('tab', { name: 'Email' }).click();
+  await drawer.getByRole('tab', { name: 'Notifications' }).click();
   await expect(drawer.getByRole('button', { name: 'Save sender' })).toBeVisible();
   drawer = page.getByRole('dialog', { name: 'Tournament settings' });
   await page.keyboard.press('Escape');
@@ -462,4 +571,37 @@ test('settings drawer: preferred courts per group', async ({ page, request }) =>
         (await (await request.get(`/api/tournaments/${id}/gp/status`)).json()).group_courts,
     )
     .toEqual({ A: ['Court 2'] });
+});
+
+test('settings drawer: each notification has its own method, and an alert can be off', async ({
+  page,
+  request,
+}) => {
+  const { id, headers } = await createTournament(request, 'mex', `Methods ${Date.now()}`);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await loginAdmin(page);
+  await page.goto(`/admin/t/${id}`);
+  const drawer = await openSettings(page, 'Notifications');
+  const announcements = drawer.getByRole('combobox', { name: 'Announcements' });
+  await expect(announcements).toHaveValue('Notification only');
+  await announcements.click();
+  await page.getByRole('option', { name: 'Do not send' }).click();
+  await expect(page.getByText('Notification settings saved')).toBeVisible();
+  await expect(announcements).toHaveValue('Do not send');
+  // A message goes out only when the organizer sends it, so it has no "off".
+  await drawer.getByRole('combobox', { name: 'Payment reminder' }).click();
+  await expect(page.getByRole('option', { name: 'Notification only' })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Do not send' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  expect(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  const saved = await request.get(`/api/tournaments/${id}/email-settings`, { headers });
+  const { methods } = await saved.json();
+  expect(methods.announcement).toBe('off');
+  expect(methods.match_ready).toBe('both');
+
+  // The announcement form cannot promise to notify anyone.
+  await page.reload();
+  await page.getByRole('tab', { name: 'Announcements' }).click();
+  await expect(page.getByTestId('announcement-notify')).toBeDisabled();
+  await expect(page.getByTestId('announcement-notify')).not.toBeChecked();
 });

@@ -2,19 +2,34 @@
 
 from __future__ import annotations
 
+import base64
+import json
+import os
 import re
+import threading
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
 
+import http_ece
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
+from backend.api import push as push_mod
 from backend.api.push import (
+    DEFAULT_TTL_SECONDS,
+    LEAGUE_TTL_SECONDS,
     _clear_push_state,
+    _do_send_push,  # bound at import time, before conftest swaps in its stub
     get_subscriptions_for_players,
     get_subscriptions_for_tournament,
     get_vapid_public_key,
     init_push,
     is_push_available,
+    push_ttl,
     remove_subscription,
     save_subscription,
 )
@@ -29,6 +44,7 @@ from backend.api.push_events import (
     notify_score_submitted,
 )
 from backend.models import Match, Player
+from backend.tournaments import MexicanoLeague
 
 # ── Tournament bodies ─────────────────────────────────────────────────────────
 
@@ -433,3 +449,111 @@ class TestPushNotificationsOnMutations:
             args = call_kwargs[1] if call_kwargs[1] else {}
             if "title" in args:
                 assert not _EMOJI_RE.search(args["title"])
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# The real sender, against a local stand-in for the browser's push service
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class FakePushService:
+    """Records the requests it gets and answers with ``status``."""
+
+    def __init__(self) -> None:
+        self.requests: list[tuple[dict[str, str], bytes]] = []
+        self.status = 201
+        service = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802 - name set by http.server
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                service.requests.append(({k.lower(): v for k, v in self.headers.items()}, body))
+                self.send_response(service.status)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.browser_key = ec.generate_private_key(ec.SECP256R1())
+        self.auth = os.urandom(16)
+
+    def subscription(self) -> dict:
+        public = self.browser_key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+        )
+        return {
+            "endpoint": f"http://127.0.0.1:{self.server.server_port}/send",
+            "keys": {
+                "p256dh": base64.urlsafe_b64encode(public).rstrip(b"=").decode(),
+                "auth": base64.urlsafe_b64encode(self.auth).rstrip(b"=").decode(),
+            },
+        }
+
+    def decrypt(self, body: bytes) -> dict:
+        return json.loads(http_ece.decrypt(body, private_key=self.browser_key, auth_secret=self.auth))
+
+
+@pytest.fixture()
+def push_service() -> Iterator[FakePushService]:
+    service = FakePushService()
+    yield service
+    service.server.shutdown()
+    service.server.server_close()
+
+
+class TestRealSender:
+    """Nothing in the send path is mocked here, so a rejected key or payload fails the test."""
+
+    def test_generated_key_delivers_decryptable_message(self, push_service, monkeypatch):
+        init_push()
+        executor = ThreadPoolExecutor(max_workers=1)
+        monkeypatch.setattr(push_mod, "_push_executor", executor)
+        monkeypatch.setattr(push_mod, "_do_send_push", _do_send_push)
+        save_subscription("t-real", "p1", push_service.subscription())
+
+        push_mod.send_push_to_players("t-real", {"p1"}, title="Cup", body="Ready", url="/tv/cup", tag="x")
+        executor.shutdown(wait=True)
+
+        assert len(push_service.requests) == 1
+        headers, body = push_service.requests[0]
+        assert headers["authorization"].startswith("vapid t=")
+        assert get_vapid_public_key() in headers["authorization"]
+        assert headers["ttl"] == str(DEFAULT_TTL_SECONDS)
+        assert headers["urgency"] == "high"
+        assert push_service.decrypt(body) == {"title": "Cup", "body": "Ready", "url": "/tv/cup", "tag": "x"}
+
+    @pytest.mark.parametrize("form", ["escaped_pem", "raw"])
+    def test_env_key_formats(self, push_service, monkeypatch, form):
+        pem, public = push_mod._generate_vapid_keys()
+        if form == "escaped_pem":
+            private = pem.replace("\n", "\\n")
+        else:
+            key = serialization.load_pem_private_key(pem.encode(), password=None)
+            number = key.private_numbers().private_value.to_bytes(32, "big")
+            private = base64.urlsafe_b64encode(number).rstrip(b"=").decode()
+        monkeypatch.setenv("AMISTOSO_VAPID_PRIVATE_KEY", private)
+        monkeypatch.setenv("AMISTOSO_VAPID_PUBLIC_KEY", public)
+        init_push()
+
+        _do_send_push(push_service.subscription(), "{}", 60)
+
+        assert len(push_service.requests) == 1
+        assert public in push_service.requests[0][0]["authorization"]
+
+    def test_gone_subscription_is_removed(self, push_service):
+        init_push()
+        push_service.status = 410
+        save_subscription("t-gone", "p1", push_service.subscription())
+
+        _do_send_push(push_service.subscription(), "{}", 60)
+
+        assert len(push_service.requests) == 1
+        assert get_subscriptions_for_tournament("t-gone") == []
+
+    def test_league_messages_wait_longer(self):
+        league = MexicanoLeague.__new__(MexicanoLeague)
+        assert push_ttl({"tournament": league}) == LEAGUE_TTL_SECONDS
+        assert push_ttl({"tournament": object()}) == DEFAULT_TTL_SECONDS

@@ -135,6 +135,7 @@ export function MexicanoSettings({ tid, status }: { tid: string; status: Tournam
     strength_draw_factor: status.strength_draw_factor ?? 0.75,
     strength_loss_factor: status.strength_loss_factor ?? 0.5,
   });
+  const league = status.mode === 'league';
   const save = useAdminMutation({
     request: () =>
       write(
@@ -143,12 +144,16 @@ export function MexicanoSettings({ tid, status }: { tid: string; status: Tournam
         'PATCH',
       ),
     invalidate: [['admin', 'tournament', tid]],
-    success: 'Mexicano settings saved',
+    success: league ? 'Settings saved' : 'Mexicano settings saved',
   });
   return (
     <Section
-      title={tx('Mexicano tuning')}
-      description={tx('Pairing and scoring weights. They apply from the next round.')}
+      title={league ? tx('Rounds and pairing') : tx('Mexicano tuning')}
+      description={
+        league
+          ? tx('These settings apply from the next round.')
+          : tx('Pairing and scoring weights. They apply from the next round.')
+      }
     >
       <Stack gap="sm">
         <NumberInput
@@ -163,6 +168,7 @@ export function MexicanoSettings({ tid, status }: { tid: string; status: Tournam
           value={form}
           onChange={(next) => setForm({ ...form, ...next })}
           fixedTeams={!!status.team_mode}
+          league={league}
         />
         <Text size="xs" c="dimmed">
           {tx('Defaults suit most events. Change one value at a time.')}
@@ -170,7 +176,7 @@ export function MexicanoSettings({ tid, status }: { tid: string; status: Tournam
         <MutationError error={save.error} />
         <FormActions>
           <Button loading={save.isPending} onClick={() => save.mutate()}>
-            {tx('Save Mexicano settings')}
+            {league ? tx('Save settings') : tx('Save Mexicano settings')}
           </Button>
         </FormActions>
       </Stack>

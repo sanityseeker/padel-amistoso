@@ -1,0 +1,1326 @@
+{
+  "players": [
+    {
+      "id": "signup",
+      "group": "before",
+      "title": {
+        "en": "Sign up for an event",
+        "es": "Inscríbete en un evento",
+        "ru": "Запишитесь на событие"
+      },
+      "summary": {
+        "en": "Take a place with the link from the organizer.",
+        "es": "Reserva tu plaza con el enlace del organizador.",
+        "ru": "Займите место по ссылке от организатора."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the sign-up link. Enter your name.",
+            "es": "Abre el enlace de inscripción. Escribe tu nombre.",
+            "ru": "Откройте ссылку на регистрацию. Введите имя."
+          },
+          "shot": "p-signup",
+          "note": {
+            "en": "You do not need an account. The page also shows who is registered already.",
+            "es": "No necesitas cuenta. La página muestra además quién está inscrito.",
+            "ru": "Учётная запись не нужна. На странице видно, кто уже записался."
+          }
+        },
+        {
+          "text": {
+            "en": "Answer the questions of the organizer. Then tap [[Register]].",
+            "es": "Responde las preguntas del organizador. Después toca [[Register]].",
+            "ru": "Ответьте на вопросы организатора. Затем нажмите [[Register]]."
+          },
+          "shot": "p-question",
+          "note": {
+            "en": "Each organizer asks different questions. Answer all fields marked with a star.",
+            "es": "Cada organizador pregunta cosas distintas. Responde los campos con asterisco.",
+            "ru": "У каждого организатора свои вопросы. Заполните поля со звёздочкой."
+          }
+        },
+        {
+          "text": {
+            "en": "Save your passphrase. You need it to log in and to enter scores.",
+            "es": "Guarda tu frase de acceso. La necesitas para entrar y para anotar resultados.",
+            "ru": "Сохраните кодовую фразу. Она нужна для входа и ввода счёта."
+          },
+          "shot": "p-passphrase",
+          "note": {
+            "en": "The passphrase is your personal key. Copy it or save the QR code.",
+            "es": "La frase de acceso es tu llave personal. Cópiala o guarda el código QR.",
+            "ru": "Кодовая фраза это ваш личный ключ. Скопируйте её или сохраните QR-код."
+          }
+        },
+        {
+          "text": {
+            "en": "To keep all your events together, tap [[Save your player profile]]. Enter your email.",
+            "es": "Para juntar todos tus eventos, toca [[Save your player profile]]. Escribe tu correo.",
+            "ru": "Чтобы собрать все события вместе, нажмите [[Save your player profile]]. Введите email."
+          },
+          "shot": "p-save-profile",
+          "note": {
+            "en": "A profile gives one passphrase for all events. It also keeps your rating and your history.",
+            "es": "Un perfil te da una frase de acceso para todos los eventos. También guarda tu ELO y tu historial.",
+            "ru": "Профиль даёт одну кодовую фразу для всех событий. В нём также хранятся рейтинг и история."
+          }
+        }
+      ]
+    },
+    {
+      "id": "change",
+      "group": "before",
+      "title": {
+        "en": "Change or cancel your sign-up",
+        "es": "Cambia o cancela tu inscripción",
+        "ru": "Измените или отмените запись"
+      },
+      "summary": {
+        "en": "Edit your answers, or give your place to another player.",
+        "es": "Cambia tus respuestas, o deja tu plaza a otro jugador.",
+        "ru": "Измените ответы или освободите место для другого игрока."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the sign-up link again. Tap [[Returning? Log in to autofill or edit]].",
+            "es": "Abre otra vez el enlace de inscripción. Toca [[Returning? Log in to autofill or edit]].",
+            "ru": "Снова откройте ссылку на регистрацию. Нажмите [[Returning? Log in to autofill or edit]]."
+          },
+          "shot": "p-returning"
+        },
+        {
+          "text": {
+            "en": "Log in with your passphrase. Without the passphrase, use your email or your name.",
+            "es": "Entra con tu frase de acceso. Sin la frase, usa tu correo o tu nombre.",
+            "ru": "Войдите с кодовой фразой. Если фразы нет, используйте email или имя."
+          },
+          "shot": "p-returning-login"
+        },
+        {
+          "text": {
+            "en": "To change your answers, tap [[Edit answers]]. To cancel, tap [[Withdraw]].",
+            "es": "Para cambiar tus respuestas, toca [[Edit answers]]. Para cancelar, toca [[Withdraw]].",
+            "ru": "Чтобы изменить ответы, нажмите [[Edit answers]]. Чтобы отменить запись, нажмите [[Withdraw]]."
+          },
+          "shot": "p-withdraw",
+          "note": {
+            "en": "Cancel as early as possible. The organizer plans the matches for a fixed number of players.",
+            "es": "Cancela lo antes posible. El organizador planifica los partidos para un número fijo de jugadores.",
+            "ru": "Отменяйте как можно раньше. Организатор планирует матчи на точное число игроков."
+          }
+        }
+      ]
+    },
+    {
+      "id": "claim",
+      "group": "before",
+      "title": {
+        "en": "Get your earlier results",
+        "es": "Recupera tus resultados anteriores",
+        "ru": "Верните прошлые результаты"
+      },
+      "summary": {
+        "en": "Connect the events that you played before you had a profile.",
+        "es": "Une los eventos que jugaste antes de tener perfil.",
+        "ru": "Привяжите события, которые вы сыграли до создания профиля."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "On a sign-up page, open [[Played here before? Find your past participations]]. Search your name. Tap [[This is me]].",
+            "es": "En una página de inscripción, abre [[Played here before? Find your past participations]]. Busca tu nombre. Toca [[This is me]].",
+            "ru": "На странице регистрации откройте [[Played here before? Find your past participations]]. Найдите своё имя. Нажмите [[This is me]]."
+          },
+          "shot": "p-past",
+          "note": {
+            "en": "Your rating continues from these results. Select only your own name.",
+            "es": "Tu ELO continúa desde esos resultados. Elige solo tu propio nombre.",
+            "ru": "Рейтинг продолжится с этих результатов. Выбирайте только своё имя."
+          }
+        },
+        {
+          "text": {
+            "en": "The organizer checks your request. Then the earlier events show in your Player Hub.",
+            "es": "El organizador revisa tu solicitud. Después los eventos anteriores aparecen en tu área del jugador.",
+            "ru": "Организатор проверяет запрос. Затем прошлые события появляются в личном кабинете."
+          },
+          "shot": "p-past-requested"
+        }
+      ]
+    },
+    {
+      "id": "hub",
+      "group": "before",
+      "title": {
+        "en": "Log in to the Player Hub",
+        "es": "Entra en el área del jugador",
+        "ru": "Войдите в личный кабинет"
+      },
+      "summary": {
+        "en": "Find all your events in one place.",
+        "es": "Encuentra todos tus eventos en un lugar.",
+        "ru": "Все ваши события в одном месте."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the Player Hub. Enter your passphrase. Tap [[Continue]].",
+            "es": "Abre el área de jugador. Escribe tu frase de acceso. Toca [[Continue]].",
+            "ru": "Откройте личный кабинет. Введите кодовую фразу. Нажмите [[Continue]]."
+          },
+          "shot": "p-login"
+        },
+        {
+          "text": {
+            "en": "The first time, the app finds your events. Enter your email. Tap [[Create player profile]].",
+            "es": "La primera vez, la aplicación encuentra tus eventos. Escribe tu correo. Toca [[Create player profile]].",
+            "ru": "В первый раз приложение находит ваши события. Введите email. Нажмите [[Create player profile]]."
+          },
+          "shot": "p-first-login",
+          "note": {
+            "en": "The app uses the email to send you a new link if you forget the passphrase.",
+            "es": "La aplicación usa el correo para enviarte un enlace si olvidas la frase.",
+            "ru": "Если забудете фразу, приложение пришлёт ссылку на этот email."
+          }
+        },
+        {
+          "text": {
+            "en": "Tap an event to see your next match and the standings.",
+            "es": "Toca un evento para ver tu próximo partido y la clasificación.",
+            "ru": "Нажмите на событие, чтобы увидеть следующий матч и таблицу."
+          },
+          "shot": "p-hub"
+        },
+        {
+          "text": {
+            "en": "If an event is missing, open [[My events]]. Then tap the plus button.",
+            "es": "Si falta un evento, abre [[My events]]. Después toca el botón más.",
+            "ru": "Если события нет, откройте [[My events]]. Затем нажмите кнопку «плюс»."
+          },
+          "shot": "p-link"
+        }
+      ],
+      "open": "/player"
+    },
+    {
+      "id": "notify",
+      "group": "before",
+      "title": {
+        "en": "Get a message when your match is ready",
+        "es": "Recibe un aviso cuando tu partido esté listo",
+        "ru": "Получайте сообщение, когда матч готов"
+      },
+      "summary": {
+        "en": "Turn on notifications on your phone.",
+        "es": "Activa las notificaciones en tu teléfono.",
+        "ru": "Включите уведомления на телефоне."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "In the Player Hub, open [[Profile]]. Turn on notifications for your event. Allow them when the phone asks.",
+            "es": "En el área del jugador, abre [[Profile]]. Activa las notificaciones de tu evento. Permítelas cuando el teléfono pregunte.",
+            "ru": "В личном кабинете откройте [[Profile]]. Включите уведомления для события. Разрешите их, когда телефон спросит."
+          },
+          "shot": "p-profile",
+          "note": {
+            "en": "On an iPhone, notifications work only when you open the app from the Home Screen.",
+            "es": "En un iPhone, las notificaciones solo funcionan si abres la app desde la pantalla de inicio.",
+            "ru": "На iPhone уведомления работают, только если открывать приложение с экрана «Домой»."
+          }
+        }
+      ],
+      "open": "/player"
+    },
+    {
+      "id": "score",
+      "group": "during",
+      "title": {
+        "en": "Enter your score",
+        "es": "Escribe tu resultado",
+        "ru": "Введите счёт"
+      },
+      "summary": {
+        "en": "Send the result of your match from your phone.",
+        "es": "Envía el resultado de tu partido desde tu teléfono.",
+        "ru": "Отправьте счёт матча с телефона."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the event. Find your match. Tap [[Enter score]].",
+            "es": "Abre el evento. Busca tu partido. Toca [[Enter score]].",
+            "ru": "Откройте событие. Найдите свой матч. Нажмите [[Enter score]]."
+          },
+          "shot": "p-event",
+          "note": {
+            "en": "Agree on the score with the other team before you leave the court.",
+            "es": "Acordad el resultado con el otro equipo antes de salir de la pista.",
+            "ru": "Договоритесь о счёте с другой командой до того, как уйдёте с корта."
+          }
+        },
+        {
+          "text": {
+            "en": "Enter the score of each team. Tap [[Submit score]].",
+            "es": "Escribe el resultado de cada equipo. Toca [[Submit score]].",
+            "ru": "Введите счёт каждой команды. Нажмите [[Submit score]]."
+          },
+          "shot": "p-score",
+          "note": {
+            "en": "In a Mexicano, the two numbers together must be the total, for example 24.",
+            "es": "En un Mexicano, los dos números juntos deben dar el total, por ejemplo 24.",
+            "ru": "В Mexicano два числа в сумме должны дать итог, например 24."
+          }
+        }
+      ],
+      "open": "/player/matches"
+    },
+    {
+      "id": "confirm",
+      "group": "during",
+      "title": {
+        "en": "Check a score from the other team",
+        "es": "Revisa un resultado del otro equipo",
+        "ru": "Проверьте счёт другой команды"
+      },
+      "summary": {
+        "en": "Confirm it, correct it, or ask the organizer to decide.",
+        "es": "Confírmalo, corrígelo o pide al organizador que decida.",
+        "ru": "Подтвердите, исправьте или попросите организатора решить."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "If the other side entered the score, check it. Tap [[Confirm score]] if it is correct.",
+            "es": "Si el otro lado anotó el resultado, revísalo. Toca [[Confirm score]] si es correcto.",
+            "ru": "Если счёт ввели соперники, проверьте его. Если он верный, нажмите [[Confirm score]]."
+          },
+          "shot": "p-confirm",
+          "note": {
+            "en": "The score counts after your confirmation, if the organizer chose this.",
+            "es": "El resultado cuenta tras tu confirmación, si el organizador lo eligió así.",
+            "ru": "Если так настроил организатор, счёт засчитывается после вашего подтверждения."
+          }
+        },
+        {
+          "text": {
+            "en": "If it is wrong, tap [[Correct score]]. Enter the correct score.",
+            "es": "Si es incorrecto, toca [[Correct score]]. Escribe el resultado correcto.",
+            "ru": "Если счёт неверный, нажмите [[Correct score]]. Введите верный счёт."
+          },
+          "shot": "p-correct",
+          "note": {
+            "en": "The other team must then accept your correction.",
+            "es": "Después el otro equipo debe aceptar tu corrección.",
+            "ru": "Затем другая команда должна принять исправление."
+          }
+        },
+        {
+          "text": {
+            "en": "If you cannot agree, tap [[Escalate to the organizer]].",
+            "es": "Si no hay acuerdo, toca [[Escalate to the organizer]].",
+            "ru": "Если согласия нет, нажмите [[Escalate to the organizer]]."
+          },
+          "shot": "p-escalate",
+          "note": {
+            "en": "The organizer then decides the result.",
+            "es": "Entonces el organizador decide el resultado.",
+            "ru": "Тогда результат решает организатор."
+          }
+        }
+      ],
+      "open": "/player/matches"
+    },
+    {
+      "id": "follow",
+      "group": "during",
+      "title": {
+        "en": "Follow the event",
+        "es": "Sigue el evento",
+        "ru": "Следите за событием"
+      },
+      "summary": {
+        "en": "See the table, the news of the organizer and the courts.",
+        "es": "Mira la clasificación, las novedades del organizador y las pistas.",
+        "ru": "Смотрите таблицу, новости организатора и корты."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the event. Look at [[Standings]]. Your row has a color.",
+            "es": "Abre el evento. Mira [[Standings]]. Tu fila tiene color.",
+            "ru": "Откройте событие. Посмотрите [[Standings]]. Ваша строка выделена цветом."
+          },
+          "shot": "s-p-table",
+          "note": {
+            "en": "Tap a name to see the matches of that player.",
+            "es": "Toca un nombre para ver los partidos de ese jugador.",
+            "ru": "Нажмите на имя, чтобы увидеть матчи игрока."
+          }
+        },
+        {
+          "text": {
+            "en": "Read the announcements of the organizer at the top of the event.",
+            "es": "Lee los avisos del organizador arriba en el evento.",
+            "ru": "Читайте объявления организатора вверху страницы события."
+          },
+          "shot": "p-announcement"
+        },
+        {
+          "text": {
+            "en": "Open the TV link to see courts and standings.",
+            "es": "Abre el enlace de TV para ver las pistas y la clasificación.",
+            "ru": "Откройте ссылку на экран TV, чтобы видеть корты и таблицу."
+          },
+          "shot": "p-tv"
+        }
+      ],
+      "open": "/player/matches"
+    },
+    {
+      "id": "league",
+      "group": "during",
+      "title": {
+        "en": "Play in a Dynamic League",
+        "es": "Jugar una liga dinámica",
+        "ru": "Играть в динамической лиге"
+      },
+      "summary": {
+        "en": "A league has one round for each time window. You arrange your match.",
+        "es": "Una liga tiene una ronda por cada plazo. Tú organizas tu partido.",
+        "ru": "В лиге на каждый раунд даётся срок. Вы сами договариваетесь о матче."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the league. Read the deadline of the round.",
+            "es": "Abre la liga. Lee la fecha límite de la ronda.",
+            "ru": "Откройте лигу. Посмотрите крайний срок раунда."
+          },
+          "shot": "p-league-deadline"
+        },
+        {
+          "text": {
+            "en": "Agree a time and a court with your match. Use the contacts on the match.",
+            "es": "Acuerda hora y pista con tu partido. Usa los contactos del partido.",
+            "ru": "Договоритесь о времени и корте. Используйте контакты в матче."
+          },
+          "shot": "p-league-contacts"
+        },
+        {
+          "text": {
+            "en": "If you cannot play a round, tap [[I can't play round {n}]].",
+            "es": "Si no puedes jugar una ronda, toca [[I can't play round {n}]].",
+            "ru": "Если вы не можете играть, нажмите [[I can't play round {n}]]."
+          },
+          "shot": "p-league",
+          "note": {
+            "en": "Tell the organizer early. The organizer can then pair the others again.",
+            "es": "Avisa pronto. El organizador podrá volver a emparejar a los demás.",
+            "ru": "Сообщите заранее. Тогда организатор сможет заново составить пары."
+          }
+        },
+        {
+          "text": {
+            "en": "Play the match in sets. Then enter the score.",
+            "es": "Juega el partido a sets. Después anota el resultado.",
+            "ru": "Сыграйте матч по сетам. Затем введите счёт."
+          },
+          "shot": "p-league-score"
+        },
+        {
+          "text": {
+            "en": "Check the standings. A win gives 3 points by default.",
+            "es": "Mira la clasificación. Por defecto, una victoria da 3 puntos.",
+            "ru": "Проверьте таблицу. По умолчанию победа даёт 3 очка."
+          },
+          "shot": "p-league-standings"
+        }
+      ]
+    },
+    {
+      "id": "rating",
+      "group": "after",
+      "title": {
+        "en": "See your results and your rating",
+        "es": "Mira tus resultados y tu ELO",
+        "ru": "Посмотрите результаты и рейтинг"
+      },
+      "summary": {
+        "en": "Your matches stay in your Player Hub after the event.",
+        "es": "Tus partidos se quedan en tu área del jugador después del evento.",
+        "ru": "Ваши матчи остаются в личном кабинете после события."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open a finished event to see the final table and all your matches.",
+            "es": "Abre un evento terminado para ver la clasificación final y todos tus partidos.",
+            "ru": "Откройте завершённое событие, чтобы увидеть итоговую таблицу и все матчи."
+          },
+          "shot": "s-p-final"
+        },
+        {
+          "text": {
+            "en": "Open [[Ratings]] to see your rating and your results.",
+            "es": "Abre [[Ratings]] para ver tu ELO y tus resultados.",
+            "ru": "Откройте [[Ratings]], чтобы увидеть рейтинг и результаты."
+          },
+          "shot": "p-ratings",
+          "note": {
+            "en": "Each community has its own rating. It starts at 1000. A win against a stronger team gives more points.",
+            "es": "Cada comunidad tiene su propio ELO. Empieza en 1000. Una victoria contra un equipo más fuerte da más puntos.",
+            "ru": "У каждого сообщества свой рейтинг. Он начинается с 1000. Победа над более сильной командой даёт больше очков."
+          }
+        }
+      ],
+      "open": "/player"
+    }
+  ],
+  "organizers": [
+    {
+      "id": "create",
+      "group": "before",
+      "title": {
+        "en": "Create a tournament",
+        "es": "Crea un torneo",
+        "ru": "Создайте турнир"
+      },
+      "summary": {
+        "en": "Sign in and make a tournament when you know the players.",
+        "es": "Entra y crea un torneo cuando ya conoces a los jugadores.",
+        "ru": "Войдите и создайте турнир, если игроки уже известны."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the admin page. Enter your username and password. Tap [[Log in]].",
+            "es": "Abre la página de administración. Escribe tu usuario y contraseña. Toca [[Log in]].",
+            "ru": "Откройте админку. Введите имя пользователя и пароль. Нажмите [[Log in]]."
+          },
+          "shot": "o-login"
+        },
+        {
+          "text": {
+            "en": "Tap the plus button. Select the format and the sport.",
+            "es": "Toca el botón más. Elige el formato y el deporte.",
+            "ru": "Нажмите кнопку «плюс». Выберите формат и вид спорта."
+          },
+          "shot": "o-format",
+          "note": {
+            "en": "Group + Play-off has groups and then a bracket. Mexicano makes new pairs each round. A Dynamic League runs over many weeks. Play-offs is only a bracket.",
+            "es": "Group + Play-off tiene grupos y después un cuadro. Mexicano cambia las parejas cada ronda. La liga dinámica dura varias semanas. Play-offs es solo el cuadro.",
+            "ru": "Group + Play-off: группы, затем сетка. Mexicano: новые пары в каждом раунде. Динамическая лига идёт много недель. Play-offs: только сетка."
+          }
+        },
+        {
+          "text": {
+            "en": "Enter the players, one name for each line.",
+            "es": "Escribe los jugadores, un nombre por línea.",
+            "ru": "Введите игроков, по одному имени в строке."
+          },
+          "shot": "o-names"
+        },
+        {
+          "text": {
+            "en": "Set the courts and the scoring. Then tap [[Create tournament]].",
+            "es": "Configura las pistas y el marcador. Después toca [[Create tournament]].",
+            "ru": "Настройте корты и счёт. Затем нажмите [[Create tournament]]."
+          },
+          "shot": "o-create"
+        }
+      ],
+      "open": "/admin/new"
+    },
+    {
+      "id": "lobby",
+      "group": "before",
+      "title": {
+        "en": "Open a sign-up page",
+        "es": "Abre una página de inscripción",
+        "ru": "Откройте регистрацию"
+      },
+      "summary": {
+        "en": "Let the players add their own names. The app calls this page a lobby.",
+        "es": "Deja que los jugadores escriban su propio nombre. La aplicación llama a esta página inscripciones.",
+        "ru": "Игроки сами вписывают свои имена. В приложении эта страница называется лобби."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Create a new event. Select the lobby type.",
+            "es": "Crea un evento nuevo. Elige el tipo de inscripción.",
+            "ru": "Создайте событие. Выберите тип «лобби»."
+          },
+          "shot": "o-new-types"
+        },
+        {
+          "text": {
+            "en": "Enter the event name and a description.",
+            "es": "Escribe el nombre del evento y una descripción.",
+            "ru": "Введите название события и описание."
+          },
+          "shot": "o-lobby-desc",
+          "note": {
+            "en": "The description shows on the sign-up page. Write the day, the place and the price. Markdown formatting works.",
+            "es": "La descripción aparece en la página de inscripción. Escribe el día, el lugar y el precio. Puedes usar formato Markdown.",
+            "ru": "Описание видно на странице регистрации. Укажите день, место и цену. Можно использовать разметку Markdown."
+          }
+        },
+        {
+          "text": {
+            "en": "Tap [[Create lobby]].",
+            "es": "Toca [[Create lobby]].",
+            "ru": "Нажмите [[Create lobby]]."
+          },
+          "shot": "o-lobby-new"
+        },
+        {
+          "text": {
+            "en": "Copy the sign-up link or show the QR code. Send it to the players.",
+            "es": "Copia el enlace de inscripción o muestra el código QR. Envíalo a los jugadores.",
+            "ru": "Скопируйте ссылку или покажите QR-код. Отправьте игрокам."
+          },
+          "shot": "o-lobby-share"
+        },
+        {
+          "text": {
+            "en": "To add a player yourself, tap [[Add player]].",
+            "es": "Para añadir un jugador tú mismo, toca [[Add player]].",
+            "ru": "Чтобы добавить игрока самому, нажмите [[Add player]]."
+          },
+          "shot": "o-add-player"
+        },
+        {
+          "text": {
+            "en": "When the list of players is complete, tap [[Convert to tournament]].",
+            "es": "Cuando la lista de jugadores esté completa, toca [[Convert to tournament]].",
+            "ru": "Когда список игроков полный, нажмите [[Convert to tournament]]."
+          },
+          "shot": "o-lobby",
+          "note": {
+            "en": "Players keep their passphrases in the tournament.",
+            "es": "Los jugadores conservan sus frases de acceso en el torneo.",
+            "ru": "Кодовые фразы игроков сохраняются и в турнире."
+          }
+        }
+      ],
+      "open": "/admin/new?type=lobby"
+    },
+    {
+      "id": "rules",
+      "group": "before",
+      "title": {
+        "en": "Set the sign-up rules",
+        "es": "Define las reglas de inscripción",
+        "ru": "Настройте правила регистрации"
+      },
+      "summary": {
+        "en": "Decide who can sign up, and what they read.",
+        "es": "Decide quién puede inscribirse y qué lee.",
+        "ru": "Решите, кто может записаться и что он увидит."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "To change the lobby later, tap [[Settings]].",
+            "es": "Para cambiar la sala después, toca [[Settings]].",
+            "ru": "Чтобы изменить лобби позже, нажмите [[Settings]]."
+          },
+          "shot": "o-lobby-settings"
+        },
+        {
+          "text": {
+            "en": "Write a [[Message to registrants]].",
+            "es": "Escribe un [[Message to registrants]].",
+            "ru": "Заполните поле [[Message to registrants]]."
+          },
+          "shot": "o-lobby-message",
+          "note": {
+            "en": "Players see it on the sign-up page. You can also send it by email.",
+            "es": "Los jugadores lo ven en la página de inscripción. También puedes enviarlo por correo.",
+            "ru": "Игроки видят его на странице регистрации. Его можно отправить и по email."
+          }
+        },
+        {
+          "text": {
+            "en": "To limit the sign-up, set a [[Join code]].",
+            "es": "Para limitar la inscripción, pon un [[Join code]].",
+            "ru": "Чтобы ограничить регистрацию, задайте [[Join code]]."
+          },
+          "shot": "o-lobby-joincode",
+          "note": {
+            "en": "Only people with the code can sign up. Leave it empty for an open sign-up.",
+            "es": "Solo quien tenga el código puede inscribirse. Déjalo vacío para una inscripción abierta.",
+            "ru": "Записаться смогут только те, у кого есть код. Оставьте пустым для открытой регистрации."
+          }
+        },
+        {
+          "text": {
+            "en": "For [[Email address]], select [[Optional]], [[Required]] or [[Not asked]].",
+            "es": "En [[Email address]], elige [[Optional]], [[Required]] o [[Not asked]].",
+            "ru": "Для [[Email address]] выберите [[Optional]], [[Required]] или [[Not asked]]."
+          },
+          "shot": "o-lobby-email-rule",
+          "note": {
+            "en": "Players without an email do not get email messages.",
+            "es": "Los jugadores sin correo no reciben mensajes por correo.",
+            "ru": "Игроки без email не получают письма."
+          }
+        },
+        {
+          "text": {
+            "en": "Set [[List in public events]]. Then tap [[Save settings]].",
+            "es": "Ajusta [[List in public events]]. Después toca [[Save settings]].",
+            "ru": "Настройте [[List in public events]]. Затем нажмите [[Save settings]]."
+          },
+          "shot": "o-lobby-listed",
+          "note": {
+            "en": "A listed lobby shows on the Events page. An unlisted lobby opens only with its link.",
+            "es": "Una sala publicada aparece en la página de eventos. Si no, se abre solo con su enlace.",
+            "ru": "Открытое лобби видно на странице событий. Скрытое открывается только по ссылке."
+          }
+        },
+        {
+          "text": {
+            "en": "To stop new sign-ups, open the menu. Tap [[Close registration]].",
+            "es": "Para cerrar la inscripción, abre el menú. Toca [[Close registration]].",
+            "ru": "Чтобы закрыть регистрацию, откройте меню. Нажмите [[Close registration]]."
+          },
+          "shot": "o-close-registration"
+        }
+      ]
+    },
+    {
+      "id": "questions",
+      "group": "before",
+      "title": {
+        "en": "Ask questions at sign-up",
+        "es": "Haz preguntas en la inscripción",
+        "ru": "Задайте вопросы при регистрации"
+      },
+      "summary": {
+        "en": "Collect the level, the shirt size or other facts that you need.",
+        "es": "Pide el nivel, la talla u otros datos que necesites.",
+        "ru": "Узнайте уровень, размер футболки или другие нужные данные."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open [[Questions]]. Tap [[Add question]].",
+            "es": "Abre [[Questions]]. Toca [[Add question]].",
+            "ru": "Откройте [[Questions]]. Нажмите [[Add question]]."
+          },
+          "shot": "o-question-add",
+          "note": {
+            "en": "Ask what you need to plan the event, for example the level or the shirt size.",
+            "es": "Pregunta lo que necesitas para organizar, por ejemplo el nivel o la talla.",
+            "ru": "Спросите то, что нужно для организации, например уровень или размер футболки."
+          }
+        },
+        {
+          "text": {
+            "en": "Write the question. Select the answer type. Add the choices.",
+            "es": "Escribe la pregunta. Elige el tipo de respuesta. Añade las opciones.",
+            "ru": "Напишите вопрос. Выберите тип ответа. Добавьте варианты."
+          },
+          "shot": "o-question-edit",
+          "note": {
+            "en": "Turn on [[Required]] if each player must answer.",
+            "es": "Activa [[Required]] si todos deben responder.",
+            "ru": "Включите [[Required]], если ответ обязателен."
+          }
+        },
+        {
+          "text": {
+            "en": "Tap [[Save questions]].",
+            "es": "Toca [[Save questions]].",
+            "ru": "Нажмите [[Save questions]]."
+          },
+          "shot": "o-question-save",
+          "note": {
+            "en": "If you remove a question, its answers become hidden.",
+            "es": "Si quitas una pregunta, sus respuestas quedan ocultas.",
+            "ru": "Если удалить вопрос, ответы на него будут скрыты."
+          }
+        },
+        {
+          "text": {
+            "en": "Open [[Answers]] to see what the players answered.",
+            "es": "Abre [[Answers]] para ver las respuestas de los jugadores.",
+            "ru": "Откройте [[Answers]], чтобы увидеть ответы игроков."
+          },
+          "shot": "o-answers",
+          "note": {
+            "en": "You can search, filter and download the answers as a file.",
+            "es": "Puedes buscar, filtrar y descargar las respuestas en un archivo.",
+            "ru": "Ответы можно искать, фильтровать и скачать файлом."
+          }
+        }
+      ]
+    },
+    {
+      "id": "payments",
+      "group": "before",
+      "title": {
+        "en": "Collect the entry fee",
+        "es": "Cobra la inscripción",
+        "ru": "Соберите взнос за участие"
+      },
+      "summary": {
+        "en": "Show the price and the ways to pay. Record who paid.",
+        "es": "Muestra el precio y las formas de pago. Anota quién pagó.",
+        "ru": "Покажите цену и способы оплаты. Отмечайте, кто заплатил."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "For a fee, open [[Payments]]. Tap [[Payment settings]].",
+            "es": "Si hay cuota, abre [[Payments]]. Toca [[Payment settings]].",
+            "ru": "Если есть взнос, откройте [[Payments]]. Нажмите [[Payment settings]]."
+          },
+          "shot": "o-payment-settings",
+          "note": {
+            "en": "Set the fee and the ways to pay. The app does not take money. It only records who paid.",
+            "es": "Pon la cuota y las formas de pago. La aplicación no cobra. Solo apunta quién pagó.",
+            "ru": "Укажите взнос и способы оплаты. Приложение не принимает деньги, а только отмечает оплату."
+          }
+        },
+        {
+          "text": {
+            "en": "When a player pays, tap [[Mark paid]].",
+            "es": "Cuando un jugador pague, toca [[Mark paid]].",
+            "ru": "Когда игрок заплатил, нажмите [[Mark paid]]."
+          },
+          "shot": "o-mark-paid"
+        }
+      ]
+    },
+    {
+      "id": "claims",
+      "group": "before",
+      "title": {
+        "en": "Approve claims of earlier results",
+        "es": "Aprueba solicitudes de resultados anteriores",
+        "ru": "Подтвердите запросы на прошлые результаты"
+      },
+      "summary": {
+        "en": "A player asks to connect results from an earlier event.",
+        "es": "Un jugador pide unir resultados de un evento anterior.",
+        "ru": "Игрок просит привязать результаты прошлого события."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open [[Claims]]. Tap [[Approve]] or [[Reject]].",
+            "es": "Abre [[Claims]]. Toca [[Approve]] o [[Reject]].",
+            "ru": "Откройте [[Claims]]. Нажмите [[Approve]] или [[Reject]]."
+          },
+          "shot": "o-claims",
+          "note": {
+            "en": "Approve a claim only if you know that it is the correct person. The results and the rating then go to that player.",
+            "es": "Aprueba una solicitud solo si sabes que es la persona correcta. Los resultados y el ELO pasan entonces a ese jugador.",
+            "ru": "Подтверждайте запрос, только если уверены, что это тот же человек. Результаты и рейтинг перейдут к этому игроку."
+          }
+        }
+      ]
+    },
+    {
+      "id": "scoring",
+      "group": "before",
+      "title": {
+        "en": "Let the players enter scores",
+        "es": "Deja que los jugadores escriban los resultados",
+        "ru": "Разрешите игрокам вводить счёт"
+      },
+      "summary": {
+        "en": "Give each player a code, and decide who confirms a score.",
+        "es": "Da un código a cada jugador y decide quién confirma un resultado.",
+        "ru": "Раздайте игрокам коды и решите, кто подтверждает счёт."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the tournament. Open the [[Players]] tab.",
+            "es": "Abre el torneo. Abre la pestaña [[Players]].",
+            "ru": "Откройте турнир. Перейдите на вкладку [[Players]]."
+          },
+          "shot": "o-players-tab"
+        },
+        {
+          "text": {
+            "en": "Tap [[Print all codes]] or [[Copy all codes]].",
+            "es": "Toca [[Print all codes]] o [[Copy all codes]].",
+            "ru": "Нажмите [[Print all codes]] или [[Copy all codes]]."
+          },
+          "shot": "o-players"
+        },
+        {
+          "text": {
+            "en": "Give each player only their own code.",
+            "es": "Entrega a cada jugador solo su código.",
+            "ru": "Дайте каждому игроку только его код."
+          },
+          "shot": "o-code",
+          "note": {
+            "en": "The code lets a player enter scores. Do not show all codes to everyone.",
+            "es": "El código permite anotar resultados. No muestres todos los códigos a todos.",
+            "ru": "По коду игрок вводит счёт. Не показывайте все коды всем."
+          }
+        },
+        {
+          "text": {
+            "en": "Open [[Settings]].",
+            "es": "Abre [[Settings]].",
+            "ru": "Откройте [[Settings]]."
+          },
+          "shot": "o-settings"
+        },
+        {
+          "text": {
+            "en": "Open [[Scoring]]. Turn on [[Players can submit scores]].",
+            "es": "Abre [[Scoring]]. Activa [[Players can submit scores]].",
+            "ru": "Откройте [[Scoring]]. Включите [[Players can submit scores]]."
+          },
+          "shot": "o-scoring-on"
+        },
+        {
+          "text": {
+            "en": "For [[Confirmation]], select [[Counts immediately]] or [[Opponent confirms]].",
+            "es": "En [[Confirmation]], elige [[Counts immediately]] u [[Opponent confirms]].",
+            "ru": "В пункте [[Confirmation]] выберите [[Counts immediately]] или [[Opponent confirms]]."
+          },
+          "shot": "o-scoring",
+          "note": {
+            "en": "[[Opponent confirms]] prevents mistakes. A score waits until the other side accepts it.",
+            "es": "[[Opponent confirms]] evita errores. El resultado espera a que el otro lado lo acepte.",
+            "ru": "[[Opponent confirms]] защищает от ошибок. Счёт ждёт, пока соперники его не примут."
+          }
+        }
+      ]
+    },
+    {
+      "id": "rounds",
+      "group": "during",
+      "title": {
+        "en": "Run the rounds",
+        "es": "Dirige las rondas",
+        "ru": "Проведите раунды"
+      },
+      "summary": {
+        "en": "Start a round, check the scores and start the next round.",
+        "es": "Empieza una ronda, revisa los resultados y empieza la siguiente.",
+        "ru": "Начните раунд, проверьте счёт и начните следующий."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "In a Mexicano, tap [[Start first round]].",
+            "es": "En un Mexicano, toca [[Start first round]].",
+            "ru": "В Mexicano нажмите [[Start first round]]."
+          },
+          "shot": "o-first-round",
+          "note": {
+            "en": "The guide \"Run your first event\" explains each round in detail.",
+            "es": "La guía \"Organiza tu primer evento\" explica cada ronda en detalle.",
+            "ru": "Подробно каждый раунд описан в разделе «Проведите первое событие»."
+          }
+        },
+        {
+          "text": {
+            "en": "Select the pairings. Then tap [[Continue]].",
+            "es": "Elige los emparejamientos. Después toca [[Continue]].",
+            "ru": "Выберите пары. Затем нажмите [[Continue]]."
+          },
+          "shot": "o-pairings",
+          "note": {
+            "en": "The first option is the recommended one. You can also set the pairs by hand.",
+            "es": "La primera opción es la recomendada. También puedes formar las parejas a mano.",
+            "ru": "Первый вариант рекомендуемый. Пары можно составить и вручную."
+          }
+        },
+        {
+          "text": {
+            "en": "Enter the score of each match. Then tap [[Save]].",
+            "es": "Anota el resultado de cada partido. Después toca [[Save]].",
+            "ru": "Введите счёт каждого матча. Затем нажмите [[Save]]."
+          },
+          "shot": "o-matches"
+        },
+        {
+          "text": {
+            "en": "Open the [[Review]] tab when a score waits for you.",
+            "es": "Abre la pestaña [[Review]] cuando haya un resultado pendiente.",
+            "ru": "Если счёт ждёт вас, откройте вкладку [[Review]]."
+          },
+          "shot": "o-review",
+          "note": {
+            "en": "For a dispute, tap [[Keep original]] or [[Use correction]].",
+            "es": "Si hay disputa, toca [[Keep original]] o [[Use correction]].",
+            "ru": "При споре нажмите [[Keep original]] или [[Use correction]]."
+          }
+        },
+        {
+          "text": {
+            "en": "Open [[Courts and pairing]] to change the courts.",
+            "es": "Abre [[Courts and pairing]] para cambiar las pistas.",
+            "ru": "Откройте [[Courts and pairing]], чтобы изменить корты."
+          },
+          "shot": "o-courts",
+          "note": {
+            "en": "Changes apply from the next round.",
+            "es": "Los cambios se aplican desde la ronda siguiente.",
+            "ru": "Изменения действуют со следующего раунда."
+          }
+        },
+        {
+          "text": {
+            "en": "When all matches have a score, start the next round.",
+            "es": "Cuando todos los partidos tengan resultado, empieza la ronda siguiente.",
+            "ru": "Когда у всех матчей есть счёт, начните следующий раунд."
+          },
+          "shot": "o-next-round"
+        }
+      ]
+    },
+    {
+      "id": "players",
+      "group": "during",
+      "title": {
+        "en": "Add or remove a player",
+        "es": "Añade o quita un jugador",
+        "ru": "Добавьте или уберите игрока"
+      },
+      "summary": {
+        "en": "Somebody arrives late, or must leave early.",
+        "es": "Alguien llega tarde o tiene que irse antes.",
+        "ru": "Кто-то опаздывает или должен уйти раньше."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the [[Players]] tab. Tap [[Add player]]. Enter the name.",
+            "es": "Abre la pestaña [[Players]]. Toca [[Add player]]. Escribe el nombre.",
+            "ru": "Откройте вкладку [[Players]]. Нажмите [[Add player]]. Введите имя."
+          },
+          "shot": "o-add-late",
+          "note": {
+            "en": "If the person played with you before, select them in [[Same person as a past participant?]]. Then they keep their rating.",
+            "es": "Si la persona ya jugó contigo, elígela en [[Same person as a past participant?]]. Así conserva su ELO.",
+            "ru": "Если человек уже играл у вас, выберите его в поле [[Same person as a past participant?]]. Тогда он сохранит рейтинг."
+          }
+        },
+        {
+          "text": {
+            "en": "To remove a player, open the menu on their row. Tap [[Withdraw]] or [[Remove from event]].",
+            "es": "Para quitar a un jugador, abre el menú de su fila. Toca [[Withdraw]] o [[Remove from event]].",
+            "ru": "Чтобы убрать игрока, откройте меню в его строке. Нажмите [[Withdraw]] или [[Remove from event]]."
+          },
+          "shot": "o-withdraw",
+          "note": {
+            "en": "A group or play-off event shows [[Withdraw]]. A Mexicano shows [[Remove from event]]. In a Mexicano, do this between two rounds.",
+            "es": "Un evento de grupos o play-offs muestra [[Withdraw]]. Un Mexicano muestra [[Remove from event]]. En un Mexicano, hazlo entre dos rondas.",
+            "ru": "В событии с группами или плей-офф есть пункт [[Withdraw]]. В Mexicano есть пункт [[Remove from event]]. В Mexicano делайте это между раундами."
+          }
+        }
+      ]
+    },
+    {
+      "id": "messages",
+      "group": "during",
+      "title": {
+        "en": "Send news to the players",
+        "es": "Envía novedades a los jugadores",
+        "ru": "Сообщите новости игрокам"
+      },
+      "summary": {
+        "en": "Post an announcement, send a message or add a note to a match.",
+        "es": "Publica un aviso, envía un mensaje o añade una nota a un partido.",
+        "ru": "Опубликуйте объявление, отправьте сообщение или добавьте заметку к матчу."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open [[Announcements]]. Write the text. Then tap [[Post]].",
+            "es": "Abre [[Announcements]]. Escribe el texto. Después toca [[Post]].",
+            "ru": "Откройте [[Announcements]]. Напишите текст. Затем нажмите [[Post]]."
+          },
+          "shot": "o-announce",
+          "note": {
+            "en": "Players see it on their event page and on the TV screen. [[Notify players]] also sends a push message.",
+            "es": "Los jugadores lo ven en la página del evento y en la TV. [[Notify players]] envía además un aviso push.",
+            "ru": "Игроки видят текст на странице события и на экране TV. [[Notify players]] отправляет ещё и push."
+          }
+        },
+        {
+          "text": {
+            "en": "To send a short note to all players, open [[Settings]]. Open [[Notifications]]. Then tap [[Send message]].",
+            "es": "Para enviar una nota corta a todos los jugadores, abre [[Settings]]. Abre [[Notifications]]. Después toca [[Send message]].",
+            "ru": "Чтобы отправить короткое сообщение всем игрокам, откройте [[Settings]]. Откройте [[Notifications]]. Затем нажмите [[Send message]]."
+          },
+          "shot": "o-message",
+          "note": {
+            "en": "Email works only if the server has email set up. You cannot recall a sent message.",
+            "es": "El correo solo funciona si el servidor lo tiene configurado. Un mensaje enviado no se puede retirar.",
+            "ru": "Email работает, только если он настроен на сервере. Отправленное сообщение нельзя отозвать."
+          }
+        },
+        {
+          "text": {
+            "en": "To send an email to the registered players, open [[Settings]] in the lobby. Then open [[Email]].",
+            "es": "Para enviar un correo a los inscritos, abre [[Settings]] en las inscripciones. Después abre [[Email]].",
+            "ru": "Чтобы отправить письмо участникам, откройте [[Settings]] в лобби. Затем откройте [[Email]]."
+          },
+          "shot": "o-lobby-mail"
+        },
+        {
+          "text": {
+            "en": "To add a note to a match, tap [[Add comment]].",
+            "es": "Para añadir una nota a un partido, toca [[Add comment]].",
+            "ru": "Чтобы добавить заметку к матчу, нажмите [[Add comment]]."
+          },
+          "shot": "o-comment",
+          "note": {
+            "en": "Players and the TV screen show the note, for example a new court.",
+            "es": "Los jugadores y la pantalla de TV muestran la nota, por ejemplo una pista nueva.",
+            "ru": "Заметку видят игроки и экран TV, например новый корт."
+          }
+        }
+      ]
+    },
+    {
+      "id": "coeditor",
+      "group": "before",
+      "title": {
+        "en": "Get help from a co-editor",
+        "es": "Pide ayuda a un coeditor",
+        "ru": "Позовите соредактора"
+      },
+      "summary": {
+        "en": "Let another organizer run the event with you.",
+        "es": "Deja que otro organizador dirija el evento contigo.",
+        "ru": "Пусть другой организатор ведёт событие вместе с вами."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open [[Settings]]. Enter the username of the other organizer.",
+            "es": "Abre [[Settings]]. Escribe el nombre de usuario del otro organizador.",
+            "ru": "Откройте [[Settings]]. Введите имя пользователя другого организатора."
+          },
+          "shot": "o-coeditors",
+          "note": {
+            "en": "A co-editor can manage rounds and scores. A co-editor cannot delete the tournament. The other person needs an organizer account.",
+            "es": "Un coeditor puede gestionar rondas y resultados. Un coeditor no puede borrar el torneo. La otra persona necesita una cuenta de organizador.",
+            "ru": "Соредактор может вести раунды и счёт. Соредактор не может удалить турнир. Другому человеку нужна учётная запись организатора."
+          }
+        }
+      ]
+    },
+    {
+      "id": "tv",
+      "group": "during",
+      "title": {
+        "en": "Show the event on a screen",
+        "es": "Muestra el evento en una pantalla",
+        "ru": "Покажите событие на экране"
+      },
+      "summary": {
+        "en": "Show the courts and the table at the club, or share a link.",
+        "es": "Muestra las pistas y la clasificación en el club, o comparte un enlace.",
+        "ru": "Покажите корты и таблицу в клубе или поделитесь ссылкой."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the menu of the tournament. Tap [[TV view]] or [[Copy public link]].",
+            "es": "Abre el menú del torneo. Toca [[TV view]] o [[Copy public link]].",
+            "ru": "Откройте меню турнира. Нажмите [[TV view]] или [[Copy public link]]."
+          },
+          "shot": "o-menu",
+          "note": {
+            "en": "The TV page shows new scores automatically. Nobody needs to log in.",
+            "es": "La página de TV muestra los nuevos resultados automáticamente. Nadie necesita entrar.",
+            "ru": "Страница TV сама показывает новый счёт. Входить не нужно."
+          }
+        },
+        {
+          "text": {
+            "en": "Open [[TV screen]] to choose what spectators see.",
+            "es": "Abre [[TV screen]] para elegir lo que ven los espectadores.",
+            "ru": "Откройте [[TV screen]], чтобы выбрать, что видят зрители."
+          },
+          "shot": "o-tv-settings"
+        },
+        {
+          "text": {
+            "en": "To get a short link, set a [[Public address]].",
+            "es": "Para tener un enlace corto, pon una [[Public address]].",
+            "ru": "Чтобы получить короткую ссылку, задайте [[Public address]]."
+          },
+          "shot": "o-address",
+          "note": {
+            "en": "Players can type it instead of the long ID.",
+            "es": "Los jugadores pueden escribirlo en lugar del identificador largo.",
+            "ru": "Игроки могут ввести его вместо длинного ID."
+          }
+        }
+      ]
+    },
+    {
+      "id": "league",
+      "group": "during",
+      "title": {
+        "en": "Run a Dynamic League",
+        "es": "Dirigir una liga dinámica",
+        "ru": "Вести динамическую лигу"
+      },
+      "summary": {
+        "en": "Create a league and publish its rounds.",
+        "es": "Crea una liga y publica sus rondas.",
+        "ru": "Создайте лигу и публикуйте её раунды."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Create a new event. Select [[Dynamic League]].",
+            "es": "Crea un evento nuevo. Elige [[Dynamic League]].",
+            "ru": "Создайте событие. Выберите [[Dynamic League]]."
+          },
+          "shot": "o-league-create"
+        },
+        {
+          "text": {
+            "en": "Tap [[Draft round {round}]]. Set the deadline. Select the pairings.",
+            "es": "Toca [[Draft round {round}]]. Pon la fecha límite. Elige los emparejamientos.",
+            "ru": "Нажмите [[Draft round {round}]]. Задайте срок. Выберите пары."
+          },
+          "shot": "o-draft"
+        },
+        {
+          "text": {
+            "en": "Tap [[Create draft round]]. Players do not see a draft.",
+            "es": "Toca [[Create draft round]]. Los jugadores no ven el borrador.",
+            "ru": "Нажмите [[Create draft round]]. Игроки черновик не видят."
+          },
+          "shot": "o-league-draft"
+        },
+        {
+          "text": {
+            "en": "Check the draft. Then tap [[Publish round {round}]].",
+            "es": "Revisa el borrador. Después toca [[Publish round {round}]].",
+            "ru": "Проверьте черновик. Затем нажмите [[Publish round {round}]]."
+          },
+          "shot": "o-league-publish"
+        },
+        {
+          "text": {
+            "en": "Enter scores, or let players enter them.",
+            "es": "Anota los resultados o deja que los anoten los jugadores.",
+            "ru": "Введите счёт сами или позвольте это игрокам."
+          },
+          "shot": "o-league-score"
+        }
+      ],
+      "open": "/admin/new?type=league"
+    },
+    {
+      "id": "league-close",
+      "group": "during",
+      "title": {
+        "en": "Close a league round",
+        "es": "Cierra una ronda de liga",
+        "ru": "Закройте раунд лиги"
+      },
+      "summary": {
+        "en": "Handle players who cannot play, and matches that nobody played.",
+        "es": "Gestiona a quien no puede jugar y los partidos sin jugar.",
+        "ru": "Решите, что делать с теми, кто не может играть, и с несыгранными матчами."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "If a player cannot play, tap [[Regenerate]] for the affected matches.",
+            "es": "Si un jugador no puede jugar, toca [[Regenerate]] para los partidos afectados.",
+            "ru": "Если игрок не может играть, нажмите [[Regenerate]] для затронутых матчей."
+          },
+          "shot": "o-regenerate"
+        },
+        {
+          "text": {
+            "en": "At the deadline, tap [[Close round {round}]].",
+            "es": "En la fecha límite, toca [[Close round {round}]].",
+            "ru": "Когда срок прошёл, нажмите [[Close round {round}]]."
+          },
+          "shot": "o-league-round"
+        },
+        {
+          "text": {
+            "en": "For each match not played, select postpone, walkover or annul.",
+            "es": "Para cada partido sin jugar, elige aplazar, victoria por incomparecencia o anular.",
+            "ru": "Для несыгранных матчей выберите: отложить, техническая победа или удалить."
+          },
+          "shot": "o-league-close"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "group": "after",
+      "title": {
+        "en": "Finish and export",
+        "es": "Termina y exporta",
+        "ru": "Завершите и сохраните"
+      },
+      "summary": {
+        "en": "End the rounds, play the play-offs and keep the results.",
+        "es": "Termina las rondas, juega los play-offs y guarda los resultados.",
+        "ru": "Завершите раунды, сыграйте плей-офф и сохраните результаты."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "After the last round, tap [[End rounds]].",
+            "es": "Después de la última ronda, toca [[End rounds]].",
+            "ru": "После последнего раунда нажмите [[End rounds]]."
+          },
+          "shot": "s-o-end"
+        },
+        {
+          "text": {
+            "en": "After the group stage or the last round, tap [[Start play-offs]].",
+            "es": "Después de los grupos o de la última ronda, toca [[Start play-offs]].",
+            "ru": "После группового этапа или последнего раунда нажмите [[Start play-offs]]."
+          },
+          "shot": "o-playoffs"
+        },
+        {
+          "text": {
+            "en": "Enter the play-off scores until there is a champion.",
+            "es": "Anota los resultados de los play-offs hasta que haya campeón.",
+            "ru": "Вводите счёт плей-офф, пока не определится чемпион."
+          },
+          "shot": "o-bracket"
+        },
+        {
+          "text": {
+            "en": "To use the table as the result, open the menu. Tap [[Finish tournament]].",
+            "es": "Para usar la clasificación como resultado, abre el menú. Toca [[Finish tournament]].",
+            "ru": "Чтобы взять таблицу как итог, откройте меню. Нажмите [[Finish tournament]]."
+          },
+          "shot": "s-o-finish"
+        },
+        {
+          "text": {
+            "en": "Open the menu. Tap [[Export results]] to keep a copy.",
+            "es": "Abre el menú. Toca [[Export results]] para guardar una copia.",
+            "ru": "Откройте меню. Нажмите [[Export results]], чтобы сохранить копию."
+          },
+          "shot": "o-export"
+        }
+      ]
+    }
+  ]
+}

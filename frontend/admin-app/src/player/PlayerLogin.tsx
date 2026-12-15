@@ -217,6 +217,9 @@ export function PlayerLogin({
               <Text c="dimmed" size="xs" ta="center">
                 {tx('New here? Join an event to get your first player passphrase.')}
               </Text>
+              <Anchor component={Link} to="/guide/players" size="xs" ta="center">
+                {tx('How to use the app')}
+              </Anchor>
               {/* The organizer door: the header's corner is the players'. */}
               <Text c="dimmed" size="xs" ta="center">
                 {tx('Organizing tournaments?')}{' '}

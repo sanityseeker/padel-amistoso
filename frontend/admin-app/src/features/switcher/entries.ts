@@ -30,6 +30,7 @@ export interface EntryInfo {
   total: number | null;
   courts: number | null;
   type: Tournament['type'] | null;
+  league: boolean;
   open: boolean | null;
 }
 
@@ -111,6 +112,7 @@ export function useEntryInfo(item: OpenItem): EntryInfo {
         played: null,
         total: null,
         type: null,
+        league: false,
       };
     }
     const status = full.data?.status ?? light.data;
@@ -133,7 +135,7 @@ export function useEntryInfo(item: OpenItem): EntryInfo {
     const review = full.data && canEdit ? reviewItems(matches ?? [], full.data.settings).length : 0;
     const typeLabel = tournament
       ? tournament.type === 'mexicano'
-        ? tx('Mexicano')
+        ? formatType('mexicano', tournament.league)
         : tournament.type === 'group_playoff'
           ? phase === 'playoffs'
             ? tx('Play-offs')
@@ -165,6 +167,7 @@ export function useEntryInfo(item: OpenItem): EntryInfo {
       played,
       total,
       type: tournament?.type ?? null,
+      league: !!tournament?.league,
     };
   }, [item, tournament, lobby, full.data, light.data, user]);
 }
@@ -228,7 +231,7 @@ export function useSwitcherIndex(activeTournamentId?: string): IndexEntry[] {
         id: t.id,
         kind: 'tournament',
         label: t.name,
-        description: [formatType(t.type), t.club_name || t.community_name]
+        description: [formatType(t.type, t.league), t.club_name || t.community_name]
           .filter(Boolean)
           .join(' · '),
         path: `/admin/t/${t.id}`,

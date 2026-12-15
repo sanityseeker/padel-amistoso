@@ -24,6 +24,15 @@ paths:
   `routes_workspace.py` (`GET /api/tournaments/{tid}/workspace`: the organizer workspace
   in one call, built from the existing GET handlers), `routes_schema.py` (bracket
   preview), `routes_share.py` (HTML/PDF export).
+- Mexicano League routes are in `routes_mex.py` (`/mex/rounds/...`, `/mex/matches/{mid}/postpone`;
+  README table). `helpers.is_league(t)` detects the mode. Event lists send
+  `league` next to `type` (`is_league_tournament(tid)` when only the id is known); a new list must too. A draft round is visible only
+  to editors: every player/public path must filter with `_visible_match(m, t)` /
+  `player_visible_matches` (status, matches, Hub, TV, opponents, emails), and non-editors
+  get `current_round = n-1` while round n is a draft. `POST /mex/rounds/{n}/unavailable`
+  accepts only a player token (an organizer JWT gets 403); organizers use `/flags`. It
+  emails the organizers via `league_alerts.py`. A new rate limiter must be reset in
+  `tests/conftest.py::_clean_state`.
 - Scoring and players: `routes_score_actions.py` (score submit/confirm/dispute),
   `routes_withdrawals.py` (the engine is `tournaments/withdrawal.py`),
   `routes_player_auth.py` (passphrase/QR login), `routes_player_space.py` (Player Hub),
@@ -41,8 +50,13 @@ paths:
   and the club routes both use them.
 - `player_secret_store.py`: storage for player passphrase/QR secrets. Generation is in
   `tournaments/player_secrets.py`.
-- `player_delivery.py`: sends organizer messages to players by push, email or both, as
-  set by the tournament's `delivery` setting. `push.py` and `push_events.py` are web push.
+- `player_delivery.py`: picks the channel of each notification type from the tournament's
+  `methods` (`NotificationMethods` in `schemas.py`): organizer messages with `PlayerDelivery`,
+  automatic alerts with `alert_channels` (sent by `push_events._send_alert`). To add a type,
+  add it to the schema, the `Request` model, the `Literal` and `NotificationMethods.tsx`.
+  Login codes are always email.
+  `push.py` and `push_events.py` are web push. `conftest.py` stubs
+  `_do_send_push`, so only `TestRealSender` in `test_push.py` covers a real send.
 - `demo_cleanup.py`: a background task that deletes demo accounts and their data after
   `AMISTOSO_DEMO_TTL_DAYS` (demo instance only).
 - `backup.py`: periodic SQLite backups, started and stopped in the app lifespan.

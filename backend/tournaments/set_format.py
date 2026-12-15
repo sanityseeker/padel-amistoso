@@ -129,6 +129,61 @@ def validate_decider_sets(sets: Sequence[SetPair], decider: SetDecider | str | N
         )
 
 
+def _validate_full_set(a: int, b: int, games_per_set: int) -> None:
+    """Raise ``ValueError`` unless ``a-b`` is a finished set: 6-0..6-4, 7-5 or 7-6."""
+    hi, lo = max(a, b), min(a, b)
+    valid = (hi == games_per_set and lo <= games_per_set - 2) or (
+        hi == games_per_set + 1 and lo in (games_per_set - 1, games_per_set)
+    )
+    if not valid:
+        raise ValueError(f"{a}-{b} is not a valid finished set")
+
+
+def validate_match_sets(
+    sets: Sequence[SetPair],
+    best_of: int = 3,
+    games_per_set: int = 6,
+    decider: SetDecider | str | None = None,
+) -> None:
+    """Strictly validate a best-of-1 or best-of-3 match score; raise ``ValueError`` if it is not one.
+
+    Every set must be finished (6-0..6-4, 7-5, 7-6 for 6-game sets).  The match
+    must be over: the winner has exactly the sets needed (2 of 3) and no set is
+    played after the match was decided.  With a match tie-break *decider* the
+    deciding set (the last set of a full-length match) is a tie-break: 10 points
+    win by 2 (``10-8``), or ``12-10`` and so on, never ``11-3``.  Otherwise the
+    deciding set is a full set.
+    """
+    if best_of not in (1, 3):
+        raise ValueError("best_of must be 1 or 3")
+    if not sets:
+        raise ValueError("A match needs set scores")
+    need = best_of // 2 + 1
+    if len(sets) > best_of:
+        raise ValueError(f"A best-of-{best_of} match has at most {best_of} sets")
+    won = [0, 0]
+    for i, s in enumerate(sets):
+        if len(s) != 2:
+            raise ValueError("Each set needs two scores")
+        a, b = int(s[0]), int(s[1])
+        if a < 0 or b < 0:
+            raise ValueError("Set scores cannot be negative")
+        if max(won) >= need:
+            raise ValueError("The match was already decided before the last set")
+        is_decider_set = decider == SetDecider.MATCH_TIEBREAK and len(sets) == best_of and i == best_of - 1
+        if is_decider_set:
+            hi, lo = max(a, b), min(a, b)
+            if hi < MATCH_TIEBREAK_MIN_POINTS or hi - lo < MATCH_TIEBREAK_MIN_MARGIN:
+                raise ValueError(f"{a}-{b} is not a valid match tie-break")
+            if hi > MATCH_TIEBREAK_MIN_POINTS and hi - lo != MATCH_TIEBREAK_MIN_MARGIN:
+                raise ValueError(f"{a}-{b} is not a valid match tie-break")
+        else:
+            _validate_full_set(a, b, games_per_set)
+        won[0 if a > b else 1] += 1
+    if max(won) < need:
+        raise ValueError("The match is not finished")
+
+
 def format_sets(
     sets: Sequence[SetPair],
     decider: SetDecider | str | None = None,

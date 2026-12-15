@@ -22,7 +22,7 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError } from '../../api';
+import { ApiError, formatType } from '../../api';
 import { ErrorState, Loading } from '../../components';
 import { publicApi } from '../../events/api';
 import { t as tx, useLocale } from '../../i18n';
@@ -48,7 +48,6 @@ const PHASE: Record<string, string> = {
   groups: 'Group stage',
   playoffs: 'Play-offs',
   finished: 'Finished',
-  mexicano: 'Mexicano',
 };
 
 /** Seconds until the next automatic refresh, ticking once a second. */
@@ -300,7 +299,7 @@ function Tv({ slug }: { slug: string }) {
           <Group gap="xs" justify="center">
             {phase && !finished && (
               <StatusBadge tone="info" size="xl" fz="var(--fs-tv-md)" h="auto" py={4}>
-                {tx(PHASE[phase] ?? phase)}
+                {phase === 'mexicano' ? formatType(phase, meta?.league) : tx(PHASE[phase] ?? phase)}
               </StatusBadge>
             )}
             {finished && (

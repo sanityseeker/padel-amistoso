@@ -48,6 +48,9 @@ export const UsersPage = lazyWithPreload(() =>
 export const InfoPage = lazyWithPreload(() =>
   import('../features/info/InfoPage').then((m) => ({ default: m.InfoPage })),
 );
+export const GuidePage = lazyWithPreload(() =>
+  import('../features/guide/GuidePage').then((m) => ({ default: m.GuidePage })),
+);
 export const TvPage = lazyWithPreload(() =>
   import('../features/tv/TvPage').then((m) => ({ default: m.TvPage })),
 );
@@ -74,6 +77,7 @@ const BY_PREFIX: [prefix: string, pages: Preloadable[]][] = [
   ['/admin/players', [PlayersPage]],
   ['/admin/users', [UsersPage]],
   ['/admin/info', [InfoPage]],
+  ['/guide', [GuidePage]],
   ['/admin', [TournamentsPage]],
   ['/player/matches/', [PlayerLayout, PlayerEvent]],
   ['/player/matches', [PlayerLayout, PlayerMatches]],

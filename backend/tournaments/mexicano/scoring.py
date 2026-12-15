@@ -369,7 +369,7 @@ class ScoringMixin:
         self._update_wdl(m.team2, s2, s1)
 
         if not was_completed:
-            self._update_history(m.team1, m.team2)
+            self._update_history(m.team1, m.team2, m.round_number or self.current_round)
 
     def clear_result(self, match_id: str) -> None:
         """Revert a latest-round match to unplayed, undoing credits and history.
@@ -392,15 +392,15 @@ class ScoringMixin:
             if m.score is not None:
                 self._update_wdl(m.team1, m.score[0], m.score[1], delta=-1)
                 self._update_wdl(m.team2, m.score[1], m.score[0], delta=-1)
-            self._revert_history(m.team1, m.team2)
+            self._revert_history(m.team1, m.team2, m.round_number or self.current_round)
         reset_match_result(m)
         self._est_cache = None
         self._pending_proposals.clear()
 
-    def _revert_history(self, team1: list[Player], team2: list[Player]) -> None:
-        """Undo :meth:`_update_history` for a match of the current round."""
+    def _revert_history(self, team1: list[Player], team2: list[Player], round_num: int | None = None) -> None:
+        """Undo :meth:`_update_history` for a match of round *round_num* (default: current)."""
         pairing_mod.revert_history(team1, team2, self._partner_history, self._opponent_history)
-        round_num = self.current_round
+        round_num = self.current_round if round_num is None else round_num
 
         def drop(table: dict, a: Player, b: Player) -> None:
             lst = table[a.id][b.id]
@@ -547,10 +547,10 @@ class ScoringMixin:
                 raw[pid] = raw.get(pid, 0) + norm["raw"]
         return raw
 
-    def _update_history(self, team1: list[Player], team2: list[Player]) -> None:
-        """Record a played match in partner/opponent history."""
+    def _update_history(self, team1: list[Player], team2: list[Player], round_num: int | None = None) -> None:
+        """Record a played match in partner/opponent history, tagged with its round."""
         pairing_mod.update_history(team1, team2, self._partner_history, self._opponent_history)
-        round_num = self.current_round
+        round_num = self.current_round if round_num is None else round_num
         for team in [team1, team2]:
             for i, p1 in enumerate(team):
                 for p2 in team[i + 1 :]:

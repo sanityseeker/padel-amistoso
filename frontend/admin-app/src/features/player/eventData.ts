@@ -2,7 +2,9 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api';
 import { playerApi } from '../../player/api';
 import type { Entry, PlayerMatch, TvPlayerSettings } from '../../player/types';
-import type { Standing } from '../../types';
+import type { LeagueConfig, LeagueRound, Standing } from '../../types';
+import type { MatchShape } from '../../admin/tournament/scoring';
+import { leagueShape } from '../tournaments/league/model';
 
 /** The two facts the score actions read from a player's entry. */
 export type ScoringEntry = Pick<Entry, 'entity_id' | 'player_id'>;
@@ -23,6 +25,12 @@ interface StatusPayload {
   /** `false` when the organizer does not assign courts. */
   assign_courts?: boolean;
   courts?: { id: string; name: string }[];
+  /** Mexicano League (`/mex/status`). Draft rounds are never sent to players. */
+  mode?: 'league' | 'session';
+  league_config?: LeagueConfig | null;
+  current_round_info?: LeagueRound | null;
+  deadline_passed?: boolean;
+  mexicano_ended?: boolean;
 }
 
 /** The event runs a court queue: the organizer assigns courts and has set some up. */
@@ -75,6 +83,10 @@ export interface EventData {
   endpoint: string;
   context: string;
   setsAvailable: boolean;
+  /** League matches: sets only, best of 1 or 3, strict set shapes. */
+  shape?: MatchShape;
+  /** Mexicano League rounds are running: the round card and the "can't play" toggle show. */
+  league: { round: LeagueRound | null; deadlinePassed: boolean; ended: boolean } | null;
   /** Match the Hub card shows (`schedule.now`): one that needs the player (on its court when the
    * event assigns courts), else one waiting on someone else. */
   pending: PlayerMatch | null;
@@ -167,7 +179,8 @@ export const isTbd = (m: PlayerMatch) => !m.team1_ids.length || !m.team2_ids.len
 export type ScoringData = Pick<
   EventData,
   'tv' | 'expand' | 'endpoint' | 'context' | 'setsAvailable' | 'historyIds'
->;
+> &
+  Partial<Pick<EventData, 'shape'>>;
 
 /** `lifecycleOf` for a match of `data`: earlier-phase history is always final. */
 export const lifecycleIn = (m: PlayerMatch, data: ScoringData, playerId: string) =>
@@ -186,7 +199,7 @@ export function useEventData(entry: Entry | undefined, options: { poll?: number 
       const id = entry!.entity_id;
       const read = <T>(path: string) =>
         playerApi<T>(`/tournaments/${id}/${prefix}/${path}`, undefined, 'GET', null);
-      const [status, tv] = await Promise.all([
+      const [status, rawTv] = await Promise.all([
         read<StatusPayload>('status'),
         playerApi<TvPlayerSettings>(`/tournaments/${id}/tv-settings`, undefined, 'GET', null),
       ]);
@@ -194,6 +207,13 @@ export function useEventData(entry: Entry | undefined, options: { poll?: number 
       const mex = prefix === 'mex' && status.phase === 'mexicano';
       const gpLater = prefix === 'gp' && !group;
       const mexLater = prefix === 'mex' && !mex;
+      // League rounds are scored in sets (POST /mex/record-tennis); a pending match inherits the
+      // league's third-set format, not the TV default.
+      const league = mex && status.mode === 'league';
+      const tv =
+        league && status.league_config
+          ? { ...rawTv, set_decider: status.league_config.decider }
+          : rawTv;
       // Live matches come from the current phase; the phase before it is read-only history.
       const live = await read<MatchesPayload>(group ? 'groups' : mex ? 'matches' : 'playoffs');
       const past = gpLater
@@ -248,8 +268,16 @@ export function useEventData(entry: Entry | undefined, options: { poll?: number 
         earlier: gpLater ? 'groups' : mexLater && liveMatches.length > 0 ? 'mexicano' : null,
         expand,
         endpoint: `${prefix}/${group ? 'record-group' : prefix === 'po' || mex ? 'record' : 'record-playoff'}`,
-        context: group ? 'gp-group' : mex ? 'mex' : `${prefix}-playoff`,
-        setsAvailable: !mex,
+        context: group ? 'gp-group' : league ? 'mex-league' : mex ? 'mex' : `${prefix}-playoff`,
+        setsAvailable: !mex || league,
+        shape: league ? leagueShape(status.league_config) : undefined,
+        league: league
+          ? {
+              round: status.current_round_info ?? null,
+              deadlinePassed: !!status.deadline_passed,
+              ended: !!status.mexicano_ended,
+            }
+          : null,
         pending: now,
         schedule,
         historyIds,

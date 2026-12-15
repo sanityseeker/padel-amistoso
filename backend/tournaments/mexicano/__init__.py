@@ -253,16 +253,58 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
         being fewer than the maximum possible simultaneous matches.
         """
         unit = 2 if self.team_mode else 4
-        max_by_players = len(self.players) // unit
+        pool_size = len(self._round_pool())
+        max_by_players = pool_size // unit
         n_matches = min(len(self.courts), max_by_players) if self.courts else max_by_players
-        return len(self.players) - n_matches * unit
+        return pool_size - n_matches * unit
+
+    def _round_pool(self) -> list[Player]:
+        """Players eligible to be paired in the round being planned.
+
+        Session Mexicano pairs everybody; subclasses (the league) narrow it.
+        """
+        return self.players
+
+    def _register_sit_outs(self, sitting: list[Player]) -> None:
+        """Record who sits out the round that was just generated."""
+        for p in sitting:
+            self._sit_out_counts[p.id] += 1
+        self.sit_outs.append(sitting)
+
+    def add_player(self, player: Player, initial_strength: float | None = None) -> None:
+        """Add *player* mid-event and initialise every per-player table.
+
+        The caller checks name uniqueness and phase rules.  ``initial_strength``
+        (an ELO-scale rating) is stored so a player without matches is seeded.
+        """
+        pid = player.id
+        if pid in self._player_map:
+            raise ValueError(f"Player {pid} is already in this tournament")
+        self.players.append(player)
+        self.scores[pid] = 0
+        self._raw_scores[pid] = 0
+        self._matches_played[pid] = 0
+        self._wins[pid] = 0
+        self._draws[pid] = 0
+        self._losses[pid] = 0
+        self._sit_out_counts[pid] = 0
+        self._partner_history[pid] = defaultdict(int)
+        self._opponent_history[pid] = defaultdict(int)
+        self._partner_history_rounds[pid] = defaultdict(list)
+        self._opponent_history_rounds[pid] = defaultdict(list)
+        self._player_map[pid] = player
+        if initial_strength is not None:
+            strengths = dict(self.initial_strength or {})
+            strengths[pid] = float(initial_strength)
+            self.initial_strength = strengths
+        self._est_cache = None
 
     # ------------------------------------------------------------------ #
     # ------------------------------------------------------------------ #
 
     def _plan_round(self) -> dict:
         """Compute a full round plan without mutating any state."""
-        ranked = self._ranked_players(self.players)
+        ranked = self._ranked_players(self._round_pool())
 
         if self._forced_sit_out_ids is not None:
             sitting = [self._player_map[pid] for pid in self._forced_sit_out_ids]
@@ -270,10 +312,12 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
             sitting = self._choose_sit_outs(ranked)
         sitting_ids = {p.id for p in sitting}
         playing = [p for p in ranked if p.id not in sitting_ids]
+        return self._plan_for_groups(self._optimize_groups(self._form_groups(playing)), sitting)
 
+    def _plan_for_groups(self, groups: list[list[Player]], sitting: list[Player]) -> dict:
+        """The plan dict (balanced strategy) for already formed *groups*."""
         match_plans: list[dict] = []
         per_person_repeats: dict[str, dict] = {}
-        groups = self._optimize_groups(self._form_groups(playing))
         est = self._estimated_scores()
         violating_groups, worst_gap_excess = self._skill_gap_violations(groups, est)
         for i, group in enumerate(groups):
@@ -315,7 +359,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
         swap_variant: int = 0,
     ) -> dict:
         """Plan seeded by leaderboard positions with optional low-repeat pairing."""
-        ranked = self._ranked_players(self.players)
+        ranked = self._ranked_players(self._round_pool())
 
         if self._forced_sit_out_ids is not None:
             sitting = [self._player_map[pid] for pid in self._forced_sit_out_ids]
@@ -386,7 +430,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
         swap_variant: int = 0,
     ) -> dict:
         """Plan seeded proposals for team mode."""
-        ranked = self._ranked_players(self.players)
+        ranked = self._ranked_players(self._round_pool())
 
         if self._forced_sit_out_ids is not None:
             sitting = [self._player_map[pid] for pid in self._forced_sit_out_ids]
@@ -539,15 +583,76 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
                 )
             self._forced_sit_out_ids = forced_sit_out_ids
 
+        target_total = max(6, n_options)
+        target_per_strategy = max(3, (target_total + 1) // 2)
+        balanced, seeded = self._collect_proposals(n_options, target_per_strategy)
+
+        self._annotate_weighted_scores(balanced, SitOutStrategy.BALANCED)
+        self._annotate_weighted_scores(seeded, SitOutStrategy.SEEDED)
+
+        balanced.sort(key=lambda p: (p["weighted_score"], p["score_imbalance"], p["repeat_count"]))
+        seeded.sort(key=lambda p: (p["weighted_score"], p["score_imbalance"], p["repeat_count"]))
+
+        balanced = balanced[:target_per_strategy]
+        seeded = seeded[:target_per_strategy]
+
+        proposals: list[dict] = []
+        if target_total > 6:
+            bi = 0
+            si = 0
+            while len(proposals) < target_total and (bi < len(balanced) or si < len(seeded)):
+                if bi < len(balanced):
+                    proposals.append(balanced[bi])
+                    bi += 1
+                    if len(proposals) >= target_total:
+                        break
+                if si < len(seeded):
+                    proposals.append(seeded[si])
+                    si += 1
+        else:
+            proposals = balanced + seeded
+
+        if len(proposals) < target_total:
+            used_ids = {p["option_id"] for p in proposals}
+            for candidate in balanced + seeded:
+                if len(proposals) >= target_total:
+                    break
+                if candidate["option_id"] in used_ids:
+                    continue
+                proposals.append(candidate)
+                used_ids.add(candidate["option_id"])
+
+        proposals = proposals[:target_total]
+
+        for p in proposals:
+            p["recommended"] = False
+
+        for i, p in enumerate(balanced):
+            p["label"] = f"Balanced {i + 1}"
+
+        for i, p in enumerate(seeded):
+            p["label"] = f"Seeded {i + 1}"
+
+        if proposals:
+            best = min(
+                proposals,
+                key=lambda p: p.get("weighted_score", float("inf")),
+            )
+            best["recommended"] = True
+
+        self._pending_proposals = {p["option_id"]: p for p in proposals}
+        self._forced_sit_out_ids = None
+        return proposals
+
+    def _collect_proposals(self, n_options: int, target_per_strategy: int) -> tuple[list[dict], list[dict]]:
+        """Distinct candidate plans, with option ids: (balanced, seeded)."""
         balanced: list[dict] = []
         seeded: list[dict] = []
         seen: set = set()
-        target_total = max(6, n_options)
-        target_per_strategy = max(3, (target_total + 1) // 2)
         target_balanced = max(target_per_strategy, n_options)
 
         if self._forced_sit_out_ids is None and self._sit_out_count > 0:
-            _ranked_all = self._ranked_players(self.players)
+            _ranked_all = self._ranked_players(self._round_pool())
             n_sit_variants = max(2, min(n_options, 8))
             _sit_variants: list[list[str] | None] = [
                 [p.id for p in combo] for combo in self._rank_sit_out_combos(_ranked_all, max_combos=n_sit_variants)
@@ -611,62 +716,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
                     plan["option_id"] = f"prop-{random.randbytes(8).hex()}"
                     balanced.append(plan)
 
-        self._annotate_weighted_scores(balanced, SitOutStrategy.BALANCED)
-        self._annotate_weighted_scores(seeded, SitOutStrategy.SEEDED)
-
-        balanced.sort(key=lambda p: (p["weighted_score"], p["score_imbalance"], p["repeat_count"]))
-        seeded.sort(key=lambda p: (p["weighted_score"], p["score_imbalance"], p["repeat_count"]))
-
-        balanced = balanced[:target_per_strategy]
-        seeded = seeded[:target_per_strategy]
-
-        proposals: list[dict] = []
-        if target_total > 6:
-            bi = 0
-            si = 0
-            while len(proposals) < target_total and (bi < len(balanced) or si < len(seeded)):
-                if bi < len(balanced):
-                    proposals.append(balanced[bi])
-                    bi += 1
-                    if len(proposals) >= target_total:
-                        break
-                if si < len(seeded):
-                    proposals.append(seeded[si])
-                    si += 1
-        else:
-            proposals = balanced + seeded
-
-        if len(proposals) < target_total:
-            used_ids = {p["option_id"] for p in proposals}
-            for candidate in balanced + seeded:
-                if len(proposals) >= target_total:
-                    break
-                if candidate["option_id"] in used_ids:
-                    continue
-                proposals.append(candidate)
-                used_ids.add(candidate["option_id"])
-
-        proposals = proposals[:target_total]
-
-        for p in proposals:
-            p["recommended"] = False
-
-        for i, p in enumerate(balanced):
-            p["label"] = f"Balanced {i + 1}"
-
-        for i, p in enumerate(seeded):
-            p["label"] = f"Seeded {i + 1}"
-
-        if proposals:
-            best = min(
-                proposals,
-                key=lambda p: p.get("weighted_score", float("inf")),
-            )
-            best["recommended"] = True
-
-        self._pending_proposals = {p["option_id"]: p for p in proposals}
-        self._forced_sit_out_ids = None
-        return proposals
+        return balanced, seeded
 
     # ------------------------------------------------------------------ #
     # Round generation
@@ -690,9 +740,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
             self._pending_proposals.clear()
 
             sit_out_players = [pmap[pid] for pid in plan["sit_out_ids"]]
-            for p in sit_out_players:
-                self._sit_out_counts[p.id] += 1
-            self.sit_outs.append(sit_out_players)
+            self._register_sit_outs(sit_out_players)
 
             matches: list[Match] = []
             for i, mp in enumerate(plan["matches"]):
@@ -713,13 +761,11 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
             return matches
 
         self._pending_proposals.clear()
-        ranked = self._ranked_players(self.players)
+        ranked = self._ranked_players(self._round_pool())
 
         sitting = self._choose_sit_outs(ranked)
         sitting_ids = {p.id for p in sitting}
-        for p in sitting:
-            self._sit_out_counts[p.id] += 1
-        self.sit_outs.append(sitting)
+        self._register_sit_outs(sitting)
 
         playing = [p for p in ranked if p.id not in sitting_ids]
 

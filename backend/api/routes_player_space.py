@@ -42,6 +42,7 @@ from ..tournaments.player_secrets import generate_passphrase
 from ..tournaments.set_format import format_sets, games_from_sets, match_decider
 from .club_elo import get_club_elo_spans
 from .db import get_db
+from .helpers import is_league, is_league_draft_match, is_league_tournament
 from .player_merge import reassign_profile_data, resolve_current_identities
 from .player_secret_store import (
     extract_history_stats,
@@ -199,6 +200,7 @@ class PlayerSpaceEntry(BaseModel):
     auto_login_token: str | None  # None for finished entries
     sport: str
     tournament_type: str | None  # None for registration-only entries
+    league: bool = False  # A Mexicano League (tournament_type is "mexicano" for both)
     entity_deleted: bool = False
     finished_at: str | None  # ISO string, only for history rows
     # Per-tournament stats (only populated for finished history entries)
@@ -647,6 +649,7 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     auto_login_token=row["token"],
                     sport=row["sport"] or Sport.PADEL,
                     tournament_type=row["ttype"],
+                    league=is_league_tournament(row["tid"]),
                     entity_deleted=False,
                     finished_at=None,
                     rank=ls.get("rank"),
@@ -928,6 +931,7 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     auto_login_token=None,
                     sport=fresh["sport"] if fresh else stored_sport,
                     tournament_type=meta.get("type"),
+                    league=is_league_tournament(eid),
                     entity_deleted=not bool(meta),
                     finished_at=row["finished_at"],
                     rank=fresh["rank"] if fresh else row["rank"],
@@ -1715,6 +1719,8 @@ def _build_mex_path_rows(tournament: object, player_id: str) -> list[PlayerPathR
     cumulative_games_diff = 0
 
     for idx, round_matches in enumerate(rounds, start=1):
+        if round_matches and is_league_draft_match(tournament, round_matches[0]):
+            continue  # a league draft round is not shown to players yet
         played = False
         partners: list[str] = []
         opponents: list[str] = []
@@ -1789,7 +1795,12 @@ def _build_mex_path_rows(tournament: object, player_id: str) -> list[PlayerPathR
                     _side_score(player_match, in_team1_for_player),
                 )
 
-        ranked_ids = _mex_rank_order_exact(points_by_id, raw_by_id, played_by_id, opp_counts, cohort_ids)
+        if is_league(tournament):
+            # A league ranks by its own order (points per match, set and game difference), as its standings do.
+            league_ranks = tournament.ranks_through_round(idx)
+            ranked_ids = sorted(cohort_ids, key=lambda pid: league_ranks.get(pid, len(cohort_ids) + 1))
+        else:
+            ranked_ids = _mex_rank_order_exact(points_by_id, raw_by_id, played_by_id, opp_counts, cohort_ids)
         sample_match = round_matches[0] if round_matches else None
         label = getattr(sample_match, "round_label", "") if sample_match is not None else ""
         if not label:
@@ -3198,6 +3209,7 @@ async def link_participation(
                 auto_login_token=None,
                 sport=row["sport"] or (h["sport"] if h else Sport.PADEL) or Sport.PADEL,
                 tournament_type=row["ttype"],
+                league=is_league_tournament(row["tid"]),
                 finished_at=h["finished_at"] if h else None,
                 rank=h["rank"] if h else None,
                 total_players=h["total_players"] if h else None,
@@ -3221,6 +3233,7 @@ async def link_participation(
             auto_login_token=row["token"],
             sport=row["sport"] or Sport.PADEL,
             tournament_type=row["ttype"],
+            league=is_league_tournament(row["tid"]),
             finished_at=None,
         )
 

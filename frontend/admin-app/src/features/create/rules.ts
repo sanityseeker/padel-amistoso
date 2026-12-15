@@ -4,6 +4,9 @@ import { formatRoundLabel } from '../../roundLabel';
 export type TournamentKind = 'group_playoff' | 'mexicano' | 'playoff';
 export type EntryMode = 'individual' | 'team';
 export type Sport = 'padel' | 'tennis';
+/** The formats offered in the form. `league` (Dynamic League) is the `mexicano` API type with
+ *  `league: true`: rounds over weeks, full matches in sets, no courts. */
+export type FormatChoice = TournamentKind | 'league' | 'lobby';
 
 export interface Team {
   /** Stable React key. */
@@ -246,6 +249,7 @@ export function defaultTitle(
   sport: string,
   clubName?: string | null,
   entry?: EntryMode | null,
+  league = false,
 ): string {
   const date = new Date().toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -253,7 +257,8 @@ export function defaultTitle(
     year: 'numeric',
   });
   const entryLabel = entry === 'team' ? 'Teams' : entry === 'individual' ? 'Individual' : null;
-  return [clubName, sport === 'tennis' ? 'Tennis' : 'Padel', KIND_LABELS[kind], entryLabel, date]
+  const kindLabel = league ? 'Dynamic League' : KIND_LABELS[kind];
+  return [clubName, sport === 'tennis' ? 'Tennis' : 'Padel', kindLabel, entryLabel, date]
     .filter(Boolean)
     .join(' · ');
 }

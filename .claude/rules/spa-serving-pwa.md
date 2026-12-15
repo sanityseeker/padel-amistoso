@@ -20,7 +20,7 @@ paths:
   `/admin-assets/`. With no build, every SPA route serves a short "not built" notice
   (`_no_build_response`). Docker builds the SPA in a Node stage.
 - Catch-alls: `/admin/{rest:path}`, `/player/{rest:path}`, `/events/{rest:path}`,
-  `/tv/{rest:path}`, `/register/{rest:path}`, `/club/{rest:path}`. **Any other prefix
+  `/tv/{rest:path}`, `/register/{rest:path}`, `/club/{rest:path}`, `/guide/{rest:path}`. **Any other prefix
   returns 404 until you add a route here.**
 - Root PWA files (`/manifest.json`, `/service-worker.js`, icons, `/404.png`) each have a
   hardcoded route. There is no generic static mount. A new root-level file needs its own
@@ -39,7 +39,7 @@ paths:
 - A new or renamed static file must go into `STATIC_ASSETS`/`SHELL`, and you must bump
   `CACHE_NAME`. Also bump `CACHE_NAME` when the worker itself changes. If you do not,
   clients with a stale cache do not see the change.
-- `SPA_PREFIXES` lists the React sections (`/admin /player /events /tv /register /club`).
+- `SPA_PREFIXES` lists the React sections (`/admin /player /events /tv /register /club /guide`).
   Keep it in sync with the FastAPI catch-alls.
 - `src/pwa/install.ts` holds the `beforeinstallprompt` listener behind `useInstall()`.
 

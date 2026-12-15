@@ -12,6 +12,7 @@ import {
   validatePoints,
   validateSets,
   type FormatKey,
+  type MatchShape,
   type ScoreError,
   type ScorePayload,
   type SetRow,
@@ -20,13 +21,15 @@ import classes from './ScoreEntry.module.css';
 import { Notice } from '../../ui/Notice';
 
 export interface ScoreRules {
-  /** Input modes this match accepts (Mexicano rounds are points only). */
+  /** Input modes this match accepts (Mexicano rounds are points only, league rounds sets only). */
   modes: InputFormat[];
   /** The stage default; entering another mode shows `formatNotice`. */
   defaultMode: InputFormat;
   /** Points must add up to this (0 = no rule). */
   total: number;
   decider: SetDecider;
+  /** League matches: best of 1 or 3 with strict set shapes (validate_match_sets). */
+  shape?: MatchShape;
 }
 
 export type ReplacementScore = { score1: number; score2: number } | { sets: Score[] } | null;
@@ -80,6 +83,10 @@ export function errorText(e: ScoreError): string {
       return tx('Enter the deciding set.');
     case 'tiebreak':
       return tx('The match tie-break is won with 10 points and a 2-point lead.');
+    case 'shape':
+      return tx('Set {n} is not a finished set.', { n: e.n });
+    case 'extra':
+      return tx('The match was already decided before the last set.');
     case 'sum':
       return tx('Scores must add up to {target}.', { target: e.target });
     default:
@@ -111,7 +118,7 @@ export function ScoreEntry({
 }: ScoreEntryProps) {
   useLocale();
   const [mode, setModeState] = useState<InputFormat>(
-    rules.modes.includes(initialMode) ? initialMode : 'points',
+    rules.modes.includes(initialMode) ? initialMode : (rules.modes[0] ?? 'points'),
   );
   // The third-set format. Fixed by the match, unless the player picks it in the format chip.
   const [decider, setDecider] = useState(rules.decider);
@@ -182,7 +189,7 @@ export function ScoreEntry({
   const build = (): { payload?: ScorePayload; error?: ScoreError } => {
     if (mode === 'sets') {
       const parsed = parseSets(setsRef.current);
-      const err = validateSets(parsed, decider);
+      const err = validateSets(parsed, decider, rules.shape);
       return err
         ? { error: err }
         : { payload: { kind: 'sets', sets: parsed, ...(formatChoice ? { decider } : {}) } };
@@ -242,7 +249,10 @@ export function ScoreEntry({
   };
   const formatLabel = (key: FormatKey) =>
     key === 'points' ? tx('Points') : key === 'sets' ? tx('Sets') : tx('Sets + match tie-break');
-  const keys: FormatKey[] = ['points', 'sets', 'sets_tb'];
+  // Formats this match offers: a league match takes sets, with or without the match tie-break.
+  const keys: FormatKey[] = (['points', 'sets', 'sets_tb'] as FormatKey[]).filter((k) =>
+    rules.modes.includes(k === 'points' ? 'points' : 'sets'),
+  );
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (surface === 'inline' && event.key === 'Escape') {
@@ -307,7 +317,7 @@ export function ScoreEntry({
       ) : (
         <Stack key="form" gap="md">
           {meta && surface !== 'inline' && <Text variant="eyebrow">{meta}</Text>}
-          {rules.modes.length > 1 &&
+          {(rules.modes.length > 1 || (formatChoice && keys.length > 1)) &&
             (formatChoice ? (
               <Popover
                 opened={formatOpen}
@@ -336,26 +346,24 @@ export function ScoreEntry({
                 </Popover.Target>
                 <Popover.Dropdown aria-label={tx('Scoring format')}>
                   <Stack gap={2}>
-                    {keys
-                      .filter((k) => k === 'points' || rules.modes.includes('sets'))
-                      .map((k) => (
-                        <NavLink
-                          key={k}
-                          active={k === currentKey}
-                          label={formatLabel(k)}
-                          description={
-                            k === 'points'
-                              ? tx('Enter the two totals.')
-                              : k === 'sets'
-                                ? tx('Games per set, and the third set played in full.')
-                                : tx(
-                                    'Match tie-break: first to 10, win by 2. Counts as one game in standings and ratings.',
-                                  )
-                          }
-                          onClick={() => chooseFormat(k)}
-                          data-testid={`format-${k}`}
-                        />
-                      ))}
+                    {keys.map((k) => (
+                      <NavLink
+                        key={k}
+                        active={k === currentKey}
+                        label={formatLabel(k)}
+                        description={
+                          k === 'points'
+                            ? tx('Enter the two totals.')
+                            : k === 'sets'
+                              ? tx('Games per set, and the third set played in full.')
+                              : tx(
+                                  'Match tie-break: first to 10, win by 2. Counts as one game in standings and ratings.',
+                                )
+                        }
+                        onClick={() => chooseFormat(k)}
+                        data-testid={`format-${k}`}
+                      />
+                    ))}
                   </Stack>
                 </Popover.Dropdown>
               </Popover>
