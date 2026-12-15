@@ -1,3 +1,13 @@
+## v3.15.0 (2026-12-15)
+
+### Feat
+
+- add Dynamic League format, in-app user guide and per-type notification methods
+
+### Fix
+
+- stamp announcements to the millisecond
+
 ## v3.14.1 (2026-11-20)
 
 ### Fix
