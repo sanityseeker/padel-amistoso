@@ -1,3 +1,9 @@
+## v3.16.0 (2026-12-17)
+
+### Feat
+
+- add shared play-off seeding, Hub-wide notifications and automatic payment reminders
+
 ## v3.15.0 (2026-12-15)
 
 ### Feat
