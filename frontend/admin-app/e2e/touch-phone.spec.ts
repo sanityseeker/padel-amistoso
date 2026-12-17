@@ -95,7 +95,7 @@ test('the player menu opens on screen every time, not only the first', async ({
   for (let i = 0; i < 3; i++) {
     await avatar.tap();
     const menu = page.getByRole('menu');
-    await expect(menu.getByRole('menuitem', { name: 'Ratings' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Stats' })).toBeVisible();
     const box = (await menu.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(await page.evaluate(() => innerWidth)).toBe(width);
@@ -138,7 +138,7 @@ test('picking a community keeps the page where it was', async ({ page, request }
   );
   await page.goto(`/player#token=${encodeURIComponent(session.access_token)}`);
   await loaded;
-  const picker = page.locator('input[aria-label="Player stats scope"]');
+  const picker = page.getByRole('radiogroup', { name: 'Community or club' });
   await expect(picker).toBeVisible();
   // The picker heads the page; scroll a little, keeping it in view, so a reset to the top would show.
   await page.evaluate(() => window.scrollBy(0, 12));
@@ -146,10 +146,9 @@ test('picking a community keeps the page where it was', async ({ page, request }
   expect(before).toBeGreaterThan(0);
   const top = (await picker.boundingBox())!.y;
   // The Hub opens on the first community (North League); pick the other one.
-  await expect(picker).toHaveValue('North League');
-  await picker.tap();
-  await page.getByRole('option', { name: 'South League' }).tap();
-  await expect(picker).toHaveValue('South League');
+  await expect(picker.getByRole('radio', { name: /North League/ })).toBeChecked();
+  await picker.getByRole('radio', { name: /South League/ }).tap();
+  await expect(picker.getByRole('radio', { name: /South League/ })).toBeChecked();
   await expect(page.getByTestId('player-card')).toHaveCount(1);
   await page.waitForLoadState('networkidle');
   // The bug sent the page back to the top; the picker stays where it was.

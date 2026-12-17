@@ -515,10 +515,13 @@ class NotificationMethods(BaseModel):
     score_confirmed: AlertMethod = "push"
     finished: AlertMethod = "push"
     announcement: AlertMethod = "push"
+    payment_confirmed: AlertMethod = "push"
 
 
 SendKind = Literal["started", "next_round", "results", "message", "payment_reminder"]
-AlertKind = Literal["match_ready", "score_review", "score_disputed", "score_confirmed", "finished", "announcement"]
+AlertKind = Literal[
+    "match_ready", "score_review", "score_disputed", "score_confirmed", "finished", "announcement", "payment_confirmed"
+]
 
 
 class NotificationMethodsRequest(BaseModel):
@@ -537,6 +540,7 @@ class NotificationMethodsRequest(BaseModel):
     score_confirmed: AlertMethod | None = None
     finished: AlertMethod | None = None
     announcement: AlertMethod | None = None
+    payment_confirmed: AlertMethod | None = None
 
 
 class TournamentEmailSettingsRequest(EmailSettingsRequest):
@@ -824,16 +828,21 @@ class ExternalParticipant(BaseModel):
     """An external participant added to play-offs with an optional seed score."""
 
     name: str = Field(min_length=1, max_length=255)
-    score: int = Field(default=0, ge=0)
-    placeholder_id: str | None = None
+    score: int = Field(default=0, ge=0, le=1_000_000)
+    # Client-side id, used to name this participant in ``playoff_teams`` and seed orders.
+    placeholder_id: str | None = Field(default=None, max_length=300)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Enter a name")
+        return v
 
 
-class StartMexicanoPlayoffsRequest(BaseModel):
-    team_player_ids: list[str] | None = None
-    n_teams: int = Field(default=4, ge=2)
-    double_elimination: bool = False
-    extra_participants: list[ExternalParticipant] | None = None
-    playoff_teams: list[list[str]] | None = None
+# Play-off entries as member-id lists, best seed first.
+SeedOrder = Annotated[list[Annotated[list[str], Field(min_length=1, max_length=16)]], Field(max_length=1024)]
 
 
 class StartGroupPlayoffsRequest(BaseModel):
@@ -859,10 +868,23 @@ class StartGroupPlayoffsRequest(BaseModel):
     plata_extra_participants: list[ExternalParticipant] | None = None
     # Optional 3rd-place match in the Plata bracket (``third_place`` applies to Oro).
     plata_third_place: bool = False
+    # ``last``: externals seed after every group entry.  ``score``: above the first
+    # entry with fewer group wins than their score.
+    external_placement: Literal["last", "score"] = "last"
+    # The organizer's own order of the entries (member ids, best seed first), used as given.
+    seed_order: SeedOrder | None = None
+    oro_seed_order: SeedOrder | None = None
+    plata_seed_order: SeedOrder | None = None
+    # ``standings_token`` of the preview this start was made from; a mismatch is a 409.
+    expected_standings: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def _check_split_options(self) -> StartGroupPlayoffsRequest:
+        if (self.oro_seed_order is None) != (self.plata_seed_order is None):
+            raise ValueError("Send the seeding of both the Oro and the Plata bracket")
         if self.espejo_split:
+            if self.seed_order is not None:
+                raise ValueError("seed_order cannot be used with espejo_split; send oro/plata_seed_order")
             if self.advancing_player_ids is not None:
                 raise ValueError("advancing_player_ids cannot be used with espejo_split; send oro/plata lists")
             if self.extra_participants:
@@ -875,10 +897,79 @@ class StartGroupPlayoffsRequest(BaseModel):
             or self.oro_extra_participants
             or self.plata_extra_participants
             or self.plata_third_place
+            or self.oro_seed_order is not None
         ):
             raise ValueError(
-                "oro/plata player ids, oro/plata extra participants and plata_third_place require espejo_split"
+                "oro/plata player ids, extra participants, seed orders and plata_third_place require espejo_split"
             )
+        return self
+
+
+class StartMexicanoPlayoffsRequest(StartGroupPlayoffsRequest):
+    """Same options as after a group stage.
+
+    ``advancing_player_ids`` (or the Oro / Plata lists) starts play-offs of any
+    format; externals are placed by points.  Without them, ``team_player_ids``
+    / ``n_teams`` keep the older behaviour: teams in the given order.
+    """
+
+    team_player_ids: list[str] | None = None
+    n_teams: int = Field(default=4, ge=2)
+
+
+class SeedMember(BaseModel):
+    """One person (or fixed team) of a play-off entry, with the result it was seeded by."""
+
+    # An external participant keeps the client's ``placeholder_id`` until the play-offs start.
+    id: str
+    name: str
+    group: str | None = None
+    group_rank: int | None = None
+    wins: int | None = None
+    # Mexicano / League: place and points in the table.
+    rank: int | None = None
+    points: float | None = None
+    # Direct play-off: the strength the bracket was seeded with.
+    strength: float | None = None
+    external: bool = False
+    score: float | None = None
+
+
+class SeedSide(BaseModel):
+    """Entries of one bracket in seed order."""
+
+    side: Literal["main", "oro", "plata"]
+    entries: list[list[SeedMember]]
+    # Seed indices (0-based) that are certain to meet in their first match.
+    first_matches: list[tuple[int, int]]
+
+
+class PlayoffPreviewResponse(BaseModel):
+    standings_token: str
+    sides: list[SeedSide]
+
+
+class PlayoffSeedingResponse(BaseModel):
+    # ``None`` while the seeding can be edited.
+    locked: Literal["not_started", "finished", "withdrawal", "score", "legacy"] | None
+    revision: str
+    sides: list[SeedSide]
+
+
+class SetPlayoffSeedingRequest(BaseModel):
+    """New order of the entries, before the first play-off result."""
+
+    seed_order: SeedOrder | None = None
+    oro_seed_order: SeedOrder | None = None
+    plata_seed_order: SeedOrder | None = None
+    expected_revision: str = Field(min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def _check_sides(self) -> SetPlayoffSeedingRequest:
+        if (self.oro_seed_order is None) != (self.plata_seed_order is None):
+            raise ValueError("Send the seeding of both the Oro and the Plata bracket")
+        if (self.seed_order is None) == (self.oro_seed_order is None):
+            raise ValueError("Send either seed_order or the Oro and Plata orders")
         return self
 
 
@@ -1514,6 +1605,8 @@ class PaymentSettings(BaseModel):
     instructions: str | None = Field(default=None, max_length=2000)
     methods: list[PaymentMethod] = Field(default_factory=list, max_length=12)
     show_methods: Literal["always", "after_register"] = "after_register"
+    auto_remind: bool = True
+    """Remind unpaid players once, the day before ``due_at`` (nothing happens without a due date)."""
 
 
 class PaymentSettingsPatch(BaseModel):
@@ -1525,6 +1618,7 @@ class PaymentSettingsPatch(BaseModel):
     instructions: str | None = Field(default=None, max_length=2000)
     methods: list[PaymentMethod] | None = Field(default=None, max_length=12)
     show_methods: Literal["always", "after_register"] | None = None
+    auto_remind: bool | None = None
 
 
 class PaymentPublicOut(BaseModel):

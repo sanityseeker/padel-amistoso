@@ -76,7 +76,7 @@ test('standings fit a phone and reveal the hidden statistics', async ({ page, re
   ).toBeTruthy();
 });
 
-test('set-scored standings on a 360px phone keep the game difference and expand the rest', async ({
+test('set-scored standings on a 360px phone keep the record and the set difference', async ({
   page,
   request,
 }) => {
@@ -103,17 +103,12 @@ test('set-scored standings on a 360px phone keep the game difference and expand 
   await page.goto(`/player/matches/tournament/${id}`);
   const table = page.getByRole('table').filter({ hasText: 'Ana' });
   await expect(table).toBeVisible();
-  await expect(table.getByRole('columnheader', { name: /Game difference/ })).toBeVisible();
-  for (const title of [
-    'Matches played',
-    'Wins and losses',
-    'Set difference',
-    'Points for',
-    'Games for',
-  ])
+  for (const title of [/Wins and losses/, /Set difference/])
+    await expect(table.getByRole('columnheader', { name: title })).toBeVisible();
+  for (const title of ['Matches played', 'Game difference', 'Points for', 'Games for'])
     await expect(table.getByRole('columnheader', { name: new RegExp(title) })).toHaveCount(0);
   await table.getByRole('button', { name: 'Ana', exact: true }).click();
-  for (const title of ['Matches played', 'Matches won', 'Matches lost', 'Set difference'])
+  for (const title of ['Matches played', 'Sets won', 'Game difference'])
     await expect(table.getByText(title, { exact: true })).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -156,7 +151,7 @@ test('a signed-in player has one menu in the header: profile, the organizer door
     );
     // The same sections as the phone's tab bar, with the current one marked.
     const sections = page.getByRole('menuitem');
-    for (const name of ['Events', 'Hub', 'My events', 'Ratings', 'Profile'])
+    for (const name of ['Events', 'Hub', 'My events', 'Stats', 'Profile'])
       await expect(sections.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(1);
     await expect(page.getByRole('menuitem', { name: 'Hub', exact: true })).toHaveAttribute(
       'aria-current',
@@ -200,7 +195,7 @@ test('Display and Install are in the top bar when signed in, and Me has neither'
       page.getByRole('main').getByRole('button', { name: 'Install app', exact: true }),
     ).toHaveCount(0);
     await expect(page.getByRole('radiogroup', { name: 'Language' })).toHaveCount(0);
-    await expect(page.getByText('This device')).toHaveCount(0);
+    await expect(page.getByText('This device', { exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('main').getByRole('button', { name: 'Log out of Player Hub' }),
     ).toBeVisible();
@@ -816,9 +811,10 @@ test('a picked community scope narrows the active tournaments but keeps deep lin
   });
   await page.addInitScript(() => localStorage.setItem('padel-player-community', 'community:north'));
   await openHub(page, session.access_token);
-  // The tournament is outside the picked community: the Hub hides it and offers its community.
+  // The tournament is outside the picked community: the Hub hides it, and the row of its
+  // community leads to it.
   await expect(page.getByTestId('active-tournament')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Open community' }).click();
+  await page.getByRole('radio', { name: /Open community/ }).click();
   await expect(page.getByTestId('active-tournament')).toHaveCount(1);
   await page.evaluate(() => localStorage.setItem('padel-player-community', 'community:north'));
   await page.goto('/player/matches');
@@ -920,56 +916,59 @@ test('a saved scope the player no longer has falls back to their first community
   );
 });
 
-test('turning notifications off for one tournament keeps the browser subscription for another', async ({
+test('one switch turns notifications on and off for every event of the player', async ({
   page,
   request,
 }) => {
-  const { id } = await createTournament(request, 'mex', `Push toggle ${Date.now()}`);
-  const { session } = await profileFor(request, id, 'Ana', 'push-toggle');
+  const { id } = await createTournament(request, 'mex', `Push switch ${Date.now()}`);
+  const { session } = await profileFor(request, id, 'Ana', 'push-switch');
   // Headless Chromium has no push service, so the subscription itself is a stand-in.
   await page.addInitScript(() => {
     const calls = window as unknown as { unsubscribed: number };
     calls.unsubscribed = 0;
-    PushManager.prototype.getSubscription = async () =>
-      ({
-        unsubscribe: async () => {
-          calls.unsubscribed += 1;
-          return true;
-        },
-      }) as unknown as PushSubscription;
+    const sub = {
+      endpoint: 'https://push.example/switch',
+      toJSON: () => ({
+        endpoint: 'https://push.example/switch',
+        keys: { p256dh: 'a', auth: 'b' },
+      }),
+      unsubscribe: async () => {
+        calls.unsubscribed += 1;
+        return true;
+      },
+    } as unknown as PushSubscription;
+    Notification.requestPermission = async () => 'granted';
+    PushManager.prototype.subscribe = async () => sub;
+    PushManager.prototype.getSubscription = async () => sub;
   });
   const unsubscribed = () =>
     page.evaluate(() => (window as unknown as { unsubscribed: number }).unsubscribed);
   await openHub(page, session.access_token);
-  await page.evaluate((tid) => {
-    localStorage.setItem(`padel-push-${tid}`, '1');
-    localStorage.setItem('padel-push-another-tournament', '1');
-  }, id);
+  // A tournament page had turned them on by itself: the switch covers that one too.
+  await page.evaluate(() => localStorage.setItem('padel-push-another-tournament', '1'));
   await page.goto(`/player/matches/tournament/${id}`);
-  const toggle = page.getByRole('switch', { name: 'Notify me about my matches' });
-  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-  if (!(await toggle.isVisible())) await page.getByText('Notifications', { exact: true }).click();
+  const toggle = page.getByRole('switch', { name: 'Notify me about all my events' });
+  await expect(toggle).not.toBeChecked();
+  const subscribed = page.waitForResponse('**/player-profile/push/subscribe');
+  await toggle.click({ force: true });
+  expect((await subscribed).ok()).toBeTruthy();
+  await expect(toggle).toBeChecked();
+  // The same switch, on Profile.
+  await page.goto('/player/me');
+  await expect(toggle).toBeChecked();
 
   // The server refuses: the browser would still get messages, so the switch stays on.
   await page.route('**/push/unsubscribe', (route) => route.abort());
   await toggle.click({ force: true });
   await expect(toggle).toBeEnabled();
   await expect(toggle).toBeChecked();
+  expect(await unsubscribed()).toBe(0);
   await page.unroute('**/push/unsubscribe');
 
   await toggle.click({ force: true });
   await expect(toggle).not.toBeChecked();
-  await expect(toggle).toBeEnabled();
-  expect(await unsubscribed()).toBe(0);
-
-  // The last tournament with notifications on takes the browser subscription with it.
-  await page.evaluate((tid) => {
-    localStorage.removeItem('padel-push-another-tournament');
-    localStorage.setItem(`padel-push-${tid}`, '1');
-  }, id);
-  await page.reload();
-  if (!(await toggle.isVisible().catch(() => false))) await expect(toggle).toBeAttached();
-  await toggle.click({ force: true });
-  await expect(toggle).not.toBeChecked();
-  await expect.poll(unsubscribed).toBe(1);
+  expect(await unsubscribed()).toBe(1);
+  expect(
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('padel-push-'))),
+  ).toEqual([]);
 });

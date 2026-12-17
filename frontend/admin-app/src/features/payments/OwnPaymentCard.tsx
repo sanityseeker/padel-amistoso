@@ -43,11 +43,15 @@ const methodOptions = (methods: PaymentInfo['methods']) => {
 };
 
 /** A due date in the reader's language. A plain YYYY-MM-DD is a calendar day, read in local time. */
-export const formatDue = (value: string, locale: string) => {
+export const formatDue = (value: string, locale: string, withYear = true) => {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   const date = day ? new Date(+day[1], +day[2] - 1, +day[3]) : new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString(locale, {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+  });
 };
 
 function Copy({ value }: { value: string }) {
@@ -190,7 +194,6 @@ export function OwnPaymentCard({
               </Stack>
               <Copy value={payment.concept} />
             </Group>
-            {unpaid && <AlsoPaidFor players={others} value={alsoFor} onChange={setAlsoFor} />}
             {unpaid && (
               <Select
                 label={tx('Payment method')}
@@ -203,6 +206,7 @@ export function OwnPaymentCard({
                 comboboxProps={{ withinPortal: true }}
               />
             )}
+            {unpaid && <AlsoPaidFor players={others} value={alsoFor} onChange={setAlsoFor} />}
             {unpaid && (
               <Group align="flex-end" wrap="nowrap">
                 <TextInput
@@ -217,6 +221,11 @@ export function OwnPaymentCard({
                   {tx("I've paid")}
                 </Button>
               </Group>
+            )}
+            {unpaid && !method && (
+              <Text size="xs" c="dimmed">
+                {tx('Choose the payment method to report your payment.')}
+              </Text>
             )}
           </>
         )}

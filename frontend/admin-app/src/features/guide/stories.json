@@ -119,9 +119,9 @@
           },
           {
             "text": {
-              "en": "Open [[Profile]]. Turn on notifications for this event. Then your phone tells you when your match is ready.",
-              "es": "Abre [[Profile]]. Activa las notificaciones para este evento. Así tu teléfono te avisa cuando tu partido está listo.",
-              "ru": "Откройте [[Profile]]. Включите уведомления для этого события. Тогда телефон сообщит, когда ваш матч готов."
+              "en": "Open [[Profile]]. Turn on notifications. One switch covers all your events. Then your phone tells you when your match is ready.",
+              "es": "Abre [[Profile]]. Activa las notificaciones. Un solo interruptor cubre todos tus eventos. Así tu teléfono te avisa cuando tu partido está listo.",
+              "ru": "Откройте [[Profile]]. Включите уведомления. Один переключатель действует для всех ваших событий. Тогда телефон сообщит, когда ваш матч готов."
             },
             "shot": "p-profile"
           }
@@ -453,9 +453,9 @@
           },
           {
             "text": {
-              "en": "Open [[Ratings]]. Your rating starts at 1000. It increases when you win and decreases when you lose. A win against a stronger team gives more points.",
-              "es": "Abre [[Ratings]]. Tu ELO empieza en 1000. Sube cuando ganas y baja cuando pierdes. Una victoria contra un equipo más fuerte da más puntos.",
-              "ru": "Откройте [[Ratings]]. Рейтинг начинается с 1000. Он растёт при победе и падает при поражении. Победа над более сильной командой даёт больше очков."
+              "en": "Open [[Stats]]. Your rating starts at 1000. It increases when you win and decreases when you lose. A win against a stronger team gives more points.",
+              "es": "Abre [[Stats]]. Tu ELO empieza en 1000. Sube cuando ganas y baja cuando pierdes. Una victoria contra un equipo más fuerte da más puntos.",
+              "ru": "Откройте [[Stats]]. Рейтинг начинается с 1000. Он растёт при победе и падает при поражении. Победа над более сильной командой даёт больше очков."
             },
             "shot": "s-p-rating"
           }

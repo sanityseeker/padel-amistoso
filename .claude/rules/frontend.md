@@ -29,7 +29,8 @@ in `public-pages.md`.
 - `ui/`: reusable presentational components (`PageHeader`, `Section`, `EmptyState`,
   `EventRow`, `StatusBadge`, `StatTile`, `ResponsiveSheet`/`BottomDrawer`,
   `ConfirmAction`, `CopyField`, `QrSheet`, `ScoreDigits`, `ScoreStepper`,
-  `MutationError`). Look here before you build a new component.
+  `MutationError`, `InfoHeading`). Look here before you build a new component.
+- Keep descriptions on screen short. Put longer explanations behind the info button of `InfoHeading`.
 - `shell/`: the chrome. `AppLayout` (Mantine `AppShell`), `TopBar`, `PagesNav`, bottom nav,
   menu sheet, `SupportFooter` (Ko-fi + GitHub, on every page, keep it), `DisplayMenu`,
   `hashMigration.ts` (maps old `/admin#/...` links at boot and never touches
@@ -62,6 +63,17 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
 - Language, theme and interface size are in `shell/DisplayMenu.tsx` (`amistoso-lang`,
   `amistoso-theme`, `amistoso-ui-scale`).
 
+## Player Hub pages
+
+- Hub: active tournaments, sign-ups, past tournaments, rating. Stats (route `/player/ratings`): trend, career
+  statistics, `ClubStats`, leaderboard, results. Do not put statistics back on the Hub.
+- `ScopePicker` (a row of pills, plus a sheet with the full list when they do not fit) narrows every list. Each pill counts its active tournaments and
+  unpaid fees from `liveEntries`, so the player sees what the picked one hides.
+  The server leaves out a community whose events all belong to the player's listed clubs
+  (`_get_player_communities`). With nothing picked, the Hub opens on a place with a live tournament.
+- The nav dots are worked out in `PlayerLayout` and shared with the phone tab bar through `player/dots.ts`.
+- `HubPushToggle` (all events) is for the Hub, `PushToggle` (one tournament) for the TV page.
+
 ## Dynamic League (Mexicano League in the code)
 
 - In the UI it is a format of its own, never a kind of Mexicano: tile `?type=league` in
@@ -76,8 +88,8 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   translation, `leagueScoreLock` for draft rounds) are in `features/tournaments/league/`.
 - League matches are best of 1 or 3 (`MatchShape.bestOf: 1 | 3`); score entry always has three set rows.
 - Standings (`StandingsTable`) show columns by table width. At phone width a league keeps #, Player, Pts
-  and Pts/M; a session Mexicano keeps Pts (plus Avg when it decides the rank); a group keeps the
-  difference. The other values open in the row details.
+  and Pts/M; a session Mexicano keeps Pts (plus Avg when it decides the rank); a group keeps W–L and the
+  difference that decides the rank (sets, else points). The other values open in the row details.
 - Player League calls ("I can't play", my-availability) go through `leaguePlayerApi` in
   `player/api.ts` with the tournament player token, never the admin token.
 

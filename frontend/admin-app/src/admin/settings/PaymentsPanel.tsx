@@ -53,6 +53,7 @@ export interface PaySettings {
   instructions?: string | null;
   methods?: PayMethod[];
   show_methods?: 'always' | 'after_register';
+  auto_remind?: boolean;
 }
 interface PayRow {
   player_id: string;
@@ -176,6 +177,7 @@ export function PaymentSettingsForm({
   const [show, setShow] = useState<'always' | 'after_register'>(
     data.show_methods ?? 'after_register',
   );
+  const [autoRemind, setAutoRemind] = useState(data.auto_remind ?? true);
   const [methods, setMethods] = useState<PayMethod[]>(data.methods ?? []);
   const [advanced, setAdvanced] = useState(
     () =>
@@ -200,6 +202,7 @@ export function PaymentSettingsForm({
             .filter((m) => m.value.trim() || m.kind === 'cash')
             .map((m) => ({ kind: m.kind, value: m.value, label: m.label?.trim() || null })),
           show_methods: show,
+          auto_remind: autoRemind,
         },
         'PATCH',
       ),
@@ -298,12 +301,18 @@ export function PaymentSettingsForm({
                 onChange={(v) => v && setCurrency(v)}
               />
               <TextInput
-                label={tx('Due date (shown to players only)')}
+                label={tx('Due date')}
                 type="date"
                 value={due ? due.slice(0, 10) : ''}
                 onChange={(e) => setDue(e.currentTarget.value)}
               />
             </SimpleGrid>
+            <Checkbox
+              label={tx('Remind unpaid players the day before the due date')}
+              checked={autoRemind}
+              disabled={!due}
+              onChange={(e) => setAutoRemind(e.currentTarget.checked)}
+            />
             {methods.length > 0 && (
               <Stack gap="xs">
                 <Text size="sm" fw={600}>
@@ -705,7 +714,8 @@ export function PaymentsPanel({
   if (query.error) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   const { settings, rows, summary } = query.data;
   const readOnly = scope === 'lobby' && convertedTo.length > 0;
-  const toRemind = summary.unpaid + summary.reported;
+  // Who reported a payment waits for the organizer: the server does not remind them either.
+  const toRemind = summary.unpaid;
   const active = rows.filter((r) => r.status !== 'refund_due' && r.status !== 'refunded');
   const refunds = rows.filter((r) => r.status === 'refund_due' || r.status === 'refunded');
   const visible = active.filter((r) => filter === 'all' || r.status === filter);
@@ -915,10 +925,9 @@ export function PaymentsPanel({
       <ConfirmAction
         opened={confirmRemind}
         title={tx('Remind unpaid players?')}
-        description={tx(
-          'Sends an e-mail to {value1} players who have not paid or whose payment is not confirmed yet.',
-          { value1: toRemind },
-        )}
+        description={tx('Sends a message to {value1} players who have not paid.', {
+          value1: toRemind,
+        })}
         confirmLabel={tx('Send reminders')}
         loading={remind.isPending}
         error={remind.error}

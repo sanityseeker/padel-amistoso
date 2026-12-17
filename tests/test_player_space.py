@@ -971,6 +971,38 @@ class TestGetPlayerSpace:
         assert res.status_code == 200
         assert [(e["name"], e["elo"], e["matches"]) for e in res.json()["padel"]] == [("Unrostered", 1015, 3)]
 
+    def test_community_is_listed_only_for_events_outside_the_players_clubs(self, client: TestClient) -> None:
+        created = _create_profile(client, name="Club Only", email="club-only@example.com")
+        profile_id = created["profile"]["id"]
+        suffix = uuid.uuid4().hex[:8]
+        community_id, club_id = f"c-only-{suffix}", f"club-only-{suffix}"
+        _insert_community(community_id, "Underlying Community")
+        _insert_club(club_id, community_id, "Only Club")
+
+        def play(name: str, club: str | None) -> None:
+            tid, pid = str(uuid.uuid4()), str(uuid.uuid4())
+            _insert_tournament(tid, name)
+            _insert_player_secret(tid, pid, "Club Only", f"pass-{tid}", f"tok-{tid}", profile_id)
+            with db_mod.get_db() as conn:
+                conn.execute(
+                    "UPDATE tournaments SET community_id = ?, club_id = ? WHERE id = ?", (community_id, club, tid)
+                )
+
+        def listed() -> tuple[set[str], set[str]]:
+            space = client.get("/api/player-profile/space", headers=_headers(created["access_token"])).json()
+            return {c["id"] for c in space["player_communities"]}, {c["id"] for c in space["player_clubs"]}
+
+        play("In the club", club_id)
+        communities, clubs = listed()
+        assert club_id in clubs
+        assert community_id not in communities
+
+        # An event of the community without a club is only reachable through the community.
+        play("Outside the club", None)
+        communities, clubs = listed()
+        assert club_id in clubs
+        assert community_id in communities
+
     def test_dashboard_space_club_scope_uses_club_specific_elo(self, client: TestClient) -> None:
         created = _create_profile(client, name="Club Scoped", email="club-scoped@example.com")
         profile_id = created["profile"]["id"]

@@ -285,6 +285,27 @@ CREATE INDEX IF NOT EXISTS idx_push_sub_tid
 CREATE INDEX IF NOT EXISTS idx_push_sub_endpoint
     ON push_subscriptions (endpoint);
 
+-- One browser of a Player Hub profile: it gets the notifications of every event of the profile.
+CREATE TABLE IF NOT EXISTS profile_push_subscriptions (
+    endpoint           TEXT PRIMARY KEY,
+    profile_id         TEXT NOT NULL,
+    subscription_json  TEXT NOT NULL,
+    created_at         TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_profile_push_sub_profile
+    ON profile_push_subscriptions (profile_id);
+
+-- Automatic payment reminders already sent: one per fee and due date.
+CREATE TABLE IF NOT EXISTS payment_auto_reminders (
+    entity_type        TEXT NOT NULL,
+    entity_id          TEXT NOT NULL,
+    player_id          TEXT NOT NULL,
+    due_at             TEXT NOT NULL,
+    sent_at            TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (entity_type, entity_id, player_id, due_at)
+);
+
 CREATE TABLE IF NOT EXISTS player_elo (
     tournament_id   TEXT    NOT NULL,
     player_id       TEXT    NOT NULL,

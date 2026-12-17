@@ -41,11 +41,13 @@ export function Bracket({
       </Paper>
     );
   const sides = hasLosersSide(matches) ? (['winners', 'losers'] as const) : [undefined];
+  // The address stays the same when the seeding or a result changes, so a new bracket loads a new picture.
+  const revision = matches.map((m) => `${m.id}${m.score ?? ''}`).join();
   return (
     <Stack gap="md" data-testid="bracket">
       {sides.map((side) => (
         <Diagram
-          key={side ?? 'main'}
+          key={`${side ?? 'main'} ${revision}`}
           src={`/api/tournaments/${tid}/${prefix}/playoffs-schema?${schemaQuery(settings, side ? { side } : {})}`}
           alt={side === 'losers' ? tx('Losers', { context: 'bracket' }) : tx('Play-off bracket')}
         />

@@ -427,6 +427,10 @@ class MexicanoLeague(MexicanoTournament):
             for st in (self._stats(pid),)
         }
 
+    def _playoff_points(self) -> dict[str, float]:
+        """League points on the scale of the table, not the per-match pairing estimate."""
+        return {pid: float(points) for pid, points in self._balance_scores().items()}
+
     def _buchholz_score(self, player_id: str) -> float:
         return float(self._stats(player_id).buchholz)
 

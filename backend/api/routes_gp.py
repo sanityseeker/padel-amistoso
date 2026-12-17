@@ -23,6 +23,7 @@ from ..viz import SchemaTheme, render_playoff_schema
 from .helpers import (
     _require_club_join_access,
     stage_progress_payload,
+    bracket_status_payload,
     tournament_winners,
     winners_payload,
     _get_tournament,
@@ -71,6 +72,7 @@ from .player_secret_store import create_secrets_for_tournament
 from .push_events import notify_matches_ready, notify_champion, notify_winners, notify_score_submitted
 from .elo_integration import elo_after_score, elo_finish_tournament, elo_init_tournament
 from .club_elo import get_tournament_display_elos
+from .routes_playoff_start import check_standings, start_errors, start_options
 from .routes_withdrawals import withdraw_unavailable_ids, withdrawal_summaries
 
 router = APIRouter(prefix="/api/tournaments", tags=["group-playoff"])
@@ -205,34 +207,18 @@ async def gp_status(tid: str) -> dict:
     """Return high-level status (phase, number of groups, team mode, champion) for a GP tournament."""
     data = _get_tournament(tid, _GP)
     t: GroupPlayoffTournament = data["tournament"]
-    espejo = t.espejo and t.playoff_bracket is not None
-    bracket = t.playoff_bracket
     return {
         "elo_scope": elo_scope(data),
         "phase": t.phase,
         "num_groups": len(t.groups),
         "team_mode": t.team_mode,
         "double_elimination": t.double_elimination,
-        "espejo": t.espejo,
-        # Oro / Plata split: both brackets exist from the start.
-        "espejo_split": bool(espejo and getattr(bracket, "is_split", False)),
-        # True only for tournaments persisted before the Super Final was removed.
-        "espejo_super_final": bool(espejo and getattr(bracket, "super_final_enabled", False)),
-        "espejo_losers_bracket_seeded": bool(espejo and bracket.losers_bracket is not None),
+        **bracket_status_payload(t),
         "assign_courts": data.get("assign_courts", True),
         "courts": [{"id": c.id, "name": c.name} for c in t.courts],
         "group_names": [g.name for g in t.groups],
         "group_courts": t.group_courts,
         "bracket_courts": t.bracket_courts,
-        **winners_payload(t),
-        # Known as soon as the Winners final is played (before the tournament ends).
-        "winners_champion": [p.name for p in bracket.winners_champion()]
-        if espejo and bracket.winners_champion()
-        else None,
-        # Consolation winner: the Losers Bracket champion.
-        "losers_champion": [p.name for p in bracket.losers_champion()]
-        if espejo and bracket.losers_champion()
-        else None,
         "team_roster": getattr(t, "team_roster", None) or {},
         "withdrawals": withdrawal_summaries(t),
         "withdraw_unavailable_ids": withdraw_unavailable_ids(t),
@@ -437,7 +423,7 @@ async def gp_next_group_round(tid: str, user=Depends(get_current_user)) -> dict:
 async def gp_recommend_playoffs(tid: str) -> dict:
     """Get all group-stage participants ranked for playoff selection."""
     t: GroupPlayoffTournament = _get_tournament(tid, _GP)["tournament"]
-    return {"recommended_participants": t.recommend_playoff_participants()}
+    return {"recommended_participants": t.recommend_playoff_participants(), "top_per_group": t.top_per_group}
 
 
 @router.post("/{tid}/gp/start-playoffs")
@@ -451,26 +437,9 @@ async def gp_start_playoffs(
     async with get_tournament_lock(tid):
         data = _get_tournament(tid, _GP)
         t: GroupPlayoffTournament = data["tournament"]
-        try:
-            t.start_playoffs(
-                advancing_player_ids=req.advancing_player_ids,
-                extra_players=[(ep.name, ep.score) for ep in req.extra_participants]
-                if req.extra_participants
-                else None,
-                double_elimination=req.double_elimination,
-                espejo=req.espejo,
-                playoff_teams=req.playoff_teams,
-                num_winners=req.num_winners,
-                third_place=req.third_place,
-                espejo_split=req.espejo_split,
-                oro_player_ids=req.oro_player_ids,
-                plata_player_ids=req.plata_player_ids,
-                oro_extra_players=[(ep.name, ep.score) for ep in req.oro_extra_participants or []] or None,
-                plata_extra_players=[(ep.name, ep.score) for ep in req.plata_extra_participants or []] or None,
-                plata_third_place=req.plata_third_place,
-            )
-        except (RuntimeError, KeyError, ValueError) as e:
-            raise HTTPException(400, str(e))
+        with start_errors():
+            check_standings(t, req)
+            t.start_playoffs(**start_options(req), external_placement=req.external_placement)
         await save_tournament(tid)
     notify_matches_ready(tid, data, t.pending_playoff_matches())
     return {"phase": t.phase}

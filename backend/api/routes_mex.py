@@ -20,11 +20,17 @@ from ..auth.models import User
 from ..models import Court, EliminationType, InputFormat, MatchStatus, Player, ScoreConfirmation, TournamentType
 from ..tournaments import MexicanoLeague, MexicanoTournament
 from ..tournaments.mexicano.league import RoundInfo, RoundStatus
-from ..tournaments.playoff import bracket_matches
+from ..tournaments.playoff import DoubleEliminationBracket, EspejoParallelBracket, bracket_matches
 from ..viz import SchemaTheme, render_playoff_schema
 from .helpers import (
+    _espejo_schema_target,
+    _is_bye_match,
     _require_club_join_access,
+    _serialize_playoff_matches,
+    bracket_status_payload,
     stage_progress_payload,
+    tournament_winners,
+    winners_payload,
     _get_tournament,
     _serialize_match,
     _build_match_labels,
@@ -73,6 +79,7 @@ from .schemas import (
     UpdateCourtsRequest,
 )
 from .league_alerts import email_organizers_unavailable
+from .routes_playoff_start import check_standings, start_errors, start_options
 from .routes_withdrawals import withdraw_unavailable_ids, withdrawal_summaries
 from .state import (
     _tournament_versions,
@@ -82,7 +89,7 @@ from .state import (
     update_live_stats,
 )
 from .player_secret_store import create_secrets_for_tournament
-from .push_events import notify_matches_ready, notify_champion, notify_score_submitted
+from .push_events import notify_matches_ready, notify_winners, notify_score_submitted
 from .elo_integration import elo_after_score, elo_finish_tournament, elo_init_tournament
 from .club_elo import get_tournament_display_elos
 
@@ -403,8 +410,8 @@ async def mex_status(tid: str, user: User | None = Depends(get_current_user_opti
             }
             for p in t.players
         },
-        "champion": [p.name for p in t.champion()] if t.champion() else None,
-        "double_elimination": hasattr(t.playoff_bracket, "all_matches") if t.playoff_bracket else False,
+        **bracket_status_payload(t),
+        "double_elimination": isinstance(t.playoff_bracket, DoubleEliminationBracket),
         "withdrawals": withdrawal_summaries(t),
         "withdraw_unavailable_ids": withdraw_unavailable_ids(t),
         "sport": data.get("sport", "padel"),
@@ -984,18 +991,18 @@ async def mex_start_playoffs(tid: str, req: StartMexicanoPlayoffsRequest, user=D
     async with get_tournament_lock(tid):
         data = _get_tournament(tid, _MEX)
         t: MexicanoTournament = data["tournament"]
-        try:
-            t.start_playoffs(
-                team_player_ids=req.team_player_ids,
-                n_teams=req.n_teams,
-                double_elimination=req.double_elimination,
-                extra_participants=[ep.model_dump() for ep in req.extra_participants]
-                if req.extra_participants
-                else None,
-                playoff_teams=req.playoff_teams,
-            )
-        except (RuntimeError, ValueError, KeyError) as e:
-            raise HTTPException(400, str(e))
+        with start_errors():
+            if req.advancing_player_ids is not None or req.espejo_split:
+                check_standings(t, req)
+                t.start_planned_playoffs(t.plan_playoffs(**start_options(req)))
+            else:
+                t.start_playoffs(
+                    team_player_ids=req.team_player_ids,
+                    n_teams=req.n_teams,
+                    double_elimination=bool(req.double_elimination),
+                    extra_participants=[ep.model_dump() for ep in req.extra_participants or []] or None,
+                    playoff_teams=req.playoff_teams,
+                )
         await save_tournament(tid)
     notify_matches_ready(tid, data, t.pending_playoff_matches())
     return {"phase": t.phase}
@@ -1051,9 +1058,12 @@ async def mex_playoffs(tid: str, user: User | None = Depends(get_current_user_op
     hidden = schedule_hidden_for(tid, user)
     return {
         "phase": t.phase,
-        "matches": [_serialize_match(m) for m in t.playoff_matches() if not hidden or _visible_match(m)],
-        "pending": [] if hidden else [_serialize_match(m) for m in t.pending_playoff_matches()],
-        "champion": [p.name for p in t.champion()] if t.champion() else None,
+        "matches": _serialize_playoff_matches(
+            t.playoff_bracket,
+            [m for m in t.playoff_matches() if not _is_bye_match(m) and (not hidden or _visible_match(m))],
+        ),
+        "pending": [] if hidden else _serialize_playoff_matches(t.playoff_bracket, t.pending_playoff_matches()),
+        **winners_payload(t),
     }
 
 
@@ -1081,11 +1091,22 @@ async def mex_playoffs_schema(
     if t.playoff_bracket is None:
         raise HTTPException(400, "Play-offs have not started")
 
-    participant_names = [" & ".join(p.name for p in team) for team in t.playoff_bracket.original_teams]
+    active_bracket = t.playoff_bracket
+    if isinstance(active_bracket, EspejoParallelBracket):
+        # Two single-elimination brackets: draw one per ``side``.
+        active_bracket, title = _espejo_schema_target(active_bracket, side, title)
+        drawn_side = None
+    else:
+        # Double elimination splits one combined layout into winners/losers views.
+        drawn_side = side
+    participant_names = [" & ".join(p.name for p in team) for team in active_bracket.original_teams]
     if len(participant_names) < 2:
         raise HTTPException(400, "Need at least 2 participants for play-off schema")
 
-    elim = EliminationType.DOUBLE if hasattr(t.playoff_bracket, "all_matches") else EliminationType.SINGLE
+    double = isinstance(active_bracket, DoubleEliminationBracket)
+    elim = EliminationType.DOUBLE if double else EliminationType.SINGLE
+    num_winners = int(getattr(active_bracket, "num_winners", 1) or 1)
+    third_place = bool(getattr(active_bracket, "third_place", False))
     version = _tournament_versions.get(tid, 0)
     key = _schema_cache_key(
         "mex",
@@ -1102,6 +1123,8 @@ async def mex_playoffs_schema(
         arrow_scale,
         title_font_scale,
         output_scale,
+        num_winners,
+        third_place,
         rounds,
     )
     cached = _schema_cache_get(key)
@@ -1111,9 +1134,9 @@ async def mex_playoffs_schema(
     img = render_playoff_schema(
         participant_names=participant_names,
         elimination=elim,
-        match_labels=_build_match_labels(t.playoff_bracket),
+        match_labels=_build_match_labels(active_bracket),
         title=title,
-        side=side,
+        side=drawn_side,
         fmt=fmt,
         theme=theme,
         box_scale=box_scale,
@@ -1121,6 +1144,8 @@ async def mex_playoffs_schema(
         arrow_scale=arrow_scale,
         title_font_scale=title_font_scale,
         output_scale=output_scale,
+        num_winners=num_winners,
+        third_place=third_place,
         window_rounds=_window_rounds(rounds),
     )
     fmt_out = "svg" if theme == "css" else fmt
@@ -1158,10 +1183,10 @@ async def mex_record_playoff(
         await save_tournament(tid)
         elo_after_score(tid, data, match)
         await update_live_stats(tid)
-    champ = t.champion()
-    if champ:
+    winners = tournament_winners(t)
+    if winners:
         elo_finish_tournament(tid)
-        notify_champion(tid, data, [p.name for p in champ])
+        notify_winners(tid, data, [[p.name for p in team] for team in winners])
     return {"ok": True, "phase": t.phase}
 
 
@@ -1201,10 +1226,10 @@ async def mex_record_playoff_tennis(
         await save_tournament(tid)
         elo_after_score(tid, data, match)
         await update_live_stats(tid)
-    champ = t.champion()
-    if champ:
+    winners = tournament_winners(t)
+    if winners:
         elo_finish_tournament(tid)
-        notify_champion(tid, data, [p.name for p in champ])
+        notify_winners(tid, data, [[p.name for p in team] for team in winners])
     return {
         "ok": True,
         "phase": t.phase,

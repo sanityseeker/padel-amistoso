@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
 from ..models import Court, GPPhase, Match, MatchStatus, Player, reset_match_result
 from .errors import MatchClearBlocked, WithdrawalBlocked
@@ -32,11 +34,71 @@ from .playoff import (
     EspejoSplitBracket,
     SingleEliminationBracket,
     bracket_matches,
-    validate_num_winners,
+    bracket_winners,
+)
+from .playoff_start import (
+    ExternalEntry,
+    Externals,
+    PlayoffBracket,
+    PlayoffPlan,
+    SeedInfo,
+    SeedingMixin,
+    apply_order,
+    build_bracket,
+    check_split_options,
+    check_split_players,
+    check_split_side,
+    compose_teams,
 )
 
 
-class GroupPlayoffTournament:
+@dataclass
+class _SeedPool:
+    """Everything the seeding needs to know about the people who may enter."""
+
+    players: dict[str, Player]
+    scores: dict[str, tuple[float, float, float, float]]
+    rank: dict[str, int]
+    group: dict[str, int]
+    externals: dict[str, float] = field(default_factory=dict)
+    ids_by_placeholder: dict[str, str] = field(default_factory=dict)
+
+    def add_externals(self, entries: Externals) -> list[Player]:
+        """Create the players; the score counts as group wins."""
+        added: list[Player] = []
+        for raw in entries or []:
+            entry = ExternalEntry(*raw)
+            player = Player(name=entry.name)
+            added.append(player)
+            self.players[player.id] = player
+            self.scores[player.id] = (float(entry.score), 0.0, 0.0, 0.0)
+            self.externals[player.id] = float(entry.score)
+            if entry.placeholder_id:
+                if entry.placeholder_id in self.ids_by_placeholder or entry.placeholder_id in self.players:
+                    raise ValueError("External participant ids must be unique")
+                self.ids_by_placeholder[entry.placeholder_id] = player.id
+        return added
+
+    def resolve(self, ids: list[str]) -> list[str]:
+        return [self.ids_by_placeholder.get(pid, pid) for pid in ids]
+
+    def place_by_score(self, players: list[Player]) -> None:
+        """Rank each external right above the first group entry with fewer wins.
+
+        Entries are compared in seed order.  When nobody has fewer wins the
+        external keeps the default rank and stays last.
+        """
+        group_players = [p for p in players if p.id in self.rank and p.id not in self.externals]
+        group_players.sort(key=lambda p: (self.rank[p.id], *(-x for x in self.scores[p.id])))
+        for p in players:
+            if p.id not in self.externals:
+                continue
+            below = next((g for g in group_players if self.scores[g.id][0] < self.externals[p.id]), None)
+            if below is not None:
+                self.rank[p.id] = self.rank[below.id]
+
+
+class GroupPlayoffTournament(SeedingMixin):
     # Preferred courts (court names) per group name and per Espejo side
     # ("winners" / "losers").  Class defaults cover older pickles; always
     # replace these dicts, never mutate them in place.
@@ -486,10 +548,43 @@ class GroupPlayoffTournament:
         )
         return ranked
 
+    def _standings_rows(self) -> list[dict]:
+        return self.recommend_playoff_participants()
+
+    def seed_info(self) -> dict[str, SeedInfo]:
+        return {
+            row["player_id"]: SeedInfo(group=row["group"], group_rank=row["group_rank"], wins=row["wins"])
+            for row in self.recommend_playoff_participants()
+        }
+
     def start_playoffs(
         self,
         advancing_player_ids: list[str] | None = None,
-        extra_players: list[tuple[str, float]] | None = None,
+        extra_players: Externals = None,
+        **options: Any,
+    ) -> None:
+        """Seed the play-off bracket from the group results and start the play-offs.
+
+        Takes the arguments of :meth:`plan_playoffs`.  On any error the
+        tournament is left untouched, so the organiser can retry.
+        """
+        plan = self.plan_playoffs(advancing_player_ids, extra_players, **options)
+        self.double_elimination = plan.double_elimination
+        self._espejo = isinstance(plan.bracket, EspejoParallelBracket)
+        self.playoff_externals = plan.external_scores
+        self._phase = GPPhase.PLAYOFFS
+        self._install_bracket(plan.bracket)
+
+    def _install_bracket(self, bracket: PlayoffBracket) -> None:
+        self.playoff_bracket = bracket
+        live_courts.clear_plan(self.playoff_matches())
+        self.refill_playoff_courts()
+
+    def plan_playoffs(
+        self,
+        advancing_player_ids: list[str] | None = None,
+        extra_players: Externals = None,
+        *,
         double_elimination: bool | None = None,
         espejo: bool = False,
         playoff_teams: list[list[str]] | None = None,
@@ -498,11 +593,15 @@ class GroupPlayoffTournament:
         espejo_split: bool = False,
         oro_player_ids: list[str] | None = None,
         plata_player_ids: list[str] | None = None,
-        oro_extra_players: list[tuple[str, float]] | None = None,
-        plata_extra_players: list[tuple[str, float]] | None = None,
+        oro_extra_players: Externals = None,
+        plata_extra_players: Externals = None,
         plata_third_place: bool = False,
-    ) -> None:
-        """Seed the play‑off bracket from group results.
+        external_placement: Literal["last", "score"] = "last",
+        seed_order: list[list[str]] | None = None,
+        oro_seed_order: list[list[str]] | None = None,
+        plata_seed_order: list[list[str]] | None = None,
+    ) -> PlayoffPlan:
+        """Build the play-off bracket without changing the tournament.
 
         In **individual mode** (``team_mode=False``), advancing players
         are paired into balanced teams of 2 using the fold method (best
@@ -518,26 +617,20 @@ class GroupPlayoffTournament:
         pairing and allows composing teams for the playoff bracket
         regardless of the tournament's ``team_mode``.
 
-        All teams (or individual-mode formed pairs) are sorted by
-        combined score descending before seeding into the bracket so
-        that the strongest team gets seed #1.
-
         Parameters
         ----------
         advancing_player_ids : list[str] | None
             Manually chosen player IDs from the group stage.  If ``None``,
             the top ``top_per_group`` players per group are selected
             automatically.
-        extra_players : list[tuple[str, float]] | None
-            External participants as ``(name, score)`` tuples.  The
-            score is used for seeding alongside group-stage participants.
+        extra_players : Externals
+            External participants as ``(name, score[, placeholder_id])``.
+            The score is compared with group wins.
         double_elimination : bool | None
             Override the tournament-level setting.  ``None`` keeps the
             value from ``__init__``.
         playoff_teams : list[list[str]] | None
-            Pre-composed teams as lists of player IDs.  When provided,
-            the bracket uses these teams directly instead of automatic
-            pairing.
+            Pre-composed teams as lists of player IDs (or placeholder ids).
         num_winners : int
             Number of equal winners (single elimination only; 1 = classic
             champion).  Validated against the formed team count.
@@ -551,11 +644,17 @@ class GroupPlayoffTournament:
             ids in neither list are excluded.  ``advancing_player_ids``,
             ``extra_players``, ``playoff_teams``, ``double_elimination`` and
             ``num_winners != 1`` are rejected in this mode.
-        oro_extra_players / plata_extra_players : list[tuple[str, float]] | None
+        oro_extra_players / plata_extra_players
             Split mode only: external participants of the Oro / Plata
-            bracket, ``(name, score)`` like ``extra_players``.
+            bracket, like ``extra_players``.
         plata_third_place : bool
             Optional 3rd-place match in the Plata bracket (split mode only).
+        external_placement : "last" | "score"
+            ``last`` seeds externals after every group entry.  ``score`` puts
+            them above the first entry with fewer group wins than their score.
+        seed_order / oro_seed_order / plata_seed_order : list[list[str]] | None
+            The organiser's own order of the entries (member ids, best seed
+            first).  It is used as given: no sorting, no group separation.
         """
         if self._phase != GPPhase.GROUPS:
             raise RuntimeError("Must be in group phase to start play‑offs")
@@ -571,285 +670,166 @@ class GroupPlayoffTournament:
             ]
         )
 
+        pool = self._seed_pool()
+        by_score = external_placement == "score"
+        bracket: PlayoffBracket
         if espejo_split:
-            self._start_split_playoffs(
-                oro_player_ids=oro_player_ids,
-                plata_player_ids=plata_player_ids,
-                oro_extra_players=oro_extra_players,
-                plata_extra_players=plata_extra_players,
+            check_split_options(
                 advancing_player_ids=advancing_player_ids,
                 extra_players=extra_players,
-                double_elimination=double_elimination,
                 playoff_teams=playoff_teams,
+                double_elimination=double_elimination,
                 num_winners=num_winners,
-                third_place=third_place,
-                plata_third_place=plata_third_place,
+                seed_order=seed_order,
             )
-            return
-        if oro_player_ids or plata_player_ids or oro_extra_players or plata_extra_players or plata_third_place:
+            oro_ids = list(oro_player_ids or [])
+            plata_ids = list(plata_player_ids or [])
+            check_split_players(oro_ids, plata_ids)
+            for pid in (*oro_ids, *plata_ids):
+                if pid not in pool.group:
+                    raise KeyError(f"Player {pid} is not a group participant")
+            upper = self._split_side("Oro", oro_ids, oro_extra_players, third_place, pool, by_score, oro_seed_order)
+            lower = self._split_side(
+                "Plata", plata_ids, plata_extra_players, plata_third_place, pool, by_score, plata_seed_order
+            )
+            bracket = EspejoSplitBracket(upper, lower, third_place=third_place, lower_third_place=plata_third_place)
+            return self._plan_of(bracket, pool, double=self.double_elimination)
+
+        if (
+            oro_player_ids
+            or plata_player_ids
+            or oro_extra_players
+            or plata_extra_players
+            or plata_third_place
+            or oro_seed_order is not None
+            or plata_seed_order is not None
+        ):
             raise RuntimeError("Oro/Plata options require the split Espejo mode")
 
-        prev_double_elimination = self.double_elimination
-        prev_espejo = getattr(self, "_espejo", False)
-        if double_elimination is not None:
-            self.double_elimination = double_elimination
-        self._espejo = espejo
-
-        # Build player lookup from group-stage participants
-        player_map: dict[str, Player] = {p.id: p for p in self.players}
-
-        # For automatic selection, track which group each player came from.
-        player_group_index: dict[str, int] = {}
+        double = self.double_elimination if double_elimination is None else double_elimination
         if advancing_player_ids is not None:
             if len(set(advancing_player_ids)) != len(advancing_player_ids):
                 raise RuntimeError("Advancing player IDs must be unique")
-            advancing: list[Player] = []
             for pid in advancing_player_ids:
-                if pid not in player_map:
+                if pid not in pool.players:
                     raise KeyError(f"Player {pid} not found in tournament")
-                advancing.append(player_map[pid])
-            # Best-effort group lookup for manually supplied IDs.
-            for g_idx, g in enumerate(self.groups):
-                for p in g.players:
-                    if p.id in {pid for pid in advancing_player_ids}:
-                        player_group_index[p.id] = g_idx
+            advancing = [pool.players[pid] for pid in advancing_player_ids]
         else:
-            advancing = []
-            for g_idx, g in enumerate(self.groups):
-                for p in g.top_players(self.top_per_group):
-                    advancing.append(p)
-                    player_group_index[p.id] = g_idx
-
-        # Aggregate scores for seeding (wins, sets_diff, point_diff, points_for)
-        scores = self._player_scores()
-
-        # Rank of each player within their group (1 = 1st place).
-        # External participants default to 999 (placed after all group-stage players).
-        player_rank: dict[str, int] = {}
-        for g in self.groups:
-            for rank_idx, row in enumerate(g.standings(), start=1):
-                player_rank[row.player.id] = rank_idx
-
-        # Add external participants
-        if extra_players:
-            for name, ext_score in extra_players:
-                p = Player(name=name)
-                advancing.append(p)
-                player_map[p.id] = p
-                # External score is treated as wins for seeding
-                scores[p.id] = (float(ext_score), 0.0, 0.0, 0.0)
-
+            advancing = [p for g in self.groups for p in g.top_players(self.top_per_group)]
+        advancing += pool.add_externals(extra_players)
         if len(advancing) < 2:
             raise RuntimeError("Need at least 2 participants to start play‑offs")
 
         teams = self._form_seeded_teams(
-            advancing,
-            scores=scores,
-            player_rank=player_rank,
-            player_group_index=player_group_index,
-            player_map=player_map,
-            playoff_teams=playoff_teams,
+            advancing, pool=pool, by_score=by_score, playoff_teams=playoff_teams, order=seed_order
         )
-
-        try:
-            if num_winners != 1 and (espejo or self.double_elimination):
-                raise ValueError("Multiple winners are only supported for single-elimination brackets")
-            if third_place and self.double_elimination and not espejo:
-                raise ValueError("A 3rd-place match is not supported for double elimination")
-            if num_winners != 1 or third_place:
-                validate_num_winners(len(teams), num_winners, third_place)
-        except ValueError:
-            # Leave the tournament untouched so the organiser can retry with other options.
-            self.double_elimination = prev_double_elimination
-            self._espejo = prev_espejo
-            raise
-
-        if espejo:
-            self.playoff_bracket = EspejoParallelBracket(teams, third_place=third_place)
-        elif self.double_elimination:
-            self.playoff_bracket = DoubleEliminationBracket(teams, courts=self.courts)
-        else:
-            self.playoff_bracket = SingleEliminationBracket(teams, num_winners=num_winners, third_place=third_place)
-
-        self._phase = GPPhase.PLAYOFFS
-        live_courts.clear_plan(self.playoff_matches())
-        self.refill_playoff_courts()
-
-    def _start_split_playoffs(
-        self,
-        *,
-        oro_player_ids: list[str] | None,
-        plata_player_ids: list[str] | None,
-        oro_extra_players: list[tuple[str, float]] | None,
-        plata_extra_players: list[tuple[str, float]] | None,
-        advancing_player_ids: list[str] | None,
-        extra_players: list[tuple[str, float]] | None,
-        double_elimination: bool | None,
-        playoff_teams: list[list[str]] | None,
-        num_winners: int,
-        third_place: bool,
-        plata_third_place: bool,
-    ) -> None:
-        """Start the Oro / Plata Espejo.  Leaves the tournament untouched on any error."""
-        if advancing_player_ids is not None:
-            raise RuntimeError("advancing_player_ids cannot be combined with the Oro/Plata split; use oro/plata lists")
-        if extra_players:
-            raise RuntimeError("Use per-bracket external participants (Oro / Plata) in the split")
-        if playoff_teams is not None:
-            raise RuntimeError("Pre-composed playoff teams are not supported in the Oro/Plata split")
-        if double_elimination:
-            raise ValueError("Double elimination is not supported in the Oro/Plata split")
-        if num_winners != 1:
-            raise ValueError("Multiple winners are not supported in the Oro/Plata split")
-
-        oro_ids = list(oro_player_ids or [])
-        plata_ids = list(plata_player_ids or [])
-        if len(set(oro_ids)) != len(oro_ids) or len(set(plata_ids)) != len(plata_ids):
-            raise RuntimeError("Oro/Plata player IDs must be unique")
-        overlap = set(oro_ids) & set(plata_ids)
-        if overlap:
-            raise RuntimeError("A player cannot be in both the Oro and Plata brackets")
-
-        player_map: dict[str, Player] = {p.id: p for p in self.players}
-        group_of: dict[str, int] = {}
-        for g_idx, g in enumerate(self.groups):
-            for p in g.players:
-                group_of[p.id] = g_idx
-        for pid in (*oro_ids, *plata_ids):
-            if pid not in player_map or pid not in group_of:
-                raise KeyError(f"Player {pid} is not a group participant")
-
-        scores = self._player_scores()
-        player_rank: dict[str, int] = {}
-        for g in self.groups:
-            for rank_idx, row in enumerate(g.standings(), start=1):
-                player_rank[row.player.id] = rank_idx
-
-        brackets: list[tuple[str, list[str], list[tuple[str, float]], bool]] = [
-            ("Oro", oro_ids, list(oro_extra_players or []), third_place),
-            ("Plata", plata_ids, list(plata_extra_players or []), plata_third_place),
-        ]
-        seeded: list[list[list[Player]]] = []
-        for label, ids, extras, want_third in brackets:
-            players = [player_map[pid] for pid in ids]
-            # External participants: score seeds as wins, rank defaults to last (999).
-            for name, ext_score in extras:
-                ext = Player(name=name)
-                players.append(ext)
-                player_map[ext.id] = ext
-                scores[ext.id] = (float(ext_score), 0.0, 0.0, 0.0)
-            if not self.team_mode and len(players) % 2 != 0:
-                raise RuntimeError(
-                    f"{label} bracket needs an even number of players to form teams (got {len(players)})"
-                )
-            teams = self._form_seeded_teams(
-                players,
-                scores=scores,
-                player_rank=player_rank,
-                player_group_index={pid: group_of[pid] for pid in ids},
-                player_map=player_map,
-            )
-            if len(teams) < 2:
-                raise RuntimeError(f"{label} bracket needs at least 2 teams (got {len(teams)})")
-            if want_third:
-                try:
-                    validate_num_winners(len(teams), 1, True)
-                except ValueError as exc:
-                    raise ValueError(f"{label} bracket: {exc}") from exc
-            seeded.append(teams)
-
-        self._espejo = True
-        self.playoff_bracket = EspejoSplitBracket(
-            seeded[0],
-            seeded[1],
+        bracket = build_bracket(
+            teams,
+            double_elimination=double,
+            espejo=espejo,
+            num_winners=num_winners,
             third_place=third_place,
-            lower_third_place=plata_third_place,
+            courts=self.courts,
         )
-        self._phase = GPPhase.PLAYOFFS
-        self.refill_playoff_courts()
+        return self._plan_of(bracket, pool, double=double)
+
+    @staticmethod
+    def _plan_of(bracket: PlayoffBracket, pool: _SeedPool, *, double: bool) -> PlayoffPlan:
+        return PlayoffPlan(
+            bracket=bracket,
+            double_elimination=double,
+            external_scores=pool.externals,
+            placeholders={pid: placeholder for placeholder, pid in pool.ids_by_placeholder.items()},
+        )
+
+    def _seed_pool(self) -> _SeedPool:
+        """Group participants with their standings (wins, sets_diff, point_diff, points_for) and group rank."""
+        return _SeedPool(
+            players={p.id: p for p in self.players},
+            scores=self._player_scores(),
+            rank={row.player.id: i for g in self.groups for i, row in enumerate(g.standings(), start=1)},
+            group={p.id: i for i, g in enumerate(self.groups) for p in g.players},
+        )
+
+    def _split_side(
+        self,
+        label: str,
+        ids: list[str],
+        extras: Externals,
+        want_third: bool,
+        pool: _SeedPool,
+        by_score: bool,
+        order: list[list[str]] | None,
+    ) -> list[list[Player]]:
+        """Seeded entries of the Oro or Plata bracket."""
+        players = [pool.players[pid] for pid in ids] + pool.add_externals(extras)
+        if not self.team_mode and len(players) % 2 != 0:
+            raise RuntimeError(f"{label} bracket needs an even number of players to form teams (got {len(players)})")
+        teams = self._form_seeded_teams(players, pool=pool, by_score=by_score, order=order)
+        check_split_side(label, teams, want_third)
+        return teams
 
     def _form_seeded_teams(
         self,
         advancing: list[Player],
         *,
-        scores: dict[str, tuple[float, float, float, float]],
-        player_rank: dict[str, int],
-        player_group_index: dict[str, int],
-        player_map: dict[str, Player],
+        pool: _SeedPool,
+        by_score: bool,
         playoff_teams: list[list[str]] | None = None,
+        order: list[list[str]] | None = None,
     ) -> list[list[Player]]:
         """Turn *advancing* players into a seeded list of bracket entries (best seed first).
 
         Seed key: best group rank, then wins, sets_diff, point_diff, points_for.
         Multiple groups use group-diversity seeding so Round-1 opponents come
         from different groups.  Individual mode pairs players with the fold
-        method; team mode (or *playoff_teams*) uses entries as given.
+        method; team mode (or *playoff_teams*) uses entries as given.  An
+        explicit *order* replaces the seeding, not the team formation.
         """
+        if by_score:
+            pool.place_by_score(advancing)
 
-        def _seed_key(team: list[Player]) -> tuple[float, float, float, float, float]:
-            """Sort key for bracket seeding (higher = better).
+        if playoff_teams is not None:
+            teams = compose_teams([pool.resolve(ids) for ids in playoff_teams], pool.players)
+        elif self.team_mode:
+            # In team mode each advancing entry IS a team already.
+            teams = [[p] for p in advancing]
+        else:
+            # Individual mode: form balanced teams of 2 using group-stage wins.
+            if len(advancing) % 2 != 0:
+                raise RuntimeError(f"Need an even number of advancing players to form teams (got {len(advancing)})")
+            teams = pairing_mod.form_playoff_teams(advancing, {pid: s[0] for pid, s in pool.scores.items()})
 
-            Primary criterion: best group position (1st > 2nd > …).
-            Tiebreakers: wins → sets_diff → point_diff → points_for.
-            """
-            combined = [scores.get(p.id, (0.0, 0.0, 0.0, 0.0)) for p in team]
-            best_rank = min((player_rank.get(p.id, 999) for p in team), default=999)
+        if order is not None:
+            return apply_order(teams, [pool.resolve(ids) for ids in order])
+
+        def _seed_key(team: list[Player]) -> tuple[float, ...]:
+            """Sort key for bracket seeding (higher = better)."""
+            combined = [pool.scores.get(p.id, (0.0, 0.0, 0.0, 0.0)) for p in team]
+            best_rank = min((pool.rank.get(p.id, 999) for p in team), default=999)
+            # Equal wins: the entry that played the groups goes first.
+            external = by_score and any(p.id in pool.externals for p in team)
             return (
                 -float(best_rank),
                 sum(c[0] for c in combined),
+                -float(external),
                 sum(c[1] for c in combined),
                 sum(c[2] for c in combined),
                 sum(c[3] for c in combined),
             )
 
-        def _team_group(team: list[Player]) -> int:
-            """Return the group index of the first player in the team, or -1."""
-            for p in team:
-                if p.id in player_group_index:
-                    return player_group_index[p.id]
-            return -1
+        if self.num_groups <= 1:
+            return sorted(teams, key=lambda t: tuple(-x for x in _seed_key(t)))
 
-        if playoff_teams is not None:
-            # Pre-composed teams override automatic pairing.
-            teams = []
-            for member_ids in playoff_teams:
-                team_members = []
-                for pid in member_ids:
-                    if pid not in player_map:
-                        raise KeyError(f"Player {pid} not found in tournament")
-                    team_members.append(player_map[pid])
-                teams.append(team_members)
-            # Apply group-diversity seeding when multiple groups exist.
-            if self.num_groups > 1:
-                group_ids = [_team_group(t) for t in teams]
-                teams = pairing_mod.seed_with_group_diversity(teams, group_ids, _seed_key)
-            else:
-                teams.sort(key=lambda t: tuple(-x for x in _seed_key(t)))
-        elif self.team_mode:
-            # In team mode each advancing entry IS a team already.
-            # Build teams, then apply group-diversity seeding when multiple
-            # groups exist so first-round opponents come from different groups.
-            raw_teams = [[p] for p in advancing]
-            if self.num_groups > 1:
-                group_ids = [_team_group(t) for t in raw_teams]
-                teams = pairing_mod.seed_with_group_diversity(raw_teams, group_ids, _seed_key)
-            else:
-                teams = sorted(raw_teams, key=lambda t: tuple(-x for x in _seed_key(t)))
-        else:
-            # Individual mode: form balanced teams of 2 using group-stage scores.
-            if len(advancing) % 2 != 0:
-                raise RuntimeError(f"Need an even number of advancing players to form teams (got {len(advancing)})")
-            # form_playoff_teams uses a flat score for fold-pairing
-            flat_scores = {pid: s[0] for pid, s in scores.items()}
-            teams = pairing_mod.form_playoff_teams(advancing, flat_scores)
-            # Apply group-diversity seeding when multiple groups exist.
-            if self.num_groups > 1:
-                group_ids = [_team_group(t) for t in teams]
-                teams = pairing_mod.seed_with_group_diversity(teams, group_ids, _seed_key)
-            else:
-                # Sort formed teams by combined standings for proper bracket seeding.
-                teams.sort(key=lambda t: tuple(-x for x in _seed_key(t)))
-        return teams
+        def _team_group(index: int, team: list[Player]) -> int:
+            """Group of the first member who played one; externals have no group in common."""
+            group = next((pool.group[p.id] for p in team if p.id in pool.group), None)
+            if group is not None:
+                return group
+            return -2 - index if by_score else -1
+
+        group_ids = [_team_group(i, t) for i, t in enumerate(teams)]
+        return pairing_mod.seed_with_group_diversity(teams, group_ids, _seed_key)
 
     def playoff_matches(self) -> list[Match]:
         if self.playoff_bracket is None:
@@ -1081,13 +1061,7 @@ class GroupPlayoffTournament:
 
     def winners(self) -> list[list[Player]] | None:
         """All (equal) winners once the play-offs are fully decided, else ``None``."""
-        bracket = self.playoff_bracket
-        if bracket is None:
-            return None
-        if isinstance(bracket, SingleEliminationBracket):
-            return bracket.winners()
-        champ = bracket.champion()
-        return [champ] if champ else None
+        return bracket_winners(self.playoff_bracket) if self.playoff_bracket is not None else None
 
     def champion(self) -> list[Player] | None:
         """Single winner (``None`` while undecided and always ``None`` with several winners)."""

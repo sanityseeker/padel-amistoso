@@ -119,7 +119,8 @@ test('Group + Play-offs: groups, bracket advancement, final, champion and a rati
   await page.getByRole('button', { name: 'Start play-offs' }).click();
   const dialog = page.getByRole('dialog', { name: 'Start the play-offs?' });
   await expect(dialog.getByRole('radio', { name: 'Single elimination' })).toBeChecked();
-  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('button', { name: 'Next: seeding' }).click();
+  await dialog.getByRole('button', { name: 'Start play-offs' }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(async () => (await statusOf(request, id, 'gp')).phase).toBe('playoffs');
 

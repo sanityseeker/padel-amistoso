@@ -166,6 +166,10 @@ def merge_hub_profile_data(conn: sqlite3.Connection, primary_id: str, secondary_
         "UPDATE participation_claims SET profile_id = ? WHERE profile_id = ?",
         (primary_id, secondary_id),
     )
+    conn.execute(
+        "UPDATE profile_push_subscriptions SET profile_id = ? WHERE profile_id = ?",
+        (primary_id, secondary_id),
+    )
     conn.execute("DELETE FROM player_tournament_path_cache WHERE profile_id = ?", (secondary_id,))
     reassign_profile_data(conn, primary_id, secondary_id)
 

@@ -22,6 +22,7 @@ exports — see ``tests/test_payments.py``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,7 +39,16 @@ from ..email import (
 from . import payments_store as store
 from . import player_secret_store as _pss
 from .db import get_db
-from .player_delivery import PlayerDelivery, any_channel_configured, ensure_can_send
+from .player_delivery import (
+    DeliveryCounts,
+    PlayerDelivery,
+    any_channel_configured,
+    clip_push,
+    ensure_can_send,
+    hub_lobby_url,
+)
+from .push import get_profile_subscriptions, is_push_available, send_push_to_profile
+from .push_events import notify_lobby_payment_confirmed, notify_payment_confirmed
 from .helpers import _require_editor_access
 from .player_secret_store import lookup_registrant_by_passphrase, lookup_registrant_by_token
 from .routes_crud import _get_email_settings as _get_tournament_email_settings
@@ -70,8 +80,6 @@ from .schemas import (
 from .state import _tournaments
 
 router = APIRouter(tags=["payments"])
-
-_ACTIVE_REMINDER_STATUSES = ("unpaid", "reported")
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -133,6 +141,8 @@ def _registration_participants(reg_id: str) -> list[store.Participant]:
 
 def _apply_settings_patch(current: PaymentSettings, req: PaymentSettingsPatch) -> PaymentSettings:
     merged = {**current.model_dump(), **req.model_dump(exclude_none=True)}
+    if "due_at" in req.model_fields_set:
+        merged["due_at"] = req.due_at or None  # an explicit null clears the date
     merged["currency"] = str(merged["currency"]).upper()
     return PaymentSettings(**merged)
 
@@ -276,13 +286,19 @@ def _patch_payment(
     )
 
 
+def _just_paid(before: store.PaymentRecord | None, after: PaymentRowOut) -> bool:
+    """The organizer has just marked the fee as paid (not an edit of a row that already was)."""
+    return after.status == "paid" and (before is None or before.status != "paid")
+
+
 @router.patch("/api/registrations/{rid}/payments/{player_id}", response_model=PaymentRowOut)
 async def patch_registration_payment(
     rid: str, player_id: str, req: PaymentPatchIn, user: User = Depends(get_current_user)
 ) -> PaymentRowOut:
     reg = _get_registration(rid)
     _require_registration_editor(reg, user)
-    return _patch_payment(
+    before = store.effective_row("registration", reg["id"], player_id)
+    out = _patch_payment(
         "registration",
         reg["id"],
         reg["name"],
@@ -291,6 +307,13 @@ async def patch_registration_payment(
         req,
         user.username,
     )
+    if _just_paid(before, out):
+        registrant = next((r for r in _get_registrants(reg["id"]) if r["player_id"] == player_id), None)
+        if registrant and registrant.get("profile_id"):
+            notify_lobby_payment_confirmed(
+                reg["id"], reg["name"], registrant["profile_id"], registrant.get("lang") or "en"
+            )
+    return out
 
 
 @router.patch("/api/tournaments/{tid}/payments/{player_id}", response_model=PaymentRowOut)
@@ -299,7 +322,8 @@ async def patch_tournament_payment(
 ) -> PaymentRowOut:
     _require_editor_access(tid, user)
     data = _tournament_or_404(tid)
-    return _patch_payment(
+    before = store.effective_row("tournament", tid, player_id)
+    out = _patch_payment(
         "tournament",
         tid,
         data["name"],
@@ -308,38 +332,41 @@ async def patch_tournament_payment(
         req,
         user.username,
     )
+    if _just_paid(before, out):
+        notify_payment_confirmed(tid, data, player_id)
+    return out
 
 
 # ────────────────────────────────────────────────────────────────────────────
-# Reminder emails
+# Reminders
 # ────────────────────────────────────────────────────────────────────────────
 
 
 def _pending_rows(listing: PaymentsListOut) -> list[PaymentRowOut]:
-    return [r for r in listing.rows if r.status in _ACTIVE_REMINDER_STATUSES]
+    return [r for r in listing.rows if r.status == "unpaid"]
 
 
-@router.post("/api/registrations/{rid}/payments/remind-unpaid", response_model=RemindUnpaidOut)
-async def remind_unpaid_registration(
-    rid: str,
-    request: Request,
-    req: RemindUnpaidIn | None = None,
-    user: User = Depends(get_current_user),
-) -> RemindUnpaidOut:
-    """Email every unpaid/reported registrant the amount, methods and concept."""
-    if not email_is_configured():
-        raise HTTPException(400, "Email is not configured on this server")
-    client_ip = _client_ip(request)
-    _email_send_rate_limiter.check(client_ip, "Too many email send attempts — try again later")
-    _email_send_rate_limiter.record(client_ip)
+RowFilter = Callable[[PaymentRowOut], bool]
+"""Keeps a pending row of a reminder run; called last, only for a player who can be reached."""
 
-    reg = _get_registration(rid)
-    _require_registration_editor(reg, user)
+
+def _outcome(counts: DeliveryCounts, unreachable: list[str]) -> RemindUnpaidOut:
+    return RemindUnpaidOut(
+        sent=counts.sent,
+        pushed=counts.pushed,
+        failed=counts.failed,
+        skipped=len(unreachable),
+        unreachable=unreachable,
+    )
+
+
+async def remind_lobby(reg: dict, req: RemindUnpaidIn | None = None, keep: RowFilter | None = None) -> RemindUnpaidOut:
+    """Send the unpaid players of a lobby the amount, methods and concept.
+
+    By email, and as a notification to Hub players who have them on.
+    """
     reg_id = reg["id"]
     settings = store.get_registration_payment_settings(reg)
-    if settings.fee_cents <= 0:
-        raise HTTPException(400, "No fee configured for this lobby")
-
     registrants = {r["player_id"]: r for r in _get_registrants(reg_id)}
     listing = store.build_listing(
         "registration",
@@ -349,18 +376,36 @@ async def remind_unpaid_registration(
         settings=settings,
     )
     es = _get_reg_email_settings(reg)
+    mail_on = email_is_configured()
+    counts = DeliveryCounts()
     jobs: list[tuple[str, str, str]] = []
     unreachable: list[str] = []
     for row in _pending_rows(listing):
         registrant = registrants.get(row.player_id)
         email = (registrant or {}).get("email") or row.email
-        if not registrant or not email or not is_valid_email(email):
+        by_email = mail_on and bool(email) and is_valid_email(email)
+        profile_id = (registrant or {}).get("profile_id")
+        by_push = bool(profile_id) and is_push_available() and bool(get_profile_subscriptions(profile_id))
+        if not registrant or not (by_email or by_push):
             unreachable.append(row.player_name)
             continue
-        lang = registrant.get("lang", "en")
+        if keep and not keep(row):
+            continue
+        lang = registrant.get("lang") or "en"
         message = (req.message if req and req.message else None) or store.reminder_message(
             settings, concept=row.concept, entity_name=reg["name"], lang=lang
         )
+        if by_push:
+            send_push_to_profile(
+                profile_id,
+                title=reg["name"],
+                body=clip_push(message),
+                url=hub_lobby_url(reg_id),
+                tag=f"{reg_id}-payment-reminder",
+            )
+            counts.pushed += 1
+        if not by_email:
+            continue
         subject, body = render_organizer_message_email(
             lobby_name=reg["name"],
             player_name=row.player_name,
@@ -374,29 +419,16 @@ async def remind_unpaid_registration(
         if req and req.subject:
             subject = req.subject
         jobs.append((email, subject, body))
-    sent, failed = await _send_emails_bounded(jobs, es)
-    return RemindUnpaidOut(sent=sent, failed=failed, skipped=len(unreachable), unreachable=unreachable)
+    if jobs:
+        counts.sent, counts.failed = await _send_emails_bounded(jobs, es)
+    return _outcome(counts, unreachable)
 
 
-@router.post("/api/tournaments/{tid}/payments/remind-unpaid", response_model=RemindUnpaidOut)
-async def remind_unpaid_tournament(
-    tid: str,
-    request: Request,
-    req: RemindUnpaidIn | None = None,
-    user: User = Depends(get_current_user),
+async def remind_tournament(
+    tid: str, data: dict, req: RemindUnpaidIn | None = None, keep: RowFilter | None = None
 ) -> RemindUnpaidOut:
-    if not any_channel_configured():
-        raise HTTPException(400, "Email is not configured on this server")
-    client_ip = _client_ip(request)
-    _email_send_rate_limiter.check(client_ip, "Too many email send attempts — try again later")
-    _email_send_rate_limiter.record(client_ip)
-
-    _require_editor_access(tid, user)
-    data = _tournament_or_404(tid)
+    """Send the unpaid players of a tournament a reminder, by its ``payment_reminder`` method."""
     settings = store.get_tournament_payment_settings(tid)
-    if settings.fee_cents <= 0:
-        raise HTTPException(400, "No fee configured for this tournament")
-
     participants = _tournament_participants(tid)
     by_id = {p.player_id: p for p in participants}
     listing = store.build_listing(
@@ -415,6 +447,8 @@ async def remind_unpaid_tournament(
         email = (info.email if info else "") or row.email or ""
         if not info or not delivery.reachable(row.player_id, email):
             unreachable.append(row.player_name)
+            continue
+        if keep and not keep(row):
             continue
         lang = info.lang
         message = (req.message if req and req.message else None) or store.reminder_message(
@@ -437,10 +471,48 @@ async def remind_unpaid_tournament(
             tag=f"{tid}-payment-reminder",
             subject=req.subject if req and req.subject else None,
         )
-    c = delivery.counts
-    return RemindUnpaidOut(
-        sent=c.sent, pushed=c.pushed, failed=c.failed, skipped=len(unreachable), unreachable=unreachable
-    )
+    return _outcome(delivery.counts, unreachable)
+
+
+@router.post("/api/registrations/{rid}/payments/remind-unpaid", response_model=RemindUnpaidOut)
+async def remind_unpaid_registration(
+    rid: str,
+    request: Request,
+    req: RemindUnpaidIn | None = None,
+    user: User = Depends(get_current_user),
+) -> RemindUnpaidOut:
+    """Remind every unpaid registrant. A player who reported the payment waits for the organizer."""
+    if not (email_is_configured() or is_push_available()):
+        raise HTTPException(400, "Email is not configured on this server")
+    client_ip = _client_ip(request)
+    _email_send_rate_limiter.check(client_ip, "Too many email send attempts — try again later")
+    _email_send_rate_limiter.record(client_ip)
+
+    reg = _get_registration(rid)
+    _require_registration_editor(reg, user)
+    if store.get_registration_payment_settings(reg).fee_cents <= 0:
+        raise HTTPException(400, "No fee configured for this lobby")
+    return await remind_lobby(reg, req)
+
+
+@router.post("/api/tournaments/{tid}/payments/remind-unpaid", response_model=RemindUnpaidOut)
+async def remind_unpaid_tournament(
+    tid: str,
+    request: Request,
+    req: RemindUnpaidIn | None = None,
+    user: User = Depends(get_current_user),
+) -> RemindUnpaidOut:
+    if not any_channel_configured():
+        raise HTTPException(400, "Email is not configured on this server")
+    client_ip = _client_ip(request)
+    _email_send_rate_limiter.check(client_ip, "Too many email send attempts — try again later")
+    _email_send_rate_limiter.record(client_ip)
+
+    _require_editor_access(tid, user)
+    data = _tournament_or_404(tid)
+    if store.get_tournament_payment_settings(tid).fee_cents <= 0:
+        raise HTTPException(400, "No fee configured for this tournament")
+    return await remind_tournament(tid, data, req)
 
 
 # ────────────────────────────────────────────────────────────────────────────

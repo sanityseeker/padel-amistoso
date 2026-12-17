@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Paper, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError } from '../../api';
-import { t as tx, useLocale } from '../../i18n';
+import { ApiError, money } from '../../api';
+import { localeTag, t as tx, useLocale } from '../../i18n';
 import { playerApi } from '../../player/api';
 import type { Entry, HubPayment } from '../../player/types';
-import { PaymentSheet, type PaymentAdapter } from '../payments/OwnPaymentCard';
+import { formatDue, PaymentSheet, type PaymentAdapter } from '../payments/OwnPaymentCard';
 import type { PayableTeammate } from '../../ui/AlsoPaidFor';
 import { PaymentAction, type PaymentActionProps } from '../../ui/PaymentAction';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -84,12 +84,17 @@ export function PaymentBadge({
   useLocale();
   const client = useQueryClient();
   const [opened, setOpened] = useState(false);
+  const amount = money(payment.amount_cents, payment.currency);
+  // What to pay and by when, without opening the sheet.
   const label =
     payment.status === 'unpaid'
-      ? tx('Payment due')
-      : payment.status === 'reported'
-        ? tx('Payment reported')
-        : tx('Refund owed to you');
+      ? payment.due_at
+        ? tx('Pay {amount} by {date}', {
+            amount,
+            date: formatDue(payment.due_at, localeTag(), false),
+          })
+        : tx('Pay {amount}', { amount })
+      : paymentLabel(payment.status);
   const tone =
     payment.status === 'unpaid' ? 'due' : payment.status === 'reported' ? 'waiting' : 'refund';
   const path = `/player-profile/payments/${enc(payment.key)}`;

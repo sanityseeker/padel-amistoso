@@ -140,6 +140,14 @@ export interface CareerStats {
   participants: ParticipantRow[];
 }
 
+/** With one shared game a partner is "100%": a list of the best needs two, when anyone has them. */
+const enoughGames = (rows: Ranked[]) => {
+  const some = rows.filter((r) => r.games > 1);
+  return some.length ? some : rows;
+};
+/** A rival you beat more often than not is not a tough one. */
+export const isTough = (r: Ranked) => r.winPct <= 50;
+
 /** Totals, best three teammates and toughest three rivals, and everyone met, over these entries. */
 export function careerStats(entries: Entry[]): CareerStats {
   let tournaments = 0;
@@ -202,10 +210,11 @@ export function careerStats(entries: Entry[]): CareerStats {
     losses,
     draws,
     winRate: games ? Math.round((wins / games) * 100) : null,
-    topPartners: ranked(partners)
+    topPartners: enoughGames(ranked(partners))
       .sort((a, b) => b.winPct - a.winPct || b.wins - a.wins)
       .slice(0, 3),
-    topRivals: ranked(rivals)
+    topRivals: enoughGames(ranked(rivals))
+      .filter(isTough)
       .sort((a, b) => a.winPct - b.winPct || b.games - a.games)
       .slice(0, 3),
     participants: [...people.values()]

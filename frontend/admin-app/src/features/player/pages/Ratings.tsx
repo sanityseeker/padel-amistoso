@@ -2,6 +2,8 @@ import { lazy, Suspense, useCallback, useState } from 'react';
 import { Group, Paper, SimpleGrid, Skeleton, Stack, Text, Title, useMatches } from '@mantine/core';
 import { t as tx, useLocale } from '../../../i18n';
 import { EmptyState, HistoryLimit, PageHeader, useHistoryLimit } from '../../../ui';
+import { CareerStats } from '../components/CareerStats';
+import { ClubStats } from '../components/ClubStats';
 import { FormGuide } from '../components/FormGuide';
 import { EloInfoButton } from '../../info/EloInfo';
 import { Leaderboard } from '../components/Leaderboard';
@@ -12,11 +14,12 @@ import { PlayerCardModal, playerCardSource } from '../../playercard';
 
 const EloChart = lazy(() => import('../charts/EloChart'));
 
-// Ratings: the ELO chart, recent results, and the full leaderboard of the chosen scope.
+// Stats: the ELO chart, career statistics, the player's clubs side by side, recent results and the
+// full leaderboard of the chosen scope. One sport at a time.
 export default function Ratings() {
   const gap = useMatches({ base: 'md', sm: 'xl' });
   const locale = useLocale();
-  const { space, scopeQuery, sport } = usePlayerSpace();
+  const { space, scope, scopeQuery, sport } = usePlayerSpace();
   const history = historyOf(space, sport);
   const [choice, setChoice] = useHistoryLimit();
   // The Hub already holds its latest 50 rating changes (the chart's); "All" shows those.
@@ -37,7 +40,7 @@ export default function Ratings() {
   return (
     <Stack gap={gap}>
       <PageHeader
-        title={tx('Ratings')}
+        title={tx('Stats')}
         // The Hub navigation (sidebar, tabs or bottom tabs) shows this name.
         named
         dense
@@ -103,9 +106,11 @@ export default function Ratings() {
               {tx('Your rated match results will appear here.')}
             </EmptyState>
           )}
+          <CareerStats entries={space.entries.filter((e) => (e.sport || 'padel') === sport)} />
+          <ClubStats sport={sport} />
           <Paper p="lg">
             <Title order={3} mb="md">
-              {tx('Community leaderboard')}
+              {scope.startsWith('club:') ? tx('Club leaderboard') : tx('Community leaderboard')}
             </Title>
             <Leaderboard scopeQuery={scopeQuery} sport={sport} me={space.profile} full />
           </Paper>

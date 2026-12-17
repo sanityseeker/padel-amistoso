@@ -47,6 +47,7 @@ from .routes_mex import router as mex_router
 from .routes_player_auth import router as player_auth_router
 from .routes_player_space import router as player_space_router
 from .routes_playoff import router as playoff_router
+from .routes_playoff_start import router as playoff_start_router
 from .routes_payments import router as payments_router
 from .routes_registration import router as registration_router
 from .routes_schema import router as schema_router
@@ -54,6 +55,7 @@ from .routes_score_actions import router as score_actions_router
 from .routes_share import router as share_router
 from .routes_share import registration_share_router
 from .routes_player_cards import router as player_cards_router
+from .routes_push import profile_router as profile_push_router
 from .routes_push import router as push_router
 from .sse import router as sse_router
 from .routes_withdrawals import router as withdrawals_router
@@ -84,6 +86,9 @@ async def _lifespan(_app: FastAPI):
     from .backup import start_backup_scheduler  # noqa: PLC0415
 
     start_backup_scheduler()
+    from .payment_reminders import start_payment_reminder_scheduler  # noqa: PLC0415
+
+    start_payment_reminder_scheduler()
     if config.DEMO_INSTANCE:
         from .demo_cleanup import start_demo_purge_scheduler  # noqa: PLC0415
 
@@ -92,10 +97,12 @@ async def _lifespan(_app: FastAPI):
     # ── Shutdown cleanup ──
     from .backup import shutdown_backup_scheduler  # noqa: PLC0415
     from .demo_cleanup import shutdown_demo_purge_scheduler  # noqa: PLC0415
+    from .payment_reminders import shutdown_payment_reminder_scheduler  # noqa: PLC0415
     from .push import shutdown_push  # noqa: PLC0415
     from .sse import shutdown as shutdown_sse  # noqa: PLC0415
 
     shutdown_backup_scheduler()
+    shutdown_payment_reminder_scheduler()
     shutdown_demo_purge_scheduler()
     shutdown_sse()
     shutdown_push()
@@ -442,6 +449,7 @@ app.include_router(player_auth_router)
 app.include_router(player_cards_router)
 app.include_router(player_space_router)
 app.include_router(playoff_router)
+app.include_router(playoff_start_router)
 app.include_router(payments_router)
 app.include_router(registration_router)
 app.include_router(schema_router)
@@ -449,6 +457,7 @@ app.include_router(score_actions_router)
 app.include_router(share_router)
 app.include_router(registration_share_router)
 app.include_router(push_router)
+app.include_router(profile_push_router)
 app.include_router(seasons_router)
 app.include_router(sse_router)
 app.include_router(withdrawals_router)

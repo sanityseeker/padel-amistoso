@@ -8,12 +8,14 @@ import { ErrorState, Loading } from '../../components';
 import { resolveHostClub } from '../../club-context';
 import { playerApi, saveSession } from '../../player/api';
 import { PlayerLogin } from '../../player/PlayerLogin';
+import { setHubDots } from '../../player/dots';
 import { setPlayerScope, setPlayerSport, usePlayerScope, usePlayerSport } from '../../player/scope';
 import { usePlayerSession } from '../../player/session';
 import type { Entry, Space } from '../../player/types';
 import { useLayoutMode } from '../../shell/layout';
 import { linkToken, participantPassphrase, verifyToken } from './linkParams';
 import { HubFilters } from './components/HubFilters';
+import { inScope, isLive } from './scopes';
 import { LinkEvent } from './components/LinkEvent';
 import { paymentKey, usePayments } from './payments';
 import { lifecycleIn, type EventData } from './eventData';
@@ -27,7 +29,7 @@ import { SelfIdsProvider } from '../../ui/PlayerName';
 const SECTIONS = [
   { to: '/player', label: 'Hub', icon: IconHome, end: true },
   { to: '/player/matches', label: 'My events', icon: IconListCheck, end: false },
-  { to: '/player/ratings', label: 'Ratings', icon: IconChartLine, end: false },
+  { to: '/player/ratings', label: 'Stats', icon: IconChartLine, end: false },
   { to: '/player/me', label: 'Profile', icon: IconUser, end: false },
 ] as const;
 
@@ -57,9 +59,8 @@ function useDots(
     });
   });
   const meWaits = !!space && !space.profile.email_verified;
-  // A dot lights only where the page itself shows a badge the player can act on. Tournament badges
-  // (unpaid, refund due) are on the Hub; lobby badges (unpaid) are on My events. A reported payment
-  // waits for the organizer, so it lights nothing.
+  // The Hub lists every event with an open payment, sign-ups included, so payments light the Hub; a
+  // score to confirm lights My events. A reported payment waits for the organizer and lights nothing.
   const shown = (kind: Entry['entity_type'], statuses: string[]) => {
     const keys = new Set(
       [...entries, ...(space?.entries ?? [])]
@@ -74,9 +75,9 @@ function useDots(
         (p.entry_keys ?? [p.key]).some((k) => keys.has(k)),
     );
   };
-  const hubWaits = shown('tournament', ['unpaid', 'refund_due']);
-  const lobbyWaits = shown('registration', ['unpaid']);
-  return { matches: scoreWaits || lobbyWaits, me: meWaits, hub: hubWaits };
+  const hubWaits =
+    shown('tournament', ['unpaid', 'refund_due']) || shown('registration', ['unpaid']);
+  return { matches: scoreWaits, me: meWaits, hub: hubWaits };
 }
 
 // The session gate and shell of every /player/* route. Without a session the login and onboarding
@@ -194,18 +195,28 @@ export function PlayerLayout() {
   // The dots follow the pages, so they count only the entries the picked scope shows.
   const dots = useDots(query.data, query.data?.entries ?? [], !!token && !linkBusy, clubEntries);
 
+  // The phone tab bar sits outside this layout and reads the dots from a store.
+  const { hub: hubDot, matches: matchesDot, me: meDot } = dots;
+  useEffect(() => {
+    setHubDots(token ? { hub: hubDot, matches: matchesDot, me: meDot } : null);
+    return () => setHubDots(null);
+  }, [token, hubDot, matchesDot, meDot]);
+
   // Ratings never mix communities, so there is no "all communities" view: a scope that is not one of
-  // the player's communities or clubs (none picked yet, or one they left) moves to the first community.
+  // the player's communities or clubs (none picked yet, or one they left) moves to one of them.
   const options = query.data ? scopeOptionsOf(query.data) : null;
   const needsScope =
     !!options &&
     !hostClub.data &&
     !query.isPlaceholderData &&
     !options.some((o) => o.value === scope);
-  const firstScope = options?.[0]?.value;
+  // Open on a place with a tournament in progress, so the Hub does not start empty.
+  const firstScope = (
+    options?.find((o) => liveEntries.some((e) => isLive(e) && inScope(e, o.value))) ?? options?.[0]
+  )?.value;
   useEffect(() => {
-    if (needsScope && firstScope) setPlayerScope(firstScope);
-  }, [needsScope, firstScope]);
+    if (needsScope && !liveLoading && firstScope) setPlayerScope(firstScope);
+  }, [needsScope, liveLoading, firstScope]);
 
   if (linkBusy || needsScope || (token && (query.isPending || hostClub.isPending)))
     return <Loading />;
@@ -281,6 +292,8 @@ export function PlayerLayout() {
           scope={scope}
           // A club subdomain shows that club only, so there is nothing to pick.
           scopeOptions={host ? [] : scopeOptions}
+          // The short list while the full one loads: counts for the picked row only.
+          liveEntries={liveEntries}
           onScope={setScope}
           sport={sportFilter}
           fallbackSport={sport}
@@ -368,14 +381,15 @@ export function PlayerLayout() {
   );
 }
 
-/** The Hub's scopes: the player's communities (the open one when they play there, or when they have
-    nothing else), then their clubs. The first is the default. */
+/** The Hub's scopes: named communities, clubs, then the open community. The server leaves out a community
+    whose events all belong to the player's clubs. */
 function scopeOptionsOf(space: Space): { value: string; label: string }[] {
-  const communities = space.player_communities.map((c) => ({
-    value: `community:${c.id}`,
-    label: c.id === 'open' ? tx('Open community') : c.name,
-  }));
+  const named = space.player_communities
+    .filter((c) => c.id !== 'open')
+    .map((c) => ({ value: `community:${c.id}`, label: c.name }));
   const clubs = space.player_clubs.map((c) => ({ value: `club:${c.id}`, label: c.name }));
-  const options = [...communities, ...clubs];
-  return options.length ? options : [{ value: 'community:open', label: tx('Open community') }];
+  const open = { value: 'community:open', label: tx('Open community') };
+  const options = [...named, ...clubs];
+  const withOpen = !options.length || space.player_communities.some((c) => c.id === 'open');
+  return withOpen ? [...options, open] : options;
 }

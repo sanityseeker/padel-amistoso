@@ -17,7 +17,7 @@ import { formatType } from '../../../api';
 import type { Entry } from '../../../player/types';
 import { MatchCard, toPlayerMatchView } from '../../tournaments';
 import { StatusBadge } from '../../../ui';
-import { isTbd, lifecycleIn, useEventData, usesCourts } from '../eventData';
+import { isTbd, lifecycleIn, useEventData, usesCourts, type EventData } from '../eventData';
 import { entryPath } from '../context';
 import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
@@ -48,6 +48,22 @@ export function phaseText(
   return tx('Ready to start');
 }
 
+/** The player's place in the table the event page shows: their group's, or the whole board. Nothing
+    before their first result (everyone is level) and in the play-offs (no table). */
+function placeIn(data: EventData, playerId: string): { rank: number; total: number } | null {
+  if (data.earlier || data.finished) return null;
+  const tables = data.status.leaderboard
+    ? [data.status.leaderboard]
+    : Object.values(data.standings ?? {});
+  for (const rows of tables) {
+    const i = rows.findIndex((r) => data.expand([r.player_id]).includes(playerId));
+    if (i < 0) continue;
+    if (!(rows[i].matches_played ?? rows[i].played)) return null;
+    return { rank: rows[i].rank ?? i + 1, total: rows.length };
+  }
+  return null;
+}
+
 // One active tournament as a navigation card: the header opens the event page, the body shows the
 // match that needs the player (with Enter score, Confirm or Accept correction).
 export function TournamentNavCard({ entry }: { entry: Entry }) {
@@ -68,6 +84,9 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
     if (finished && entry.status === 'active')
       void client.invalidateQueries({ queryKey: ['player', 'space'] });
   }, [client, finished, entry.status]);
+  const standing = data && placeIn(data, entry.player_id);
+  const place =
+    standing && tx('{place} of {total}', { place: `#${standing.rank}`, total: standing.total });
   // Nothing to score right now: say why in one line (sitting out, the next match waits in the
   // court queue, or the opponent is not known yet).
   const queued = data?.schedule.next.find((m) => !isTbd(m) && m.status === 'scheduled');
@@ -117,6 +136,7 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
                 ) : (
                   <Skeleton h={20} w={90} />
                 )}
+                {place && <StatusBadge data-testid="active-tournament-place">{place}</StatusBadge>}
                 {state === 'confirm' && (
                   <StatusBadge tone="warning" variant="light">
                     {tx('Confirm score', { context: 'badge' })}
@@ -136,32 +156,34 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
           <Group gap="xs" className={classes.navCardBody}>
             {payment && <PaymentBadge payment={payment} />}
             {announcement && (
-              <UnstyledButton
-                component={Link}
-                to={`${entryPath(entry)}#${ANNOUNCEMENTS_ANCHOR}`}
-                data-testid="active-tournament-announcement"
-                data-new={seen.isNew || undefined}
-              >
-                <StatusBadge
-                  tone={seen.isNew ? 'warning' : 'info'}
-                  variant={seen.isNew ? 'outline' : 'light'}
-                  style={{ cursor: 'pointer' }}
+              <Group gap={4} wrap="nowrap">
+                <UnstyledButton
+                  component={Link}
+                  to={`${entryPath(entry)}#${ANNOUNCEMENTS_ANCHOR}`}
+                  data-testid="active-tournament-announcement"
+                  data-new={seen.isNew || undefined}
                 >
-                  {seen.isNew ? tx('New announcement') : tx('Announcement')}
-                </StatusBadge>
-              </UnstyledButton>
-            )}
-            {seen.isNew && (
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                size="sm"
-                onClick={seen.markSeen}
-                aria-label={tx('Mark announcements as seen')}
-                data-testid="active-tournament-announcement-seen"
-              >
-                <IconCheck size={14} aria-hidden />
-              </ActionIcon>
+                  <StatusBadge
+                    tone={seen.isNew ? 'warning' : 'info'}
+                    variant={seen.isNew ? 'outline' : 'light'}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    {seen.isNew ? tx('New announcement') : tx('Announcement')}
+                  </StatusBadge>
+                </UnstyledButton>
+                {seen.isNew && (
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    size="sm"
+                    onClick={seen.markSeen}
+                    aria-label={tx('Mark announcements as seen')}
+                    data-testid="active-tournament-announcement-seen"
+                  >
+                    <IconCheck size={14} aria-hidden />
+                  </ActionIcon>
+                )}
+              </Group>
             )}
           </Group>
         )}

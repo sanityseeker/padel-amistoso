@@ -257,14 +257,15 @@ function columnsFor(
   const sets = setsMode || rows.some((r) => (r.setsWon ?? 0) > 0 || (r.setsLost ?? 0) > 0);
   // These columns count games when matches are scored in sets, points otherwise.
   const games = sets ? { context: 'games' } : undefined;
-  // The difference decides the table, so it is the bold column and never leaves the row.
+  // The columns that decide the order never leave the row: wins, then the set difference in sets, or
+  // the point difference otherwise (bold). In sets the game difference only breaks ties.
   const diff: Column = sets
     ? {
         key: 'diff',
         label: tx('GD'),
         title: tx('Game difference'),
         get: num('pointDiff'),
-        score: true,
+        min: RECORD_FROM,
       }
     : {
         key: 'diff',
@@ -273,11 +274,13 @@ function columnsFor(
         get: num('pointDiff'),
         score: true,
       };
+  // With sets the row has one more column, so the others need a little more room.
+  const split = sets ? at(500) : RECORD;
   return [
-    record,
-    played,
-    wins,
-    losses,
+    { ...record, min: undefined, max: split },
+    { ...played, min: sets ? at(460) : RECORD_FROM },
+    { ...wins, min: split },
+    { ...losses, min: split },
     ...drawn,
     ...(sets
       ? [
@@ -294,7 +297,7 @@ function columnsFor(
             label: tx('SD'),
             title: tx('Set difference'),
             get: num('setsDiff'),
-            min: 600,
+            score: true,
           },
         ]
       : []),

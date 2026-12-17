@@ -165,7 +165,7 @@ The app does not process money. It only records which players paid the organizer
 1. **Set the fee** on a lobby (Settings > Payments), or on a tournament without a lobby (Settings > Payments). The fee is per player, and it is the same for all players. To give a discount or a waiver, change the amount on the row of that player.
 2. **Add the payment methods** that players must use: Bizum phone number, IBAN, Revolut or PayPal.me link, cash at the court, or free text. By default, a player sees the methods only after registration. This is because otherwise each person with the lobby link can see a phone number or an IBAN. To show the methods on the public page, select "always".
 3. **Monitor the status** in the Payments panel. Each player has one status: unpaid, reported, paid, waived, refund due, or refunded. To change a status, use the "Mark paid" chips (cash, Bizum, transfer, other) or the status drop-down list. A summary badge shows the number of players who paid and the total amount. The app records each change in an audit log, with the name of the organizer.
-4. **Send a reminder to unpaid players** by email with one click. The message contains the amount, the methods, and the transfer reference of the player. The panel lists players without an email as unreachable.
+4. **Remind unpaid players.** With a due date, the app reminds each unpaid player once, the day before it (turn this off in the payment settings). You can also send a reminder with one click. A player who reported a payment gets no reminder. Players with notifications on get a push message, also for a lobby. The message contains the amount, the methods, and the transfer reference of the player. The panel lists players without an email as unreachable.
 
 Each player gets a short **transfer reference**, for example `PADEL-SUMMER-ANA`. The player writes it on the Bizum payment or the bank transfer. Then the lines on your bank statement match the names in the panel.
 
@@ -274,7 +274,7 @@ If the organizer set a fee, the registration confirmation and your returning-pla
 - The accepted methods, with copy buttons.
 - Your personal transfer reference.
 
-Pay the organizer directly. Then click **I've paid**. Your entry shows as reported until the organizer confirms it. Open payments also show in a "Pending payments" card in your Player Hub, so you can pay after the event.
+Pay the organizer directly. Then click **I've paid**. Your entry shows as reported until the organizer confirms it. Open payments also show in your Player Hub, with the amount and the due date, so you can pay after the event. You get a notification when the organizer confirms the payment.
 
 ### Public TV view
 
@@ -560,6 +560,12 @@ A player without a value starts at 1000. A fixed team of two gets `0.4 × strong
   - If all players played the same number of matches, the ranking uses **total points** first. Then it uses average points and Buchholz.
 - In Mexicano **individual mode**, the app puts the selected players into teams of adjacent seeds (#1+#2, #3+#4, …). Then it puts the teams into the bracket in the order of their combined seed strength.
 - Organizers can replace the automatic selection: they can select the play-off participants manually. They can also add external participants with a seed score.
+- **Starting the play-offs works the same for Group + Play-off, Mexicano and Dynamic League.** Step 1: select the participants and the bracket type (single elimination, double elimination, Mirror or Gold / Silver split). Step 2: examine the seeding.
+- **External participants after Mexicano or a Dynamic League:** the app compares the score with points. The participant goes above the first player with fewer points. If players played different numbers of matches, it uses their projected points.
+- **External participants after a group stage:** the app compares the score with group wins. The participant gets the seed above the first entry with fewer wins. If the wins are equal, the entry from the group goes first. A score of 0 gives the last seed.
+  - API clients must send `external_placement: "score"` for this rule. Without it, external participants get the last seeds.
+- **Manual seeding:** before the start, the dialog shows the recommended order and the organizer can change it. The app uses the manual order as it is. After a group stage, it does not keep players of the same group apart, it only marks these matches.
+- **After the start**, the organizer can use **Edit seeding** until the first play-off result. This includes a direct play-off. The app then makes the bracket again with new matches, assigns the courts again, and (except in a direct play-off) notifies the players whose match changed. A withdrawal during the play-offs also locks the seeding.
 
 ### ELO rating system
 
@@ -772,7 +778,7 @@ Organizer endpoints need a JWT of a lobby editor or of the tournament owner. The
 - `GET`/`PATCH .../payment-settings` — fee, currency, due date, instructions, methods, and visibility.
 - `GET .../payments` — the rows with their status, and a summary.
 - `PATCH .../payments/{player_id}` — set the status, method, amount override, or note.
-- `POST .../payments/remind-unpaid` — send an email to each player with the status unpaid or reported.
+- `POST .../payments/remind-unpaid` — send a reminder to each player with the status unpaid (email, and push to players with notifications on).
 
 Player endpoints:
 
@@ -804,12 +810,14 @@ Each notification type of a tournament has its own method (**Settings → Notifi
 | Type | Sent | Default |
 | --- | --- | --- |
 | Match ready, score to review, score disputed | Automatically | Notification and email |
-| Score confirmed, tournament finished | Automatically | Notification only |
+| Score confirmed, tournament finished, payment confirmed | Automatically | Notification only |
 | Announcements | When you post one with **Notify players** on | Notification only |
 | Tournament started, next round, final results, message to players, payment reminder | When you press **Send** | Notification and email |
 | Login codes | When you press **Send** | Always email |
 
 If email is not configured on the server, automatic notifications that are not off go by push.
+
+A player turns notifications on once per device in the Player Hub (Profile, or any event page). The switch covers all their events, also future ones. A notification opens the event in the Player Hub; players without a Hub account turn it on for one tournament on its TV page, and it opens that page.
 
 #### Email transports
 

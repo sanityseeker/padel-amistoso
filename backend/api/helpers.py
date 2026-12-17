@@ -270,6 +270,29 @@ def winners_payload(t: object) -> dict:
     }
 
 
+def bracket_status_payload(t: object) -> dict:
+    """Status fragment about the play-off bracket, the same for every format."""
+    bracket = getattr(t, "bracket", None) or getattr(t, "playoff_bracket", None)
+    espejo = _is_espejo_bracket(bracket)
+    upper = bracket.winners_champion() if espejo else None
+    lower = bracket.losers_champion() if espejo else None
+    return {
+        "espejo": espejo,
+        # Oro / Plata split: both brackets exist from the start.
+        "espejo_split": bool(espejo and getattr(bracket, "is_split", False)),
+        # True only for tournaments persisted before the Super Final was removed.
+        "espejo_super_final": bool(espejo and getattr(bracket, "super_final_enabled", False)),
+        "espejo_losers_bracket_seeded": bool(espejo and bracket.losers_bracket is not None),
+        # The play-off seeding can still change (no play-off result yet).
+        "seeding_editable": t.seeding_lock_reason() is None,
+        **winners_payload(t),
+        # Known as soon as the Winners final is played (before the tournament ends).
+        "winners_champion": [p.name for p in upper] if upper else None,
+        # Consolation winner: the Losers Bracket champion.
+        "losers_champion": [p.name for p in lower] if lower else None,
+    }
+
+
 def stage_progress_payload(matches: list[Match] | None, total: int | None = None) -> dict:
     """Status fragment: matches played in the stage now running (byes excluded).
 

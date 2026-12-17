@@ -1,6 +1,8 @@
-import { Group, SegmentedControl, Select } from '@mantine/core';
+import { SegmentedControl, Stack } from '@mantine/core';
 import { t as tx, useLocale } from '../../../i18n';
+import type { Entry } from '../../../player/types';
 import type { Sport } from '../stats';
+import { ScopePicker } from './ScopePicker';
 
 // The Hub's filters, at the top of every Hub page so a player sees what the page is narrowed to
 // before reading it: the community or club (ratings, leaderboard and history) and, on pages that
@@ -8,6 +10,7 @@ import type { Sport } from '../stats';
 export function HubFilters({
   scope,
   scopeOptions,
+  liveEntries,
   onScope,
   sport,
   fallbackSport,
@@ -18,6 +21,7 @@ export function HubFilters({
 }: {
   scope: string;
   scopeOptions: { value: string; label: string }[];
+  liveEntries: Entry[];
   onScope: (scope: string) => void;
   /** The saved filter. */
   sport: Sport | 'all';
@@ -34,21 +38,18 @@ export function HubFilters({
   const withSport = showSport && sports.length > 1;
   if (!withScope && !withSport) return null;
   return (
-    <Group justify="space-between" gap="xs" data-testid="hub-filters">
-      {withScope ? (
-        <Select
-          aria-label={tx('Player stats scope')}
-          data={scopeOptions}
-          value={scope}
-          allowDeselect={false}
-          onChange={(v) => onScope(v ?? '')}
-          w={{ base: '100%', xs: 240 }}
+    <Stack gap="sm" data-testid="hub-filters">
+      {withScope && (
+        <ScopePicker
+          scope={scope}
+          options={scopeOptions}
+          onScope={onScope}
+          liveEntries={liveEntries}
         />
-      ) : (
-        <span />
       )}
       {withSport && (
         <SegmentedControl
+          style={{ alignSelf: 'flex-end' }}
           value={sport === 'all' && !withAll ? fallbackSport : sport}
           onChange={(v) => onSport(v as Sport | 'all')}
           aria-label={tx('Sport')}
@@ -59,6 +60,6 @@ export function HubFilters({
           ]}
         />
       )}
-    </Group>
+    </Stack>
   );
 }

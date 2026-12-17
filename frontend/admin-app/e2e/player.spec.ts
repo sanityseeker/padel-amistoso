@@ -111,9 +111,9 @@ test('player logs in, sees only their matches and submits a tournament score', a
   await expect(page.getByRole('button', { name: 'Install', exact: true })).toBeVisible();
   await expect(page.getByText('Install the app on this phone')).toHaveCount(0);
   await expect(page.getByTestId('todo-card').filter({ hasText: /Install/ })).toHaveCount(0);
-  // Hub order: the active tournaments come first, then rating and statistics.
+  // Hub order: the active tournaments come first, then the rating.
   const active = page.getByRole('heading', { name: 'Your active tournaments' });
-  const rating = page.getByRole('heading', { name: 'Rating and statistics' });
+  const rating = page.getByRole('heading', { name: 'Rating', exact: true });
   await expect(active).toBeVisible();
   expect((await active.boundingBox())!.y).toBeLessThan((await rating.boundingBox())!.y);
   await expect(page.getByTestId('active-tournament')).toHaveCount(1);
@@ -186,7 +186,7 @@ test('email login link is stripped and player can report a pending payment', asy
   await page.goto('/player/matches');
   const card = page.getByTestId('event-card').filter({ hasText: 'Player Payment Social' });
   const badge = card.getByTestId('payment-badge');
-  await expect(badge).toHaveText('Payment due');
+  await expect(badge).toHaveText('Pay €15.00');
   await badge.click();
   const sheet = page.getByRole('dialog', { name: 'Entry fee' });
   await expect(sheet).toContainText('Pay the organizer in cash.');

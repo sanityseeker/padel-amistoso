@@ -906,6 +906,22 @@ def method_line(m: PaymentMethod) -> str:
     return f"{label}: {m.value}" if m.value else label
 
 
+def signup_note(rid: str, entity_name: str, player_id: str, player_name: str, lang: str = "en") -> str:
+    """One line for the sign-up confirmation email, or "" when the player has nothing to pay."""
+    info = player_payment_info(
+        "registration", rid, entity_name=entity_name, player_id=player_id, player_name=player_name
+    )
+    if info is None or info.status != "unpaid":
+        return ""
+    amount = format_amount(info.amount_cents, info.currency)
+    due = info.due_at[:10] if info.due_at else ""
+    if lang == "es":
+        return f"Inscripción: {amount}" + (f", a pagar hasta el {due}" if due else "") + ". Paga desde tu registro."
+    if lang == "ru":
+        return f"Взнос: {amount}" + (f", оплатить до {due}" if due else "") + ". Способы оплаты указаны в вашей заявке."
+    return f"Entry fee: {amount}" + (f", due by {due}" if due else "") + ". You can pay from your registration."
+
+
 def reminder_message(settings: PaymentSettings, *, concept: str, entity_name: str, lang: str = "en") -> str:
     """Default localized reminder body with amount, methods and the concept."""
     amount = format_amount(settings.fee_cents, settings.currency)

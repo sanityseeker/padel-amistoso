@@ -43,7 +43,92 @@ export const pushSupported = () =>
   'PushManager' in window &&
   'Notification' in window;
 
-// Web push for one tournament, as in the legacy TV page: GET push/vapid-key (no token), then
+/** Asks the browser for permission and returns its push subscription; throws a readable error. */
+async function subscribeBrowser(keyPath: string): Promise<PushSubscriptionJSON> {
+  const key = await playerApi<{ public_key: string | null }>(keyPath, undefined, 'GET', null);
+  if (!key.public_key) throw new Error(tx('Notifications are not set up on this server.'));
+  if ((await Notification.requestPermission()) !== 'granted')
+    throw new Error(tx('Notifications are blocked in this browser.'));
+  const registration = await navigator.serviceWorker.ready;
+  return (
+    await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: keyBytes(key.public_key),
+    })
+  ).toJSON();
+}
+
+const HUB_KEY = `${PREFIX}hub`;
+const readHub = () => {
+  try {
+    return localStorage.getItem(HUB_KEY);
+  } catch {
+    return null;
+  }
+};
+
+// The Player Hub's one switch: this browser gets the messages of every event of the profile, also of
+// events the player joins later. Off also ends what single tournament pages turned on here.
+export function HubPushToggle({ profileId }: { profileId: string }) {
+  useLocale();
+  // The stored value names the profile: another player who signs in here starts with it off.
+  const [on, setOn] = useState(() => readHub() === profileId);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!pushSupported())
+    return (
+      <Notice tone="neutral">{tx('This browser does not support push notifications.')}</Notice>
+    );
+  const toggle = async (next: boolean) => {
+    setBusy(true);
+    setError('');
+    try {
+      if (next) {
+        const sub = await subscribeBrowser('/player-profile/push/vapid-key');
+        await playerApi(
+          '/player-profile/push/subscribe',
+          { endpoint: sub.endpoint, keys: { p256dh: sub.keys?.p256dh, auth: sub.keys?.auth } },
+          'POST',
+        );
+        localStorage.setItem(HUB_KEY, profileId);
+        setOn(true);
+        notifications.show({ message: tx('Notifications are on.'), color: 'green' });
+      } else {
+        const registration = await navigator.serviceWorker.ready;
+        const sub = await registration.pushManager.getSubscription();
+        if (sub) {
+          await playerApi('/player-profile/push/unsubscribe', { endpoint: sub.endpoint }, 'POST');
+          await sub.unsubscribe();
+        }
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith(PREFIX))
+          .forEach((k) => localStorage.removeItem(k));
+        setOn(false);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Switch
+        label={tx('Notify me about all my events')}
+        checked={on}
+        disabled={busy}
+        onChange={(e) => void toggle(e.currentTarget.checked)}
+      />
+      {error && (
+        <Notice tone="danger" mt="xs">
+          {error}
+        </Notice>
+      )}
+    </>
+  );
+}
+
+// The same for one tournament, on its TV page (a player without a Hub session), as in the legacy TV page: GET push/vapid-key (no token), then
 // POST push/subscribe or push/unsubscribe with the tournament token from /player-auth.
 export function PushToggle({
   tid,
@@ -68,22 +153,7 @@ export function PushToggle({
     setError('');
     try {
       if (next) {
-        const key = await playerApi<{ public_key: string | null }>(
-          `/tournaments/${tid}/push/vapid-key`,
-          undefined,
-          'GET',
-          null,
-        );
-        if (!key.public_key) throw new Error(tx('Notifications are not set up on this server.'));
-        if ((await Notification.requestPermission()) !== 'granted')
-          throw new Error(tx('Notifications are blocked in this browser.'));
-        const registration = await navigator.serviceWorker.ready;
-        const sub = (
-          await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: keyBytes(key.public_key),
-          })
-        ).toJSON();
+        const sub = await subscribeBrowser(`/tournaments/${tid}/push/vapid-key`);
         await playerApi(
           `/tournaments/${tid}/push/subscribe`,
           { endpoint: sub.endpoint, keys: { p256dh: sub.keys?.p256dh, auth: sub.keys?.auth } },

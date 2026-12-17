@@ -191,8 +191,9 @@ class ScoringMixin:
 
     def recommend_playoff_teams(self, n_teams: int = 4) -> list[dict]:
         """Recommend top N participants from the leaderboard."""
-        lb = self.leaderboard()
-        return lb[:n_teams]
+        points = self._playoff_points()
+        rows = self.leaderboard()[:n_teams]
+        return [{**row, "playoff_points": round(points.get(row["player_id"], 0.0), 1)} for row in rows]
 
     @staticmethod
     def _pair_playoff_player_ids(player_ids: list[str]) -> list[tuple[str, str]]:
@@ -224,6 +225,13 @@ class ScoringMixin:
         players = list(pool)
         players.sort(key=lambda p: -est[p.id])
         return players
+
+    def _playoff_points(self) -> dict[str, float]:
+        """Points each player enters the play-offs with: the scale of an external participant's score.
+
+        Total points, projected to the most matches played when the counts differ.
+        """
+        return dict(self._estimated_scores())
 
     def _estimated_scores(self) -> dict[str, float]:
         """Estimate scores normalised to the maximum number of matches played.

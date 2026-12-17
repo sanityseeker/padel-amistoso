@@ -23,7 +23,7 @@ from ..email import _tx, is_valid_email, send_email
 from ..email import is_configured as email_is_configured
 from ..models import Match
 from . import player_secret_store
-from .push import is_push_available, push_ttl, send_push_to_players, subscribed_player_ids
+from .push import hub_player_ids, is_push_available, push_ttl, send_push_to_players, subscribed_player_ids
 from .schemas import AlertKind, AlertMethod, SendMethod, TournamentEmailSettings
 
 # Push services reject payloads over about 4 KB after encryption; organizer messages can be
@@ -64,7 +64,22 @@ def any_channel_configured() -> bool:
     return email_is_configured() or is_push_available()
 
 
-def _clip(text: str) -> str:
+def hub_event_url(tid: str) -> str:
+    """The Player Hub event page of a tournament (the React route ``/player/matches/tournament/:id``)."""
+    return f"/player/matches/tournament/{tid}"
+
+
+def hub_lobby_url(rid: str) -> str:
+    """The Player Hub page of a registration lobby."""
+    return f"/player/matches/registration/{rid}"
+
+
+def player_url(tid: str, alias: str | None, hub: set[str], pid: str) -> str:
+    """Where a notification takes *pid*: their event page in the Hub, or the TV page without an account."""
+    return hub_event_url(tid) if pid in hub else f"/tv/{alias or tid}"
+
+
+def clip_push(text: str) -> str:
     text = " ".join(text.split())
     return text if len(text) <= PUSH_BODY_MAX else text[: PUSH_BODY_MAX - 1].rstrip() + "…"
 
@@ -156,6 +171,7 @@ class PlayerDelivery:
         self._push_ids: set[str] = (
             subscribed_player_ids(self.tid) if _uses_push(self.method) and is_push_available() else set()
         )
+        self._hub: set[str] = hub_player_ids(self.tid) if self._push_ids else set()
 
     def reachable(self, pid: str, email: str) -> bool:
         """Return ``True`` when this player can get the message on some channel."""
@@ -182,13 +198,12 @@ class PlayerDelivery:
             self.counts.skipped += 1
             return
         if use_push:
-            alias = self.data.get("alias")
             send_push_to_players(
                 tournament_id=self.tid,
                 player_ids={pid},
                 title=self.data.get("name", "Tournament"),
-                body=_clip(push_body()),
-                url=f"/tv/{alias or self.tid}",
+                body=clip_push(push_body()),
+                url=player_url(self.tid, self.data.get("alias"), self._hub, pid),
                 tag=tag,
                 ttl=push_ttl(self.data),
             )
@@ -235,7 +250,7 @@ def push_next_round(lang: str, round_number: int, matches_info: list[dict]) -> s
     """One line per match: opponents and court, or who a bye team waits for."""
     parts: list[str] = []
     for m in matches_info:
-        if m.get("bye"):
+        if m.get("bye") or not m.get("opponents"):
             waiting = m.get("waiting_for", "")
             parts.append(
                 _tx(lang, f"Next opponent: {waiting}", f"Próximo rival: {waiting}", f"Следующий соперник: {waiting}")
@@ -257,7 +272,10 @@ def push_next_round(lang: str, round_number: int, matches_info: list[dict]) -> s
                 f"Партнёр: {m['teammates']}, соперники: {m['opponents']}",
             )
         if m.get("court"):
-            text += _tx(lang, f", court {m['court']}", f", cancha {m['court']}", f", корт {m['court']}")
+            court = str(m["court"])
+            # "Court 2" already says what it is; a bare "2" or "B" does not.
+            named = len(court) > 3
+            text += f", {court}" if named else _tx(lang, f", court {court}", f", cancha {court}", f", корт {court}")
         parts.append(text)
     labels = {m.get("round_label", "") for m in matches_info}
     label = labels.pop() if len(labels) == 1 else ""

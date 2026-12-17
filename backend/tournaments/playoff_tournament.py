@@ -20,11 +20,12 @@ from .playoff import (
     EspejoParallelBracket,
     SingleEliminationBracket,
     bracket_matches,
-    validate_num_winners,
+    bracket_winners,
 )
+from .playoff_start import PlayoffBracket, SeedInfo, SeedingMixin, build_bracket
 
 
-class PlayoffTournament:
+class PlayoffTournament(SeedingMixin):
     """Tournament that begins immediately in the play-off bracket.
 
     Parameters
@@ -60,14 +61,6 @@ class PlayoffTournament:
         third_place: bool = False,
         bracket_courts: dict[str, list[str]] | None = None,
     ):
-        # Multi-winner only exists for plain single elimination; third place
-        # is allowed for single elimination and Espejo (winners bracket).
-        if num_winners != 1 and (double_elimination or espejo):
-            raise ValueError("Multiple winners are only supported for single-elimination brackets")
-        if third_place and double_elimination and not espejo:
-            raise ValueError("A 3rd-place match is not supported for double elimination")
-        if num_winners != 1 or third_place:
-            validate_num_winners(len(teams), num_winners, third_place)
         self.num_winners = num_winners
         self.third_place = third_place
         self.original_teams = list(teams)
@@ -89,14 +82,13 @@ class PlayoffTournament:
 
         # Never pass courts to the bracket — PlayoffTournament owns all
         # court assignment so the bracket never internally pre-assigns anything.
-        if espejo:
-            self.bracket: SingleEliminationBracket | DoubleEliminationBracket | EspejoParallelBracket = (
-                EspejoParallelBracket(teams, third_place=third_place)
-            )
-        elif double_elimination:
-            self.bracket = DoubleEliminationBracket(teams)
-        else:
-            self.bracket = SingleEliminationBracket(teams, num_winners=num_winners, third_place=third_place)
+        self.bracket: SingleEliminationBracket | DoubleEliminationBracket | EspejoParallelBracket = build_bracket(
+            teams,
+            double_elimination=double_elimination,
+            espejo=espejo,
+            num_winners=num_winners,
+            third_place=third_place,
+        )
 
         self._assign_courts_greedily()
         # Withdrawals (bracket forfeits) by entry key, in the order they happened.
@@ -239,10 +231,7 @@ class PlayoffTournament:
 
     def winners(self) -> list[list[Player]] | None:
         """All (equal) winners once the whole tournament is complete, else ``None``."""
-        if isinstance(self.bracket, SingleEliminationBracket):
-            return self.bracket.winners()
-        champ = self.bracket.champion()
-        return [champ] if champ else None
+        return bracket_winners(self.bracket)
 
     def champion(self) -> list[Player] | None:
         """Return the single winning team once the whole tournament is complete, else ``None``.
@@ -260,6 +249,19 @@ class PlayoffTournament:
     # ------------------------------------------------------------------ #
     # Internal helpers
     # ------------------------------------------------------------------ #
+
+    def _seeding_bracket(self) -> PlayoffBracket:
+        return self.bracket
+
+    def _install_bracket(self, bracket: PlayoffBracket) -> None:
+        self.bracket = bracket
+        # The upper bracket of an Espejo holds every entry.
+        self.original_teams = list(getattr(bracket, "winners_bracket", bracket).original_teams)
+        self._assign_courts_greedily()
+
+    def seed_info(self) -> dict[str, SeedInfo]:
+        strength = self.initial_strength or {}
+        return {p.id: SeedInfo(strength=strength.get(p.id)) for team in self.original_teams for p in team}
 
     def update_courts(self, courts: list[Court]) -> None:
         """Replace the court list and reassign courts across all pending bracket matches."""

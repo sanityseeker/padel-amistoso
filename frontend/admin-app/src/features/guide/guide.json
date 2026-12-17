@@ -220,9 +220,9 @@
       "steps": [
         {
           "text": {
-            "en": "In the Player Hub, open [[Profile]]. Turn on notifications for your event. Allow them when the phone asks.",
-            "es": "En el área del jugador, abre [[Profile]]. Activa las notificaciones de tu evento. Permítelas cuando el teléfono pregunte.",
-            "ru": "В личном кабинете откройте [[Profile]]. Включите уведомления для события. Разрешите их, когда телефон спросит."
+            "en": "In the Player Hub, open [[Profile]]. Turn on notifications. Allow them when the phone asks.",
+            "es": "En el área del jugador, abre [[Profile]]. Activa las notificaciones. Permítelas cuando el teléfono pregunte.",
+            "ru": "В личном кабинете откройте [[Profile]]. Включите уведомления. Разрешите их, когда телефон спросит."
           },
           "shot": "p-profile",
           "note": {
@@ -464,9 +464,9 @@
         },
         {
           "text": {
-            "en": "Open [[Ratings]] to see your rating and your results.",
-            "es": "Abre [[Ratings]] para ver tu ELO y tus resultados.",
-            "ru": "Откройте [[Ratings]], чтобы увидеть рейтинг и результаты."
+            "en": "Open [[Stats]] to see your rating and your results.",
+            "es": "Abre [[Stats]] para ver tu ELO y tus resultados.",
+            "ru": "Откройте [[Stats]], чтобы увидеть рейтинг и результаты."
           },
           "shot": "p-ratings",
           "note": {
@@ -1293,6 +1293,14 @@
             "en": "After the group stage or the last round, tap [[Start play-offs]].",
             "es": "Después de los grupos o de la última ronda, toca [[Start play-offs]].",
             "ru": "После группового этапа или последнего раунда нажмите [[Start play-offs]]."
+          },
+          "shot": "o-playoffs"
+        },
+        {
+          "text": {
+            "en": "Check the seeding before you start. You can change it with [[Edit seeding]] until the first play-off result.",
+            "es": "Revisa la siembra antes de empezar. Puedes cambiarla con [[Edit seeding]] hasta el primer resultado de los play-offs.",
+            "ru": "Проверьте посев перед началом. До первого результата плей-офф его можно изменить: [[Edit seeding]]."
           },
           "shot": "o-playoffs"
         },

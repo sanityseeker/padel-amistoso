@@ -380,6 +380,8 @@ export interface TournamentStatus {
   /** Group+Playoff: group names, in order. */
   group_names?: string[];
   espejo_split?: boolean;
+  /** The play-off seeding can still change (no play-off result yet). */
+  seeding_editable?: boolean;
   /** Preferred court names per group (Group+Playoff). */
   group_courts?: Record<string, string[]>;
   /** Preferred court names per Espejo side (`winners` / `losers`). */
@@ -578,6 +580,10 @@ export interface RecommendedEntry {
   estimated_points?: number;
   avg_points?: number;
   ranked_by_avg?: boolean;
+  /** Mexicano: points that seed the play-offs, comparable with an external participant's score. */
+  playoff_points?: number;
+  /** Mexicano: no longer in the tournament. */
+  removed?: boolean;
   wins?: number;
   group?: string;
   group_rank?: number;

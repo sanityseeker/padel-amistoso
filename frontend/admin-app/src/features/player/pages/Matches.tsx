@@ -22,7 +22,7 @@ import { ConfirmAction, EmptyState, OverflowMenu, PageHeader } from '../../../ui
 import { SocialLine, stageLabel } from '../components/CareerStats';
 import { entryPath, usePlayerSpace } from '../context';
 import { EntryPaymentBadge } from '../payments';
-import { entrySummary, rankedOf } from '../stats';
+import { entrySummary, isTough, rankedOf } from '../stats';
 import { sportProps } from '../../../theme';
 import classes from '../Player.module.css';
 import { Notice } from '../../../ui/Notice';
@@ -49,12 +49,8 @@ function EntryCard({ entry, onUnlink }: { entry: Entry; onUnlink: (entry: Entry)
         <Stack gap={4} miw={0}>
           {entry.entity_deleted ? (
             <Text fw={650}>{entry.entity_name}</Text>
-          ) : tournament ? (
-            <Text component={Link} to={entryPath(entry)} fw={650} className={classes.textLink}>
-              {entry.entity_name}
-            </Text>
           ) : (
-            <Text component="a" href={eventUrl(entry)} fw={650} className={classes.textLink}>
+            <Text component={Link} to={entryPath(entry)} fw={650} className={classes.textLink}>
               {entry.entity_name}
             </Text>
           )}
@@ -90,7 +86,6 @@ function EntryCard({ entry, onUnlink }: { entry: Entry; onUnlink: (entry: Entry)
             ? formatType(entry.tournament_type, entry.league)
             : tx('Registration lobby')}
         </Text>
-        {entry.rank && <StatusBadge>#{entry.rank}</StatusBadge>}
         <EntryPaymentBadge entry={entry} />
         {entry.status === 'finished' && entry.finished_at && (
           <StatusBadge variant="outline">
@@ -120,7 +115,10 @@ function EntryCard({ entry, onUnlink }: { entry: Entry; onUnlink: (entry: Entry)
       )}
       {entry.status === 'finished' && (
         <Stack mt={4}>
-          <SocialLine partners={rankedOf(entry.top_partners)} rivals={rankedOf(entry.top_rivals)} />
+          <SocialLine
+            partners={rankedOf(entry.top_partners)}
+            rivals={rankedOf(entry.top_rivals).filter(isTough)}
+          />
         </Stack>
       )}
       {tournament && (

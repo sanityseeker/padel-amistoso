@@ -16,7 +16,7 @@ import {
 } from '../../tournaments';
 import { EmptyState, PageHeader, PageLink, StatusBadge } from '../../../ui';
 import { PlayedList, resultOf } from '../components/PlayedList';
-import { PushToggle } from '../components/PushToggle';
+import { HubPushToggle } from '../components/PushToggle';
 import { playedPath, TournamentPath, useTournamentPath } from '../components/TournamentPath';
 import { sportProps } from '../../../theme';
 import { phaseText } from '../components/ActiveTournaments';
@@ -42,7 +42,8 @@ import { useOpenState } from '../../tv/TvSection';
 import { HubSection } from '../components/HubSection';
 
 // One event, in the order a player needs it: one status banner, your next match (score, confirm,
-// correct, escalate), later and played matches, a standings snapshot, your path and notifications.
+// correct, escalate), later matches and the notification switch, then your path, played matches and
+// the standings.
 // Live refresh comes from LiveUpdates (it follows this tournament's stream).
 export default function Event() {
   const { kind = '', id = '' } = useParams();
@@ -167,9 +168,13 @@ function EventView({ kind, id }: { kind: string; id: string }) {
         {notice(
           entry.entity_deleted
             ? tx('This event was removed by its organizer.')
-            : tx('This is a registration lobby. Open the event view to see or change your entry.'),
+            : tx('You are signed up. Your matches appear here when the tournament starts.'),
         )}
-        {fullView}
+        {!entry.entity_deleted && (
+          <Button component="a" href={eventUrl(entry)} variant="light" w="fit-content">
+            {tx('See or change my sign-up')}
+          </Button>
+        )}
       </Stack>
     );
   const data = event.data;
@@ -396,6 +401,11 @@ function EventView({ kind, id }: { kind: string; id: string }) {
             {data.finished && !earlier && standingsBlock}
             {section(tx('Up next'), upNext, true, 'event-up-next')}
             {later}
+            {!data.finished && (
+              <HubSection section="notifications" title={tx('Notifications')} state={sections}>
+                <HubPushToggle profileId={space.profile.id} />
+              </HubSection>
+            )}
             <OrganizerInfo
               notes={data.tv}
               testId="event-custom-info"
@@ -460,11 +470,6 @@ function EventView({ kind, id }: { kind: string; id: string }) {
           </>
         )}
         {!data?.finished && !earlier && standingsBlock}
-        {!data?.finished && (
-          <HubSection section="notifications" title={tx('Notifications')} state={sections}>
-            <PushToggle tid={id} token={event.token} />
-          </HubSection>
-        )}
         {fullView}
         <PlayerCardModal
           tid={id}

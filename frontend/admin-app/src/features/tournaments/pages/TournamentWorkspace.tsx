@@ -19,6 +19,7 @@ import {
   IconCopy,
   IconDeviceTv,
   IconDownload,
+  IconListNumbers,
   IconPlayerStop,
   IconPin,
   IconTrash,
@@ -52,6 +53,7 @@ import { ReviewQueue } from '../../../admin/tournament/ReviewQueue';
 import { AdminScoreDialog, AdminScoreEntry } from '../../../admin/tournament/AdminScoreEntry';
 import { CommentDialog, HistoryDrawer, MatchTools } from '../../../admin/tournament/MatchTools';
 import { PairingsDialog } from '../../../admin/tournament/PairingsDialog';
+import { SeedingDialog } from '../../../admin/tournament/SeedingDialog';
 import { PlayoffsDialog } from '../../../admin/tournament/PlayoffsDialog';
 import { ExportDialog } from '../../../admin/tournament/ExportDialog';
 import { TournamentSettings, type SettingsTab } from '../../../admin/settings/TournamentSettings';
@@ -132,6 +134,7 @@ type Dialog =
   | { kind: 'confirm'; title: string; action: string; body?: unknown; color?: string }
   | { kind: 'pairings'; title: string }
   | { kind: 'playoffs'; title: string }
+  | { kind: 'seeding' }
   | { kind: 'export' }
   | { kind: 'activity' }
   | { kind: 'settings'; tab?: SettingsTab }
@@ -678,6 +681,32 @@ function Workspace({ id }: { id: string }) {
         onClick: () => direct.mutate({ action: 'end', message: tx('Rounds ended'), undo: true }),
       });
   }
+  // Rotating pairs: the organizer may stop the groups early instead of playing every round.
+  if (
+    canEdit &&
+    query.data.groupStage &&
+    data.has_more_rounds &&
+    status.phase === 'groups' &&
+    !disabledReason
+  )
+    menu.push({
+      key: 'start-playoffs',
+      label: tx('Start play-offs'),
+      icon: <IconListNumbers size={16} />,
+      divider: true,
+      onClick: () => openDialog({ kind: 'playoffs', title: tx('Start the play-offs?') }),
+    });
+  // Until the first play-off result.
+  const editSeeding =
+    canEdit && status.seeding_editable ? () => openDialog({ kind: 'seeding' }) : undefined;
+  if (editSeeding)
+    menu.push({
+      key: 'seeding',
+      label: tx('Edit seeding'),
+      icon: <IconListNumbers size={16} />,
+      divider: true,
+      onClick: editSeeding,
+    });
   if (isOwnerOrAdmin)
     menu.push({
       key: 'delete',
@@ -1128,7 +1157,20 @@ function Workspace({ id }: { id: string }) {
         {!twoPane && hasStandings && <Tabs.Panel value="standings">{standingsPane}</Tabs.Panel>}
         {playoffCtx && (
           <Tabs.Panel value="bracket">
-            <Bracket matches={matches} settings={settings} tid={id} prefix={prefix} />
+            <Stack gap="md">
+              {editSeeding && (
+                <Group>
+                  <Button
+                    variant="default"
+                    leftSection={<IconListNumbers size={16} />}
+                    onClick={editSeeding}
+                  >
+                    {tx('Edit seeding')}
+                  </Button>
+                </Group>
+              )}
+              <Bracket matches={matches} settings={settings} tid={id} prefix={prefix} />
+            </Stack>
           </Tabs.Panel>
         )}
         {hasReview && (
@@ -1295,14 +1337,24 @@ function Workspace({ id }: { id: string }) {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === 'playoffs' && (prefix === 'gp' || prefix === 'mex') && (
-        <PlayoffsDialog
+      {dialog?.kind === 'playoffs' &&
+        prefix !== 'po' &&
+        status.phase !== 'playoffs' &&
+        status.phase !== 'finished' && (
+          <PlayoffsDialog
+            tid={id}
+            title={dialog.title}
+            prefix={prefix}
+            fixedTeams={!!status.team_mode}
+            doubleElimination={prefix === 'gp' && !!status.double_elimination}
+            onClose={() => setDialog(null)}
+          />
+        )}
+      {dialog?.kind === 'seeding' && canEdit && (
+        <SeedingDialog
           tid={id}
           prefix={prefix}
-          title={dialog.title}
-          playerCount={status.players?.length ?? status.leaderboard?.length ?? 0}
-          fixedTeams={!!status.team_mode}
-          composable={prefix === 'mex' || tournament.sport === 'tennis'}
+          editable={!!status.seeding_editable}
           onClose={() => setDialog(null)}
         />
       )}

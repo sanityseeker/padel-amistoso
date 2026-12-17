@@ -265,7 +265,7 @@ test('the play-offs dialog estimates the matches and marks estimated Mexicano po
     real.recommended_teams = real.recommended_teams.map((r: Record<string, unknown>) => ({
       ...r,
       ranked_by_avg: true,
-      estimated_points: 31.5,
+      playoff_points: 31.5,
     }));
     await route.fulfill({ json: real });
   });
@@ -690,9 +690,9 @@ async function stubHub(page: Page, space: object = SPACE) {
   await page.route('**/api/player-profile/payments*', (route) => route.fulfill({ json: [] }));
 }
 
-test('the Hub shows teammates, rivals, everyone met and the best results', async ({ page }) => {
+test('Stats shows teammates, rivals, everyone met and the best results', async ({ page }) => {
   await stubHub(page);
-  await page.goto('/player');
+  await page.goto('/player/ratings');
   const career = page.getByTestId('career-stats');
   await expect(career).toBeVisible();
   await expect(career.getByTestId('social-line')).toContainText('Best teammates: Luis 86%');

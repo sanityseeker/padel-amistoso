@@ -137,7 +137,8 @@ test('recommended play-offs for a Mexicano tournament', async ({ page, request }
   const dialog = page.getByRole('dialog', { name: 'Start the play-offs?' });
   await expect(dialog.getByTestId('playoff-candidates')).toBeVisible();
   await expect(dialog.getByRole('checkbox').first()).toBeChecked();
-  await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Next: seeding' }).click();
+  await dialog.getByRole('button', { name: 'Start play-offs' }).click();
   await expect(page.getByRole('tab', { name: 'Bracket' })).toBeVisible();
   expect((await (await request.get(`/api/tournaments/${id}/mex/status`)).json()).phase).toBe(
     'playoffs',

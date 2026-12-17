@@ -78,7 +78,7 @@ test('signed-out deep links return to the requested Hub page after login', async
   await page.getByLabel(/^Player passphrase/).fill(profile.profile.passphrase);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/\/player\/ratings$/);
-  await expect(page.getByRole('heading', { name: 'Ratings', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Stats', exact: true })).toBeVisible();
   // An email link keeps landing on /player and is stripped from the address bar.
   await page.goto(`/player/matches/tournament/${id}`);
   await expect(page.getByRole('heading', { name: 'Up next' })).toBeVisible();
@@ -242,7 +242,7 @@ test('the Hub bottom navigation on a phone has the Hub sections', async ({ page,
   // The email-link token is exchanged first; the Hub sections only exist for a signed-in session.
   await expect(page.getByRole('heading', { name: 'Ana', exact: true })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Pages' });
-  for (const name of ['Events', 'Hub', 'My events', 'Ratings', 'Profile'])
+  for (const name of ['Events', 'Hub', 'My events', 'Stats', 'Profile'])
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   await nav.getByRole('link', { name: 'Profile' }).click();
   await expect(page).toHaveURL(/\/player\/me$/);
@@ -388,23 +388,104 @@ test('the community picker heads every Hub page and the sport choice carries acr
   });
   await openHub(page, profile.access_token);
   const filters = page.getByTestId('hub-filters');
-  await expect(filters.locator('input[aria-label="Player stats scope"]')).toBeVisible();
+  const list = filters.getByRole('radiogroup', { name: 'Community or club' });
+  await expect(list).toBeVisible();
   await filters.getByText('Tennis', { exact: true }).click();
-  // There is no all-communities view: the Hub opens on the first community, one card, tennis only.
-  await expect(filters.locator('input[aria-label="Player stats scope"]')).toHaveValue(
-    'North League',
-  );
+  // There is no all-communities view: the Hub opens where a tournament is in progress, one card, tennis only.
+  await expect(list.getByRole('radio', { name: /Open community/ })).toBeChecked();
   await expect(page.getByTestId('player-card')).toHaveCount(1);
   await expect(page.getByTestId('player-card').first()).toContainText('Tennis rating');
 
   await page.goto('/player/ratings');
   await expect(filters.getByRole('radio', { name: 'Tennis' })).toBeChecked();
   await page.goto('/player/me');
-  await expect(filters.locator('input[aria-label="Player stats scope"]')).toBeVisible();
+  await expect(list).toBeVisible();
   // Profile does not split by sport, so only the community picker shows there.
-  await expect(filters.getByRole('radio')).toHaveCount(0);
+  await expect(filters.getByRole('radio', { name: 'Tennis' })).toHaveCount(0);
   await page.goto('/player');
   await expect(page.getByTestId('player-card').first()).toContainText('Tennis rating');
+});
+
+test('the list of communities and clubs counts what waits in each, and Stats compares the clubs', async ({
+  page,
+  request,
+}) => {
+  const { profile } = await setup(request, 'Elsewhere');
+  // The live tournament belongs to the open community and Club One; North League has nothing.
+  await page.route('**/api/player-profile/space?**', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.player_communities = [
+      { id: 'north', name: 'North League' },
+      { id: 'open', name: 'Open' },
+    ];
+    json.player_clubs = [
+      { id: 'one', name: 'Club One', community_id: 'north' },
+      { id: 'two', name: 'Club Two', community_id: 'north' },
+    ];
+    json.profile.elo_padel_matches = 3;
+    for (const e of json.entries) Object.assign(e, { club_id: 'one', wins: 2, losses: 1 });
+    if (/community_id=north|club_id=/.test(route.request().url())) json.entries = [];
+    await route.fulfill({ response, json });
+  });
+  await openHub(page, profile.access_token);
+  const list = page.getByRole('radiogroup', { name: 'Community or club' });
+  // The Hub opens on the first place with a tournament in progress.
+  await expect(list.getByRole('radio', { name: /Club One/ })).toBeChecked();
+  await expect(list.getByRole('radio', { name: /North League/ })).not.toContainText('Active');
+  await expect(list.getByRole('radio', { name: /Open community/ })).toContainText('Active: 1');
+  await expect(list.getByRole('radio', { name: /Club One/ })).toContainText('Active: 1');
+  await list.getByRole('radio', { name: /North League/ }).click();
+  await expect(page.getByTestId('active-tournament')).toHaveCount(0);
+  await list.getByRole('radio', { name: /Open community/ }).click();
+  await expect(page.getByTestId('active-tournament')).toHaveCount(1);
+
+  await page.goto('/player/ratings');
+  const clubs = page.getByTestId('club-stats');
+  await expect(clubs.getByRole('row').filter({ hasText: 'Club One' })).toContainText('2–1');
+  await expect(clubs.getByRole('row').filter({ hasText: 'Club Two' })).toContainText('0–0');
+  await clubs.getByRole('button', { name: 'Club Two' }).click();
+  await expect(list.getByRole('radio', { name: /Club Two/ })).toBeChecked();
+});
+
+test('on a phone the communities and clubs take one row, and a button lists them all', async ({
+  page,
+  request,
+}) => {
+  const { profile } = await setup(request, 'Pills');
+  await page.route('**/api/player-profile/space?**', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.player_communities = [
+      { id: 'north', name: 'Northern Padel League' },
+      { id: 'open', name: 'Open' },
+    ];
+    json.player_clubs = [
+      { id: 'one', name: 'First Racket Club', community_id: 'north' },
+      { id: 'two', name: 'Second Racket Club', community_id: 'north' },
+    ];
+    await route.fulfill({ response, json });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHub(page, profile.access_token);
+  const pills = page.getByRole('radiogroup', { name: 'Community or club' });
+  // The pill with a tournament in progress leads the row.
+  await expect(pills.getByRole('radio').first()).toContainText('Open community');
+  expect((await page.getByTestId('hub-filters').boundingBox())!.height).toBeLessThan(50);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  await page.getByRole('button', { name: 'Show all (4)' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Community or club' });
+  await expect(sheet.getByRole('button', { name: /Open community/ })).toContainText('Active: 1');
+  await sheet.getByRole('button', { name: 'Second Racket Club' }).click();
+  await expect(sheet).toHaveCount(0);
+  const picked = pills.getByRole('radio', { name: 'Second Racket Club' });
+  await expect(picked).toBeChecked();
+  await expect(picked).toBeInViewport({ ratio: 0.9 });
+  // Where they all fit there is nothing more to list.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole('button', { name: 'Show all (4)' })).toHaveCount(0);
 });
 
 // ---- Sport filter (Padel / Tennis / All) -----------------------------------------------------
@@ -571,7 +652,7 @@ test('a payment badge on the active tournament card opens the payment sheet', as
   await openHub(page, profile.access_token);
   const card = page.getByTestId('active-tournament');
   const badge = card.getByTestId('payment-badge');
-  await expect(badge).toHaveText('Payment due');
+  await expect(badge).toHaveText('Pay €15.00');
   // A tournament badge is on the Hub, so the Hub item lights; My events shows no badge of its own here.
   await expect(navDot(page, 'Hub')).toHaveCount(1);
   await expect(navDot(page, 'My events')).toHaveCount(0);
@@ -630,7 +711,7 @@ test('the event page puts the open payment in its own block above the matches', 
   // The header keeps a plain status; the one button lives in the block.
   await expect(page.getByTestId('payment-status')).toHaveText('Payment due');
   await expect(page.getByTestId('payment-badge')).toHaveCount(1);
-  await expect(block.getByTestId('payment-badge')).toHaveText('Payment due');
+  await expect(block.getByTestId('payment-badge')).toHaveText('Pay €15.00');
   // Above the match sections.
   const upNext = page.getByTestId('event-up-next');
   if (await upNext.count()) {
@@ -644,7 +725,7 @@ test('the event page puts the open payment in its own block above the matches', 
   await expect(page.getByRole('dialog', { name: 'Entry fee' })).toContainText('Pay the organizer.');
 });
 
-test('a lobby payment lights the My events dot, not the Hub dot', async ({ page, request }) => {
+test('a sign-up and its fee show on the Hub and light its dot', async ({ page, request }) => {
   const { profile, headers } = await setup(request, 'Lobby dot');
   const lobby = await (
     await request.post('/api/registrations', {
@@ -669,13 +750,27 @@ test('a lobby payment lights the My events dot, not the Hub dot', async ({ page,
     ).ok(),
   ).toBeTruthy();
   await openHub(page, profile.access_token);
-  // The lobby's badge is on My events only, so that item lights and the Hub item does not.
-  await expect(navDot(page, 'My events')).toHaveCount(1);
-  await expect(navDot(page, 'Hub')).toHaveCount(0);
+  await expect(navDot(page, 'Hub')).toHaveCount(1);
+  await expect(navDot(page, 'My events')).toHaveCount(0);
+  const signUp = page.getByTestId('sign-up').filter({ hasText: 'Dot lobby' });
+  await expect(signUp.getByTestId('payment-badge')).toHaveText('Pay €15.00');
+  // It opens inside the Hub, with the sign-up page one button away.
+  await signUp.getByRole('link').click();
+  await expect(page).toHaveURL(/\/player\/matches\/registration\//);
+  await expect(page.getByRole('link', { name: 'See or change my sign-up' })).toHaveAttribute(
+    'href',
+    /^\/register\//,
+  );
+  // The phone tab bar has the same dot.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const tab = page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Hub', exact: true });
+  await expect(tab.getByTestId('nav-dot')).toHaveCount(1);
   await page.goto('/player/matches');
   await expect(
     page.getByTestId('event-card').filter({ hasText: 'Dot lobby' }).getByTestId('payment-badge'),
-  ).toHaveText('Payment due');
+  ).toHaveText('Pay €15.00');
 });
 
 test('an open payment stays on the Hub when the sport filter hides its sport', async ({
@@ -698,7 +793,7 @@ test('an open payment stays on the Hub when the sport filter hides its sport', a
   await expect(filters.getByRole('radio', { name: 'Padel' })).toBeChecked();
   // The tennis tournament is outside the Padel filter but owes a fee: it stays, with its badge.
   const owing = page.getByTestId('active-tournament').filter({ hasText: tennisName });
-  await expect(owing.getByTestId('payment-badge')).toHaveText('Payment due');
+  await expect(owing.getByTestId('payment-badge')).toHaveText('Pay €10.00');
   await expect(page.getByTestId('active-tournament')).toHaveCount(2);
   await expect(navDot(page, 'Hub')).toHaveCount(1);
   // Once it is paid the filter applies again.

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
-from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -31,12 +30,31 @@ import time
 from ...models import Court, Match, MatchStatus, MexPhase, Player, SitOutStrategy
 from .. import withdrawal as wd
 from ..errors import MatchClearBlocked, WithdrawalBlocked
+from ..playoff import (
+    DoubleEliminationBracket,
+    EspejoSplitBracket,
+    SingleEliminationBracket,
+    bracket_matches,
+    bracket_sides,
+    bracket_winners,
+)
+from ..playoff_start import (
+    ExternalEntry,
+    Externals,
+    PlayoffBracket,
+    PlayoffPlan,
+    SeedInfo,
+    SeedingMixin,
+    apply_order,
+    build_bracket,
+    check_split_options,
+    check_split_players,
+    check_split_side,
+    compose_teams,
+)
 from .grouping import GroupingMixin
 from .scoring import ScoringMixin
 from .sit_outs import SitOutMixin
-
-if TYPE_CHECKING:
-    from ..playoff import DoubleEliminationBracket, SingleEliminationBracket
 
 
 class MexicanoConfig(BaseModel):
@@ -73,7 +91,7 @@ class MexicanoConfig(BaseModel):
     strength_loss_factor: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
-class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
+class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin, SeedingMixin):
     """
     Manages a Mexicano-style tournament.
 
@@ -193,7 +211,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
         self.team_roster: dict[str, list[str]] = {}
         self.team_member_names: dict[str, list[str]] = {}
 
-        self.playoff_bracket: SingleEliminationBracket | DoubleEliminationBracket | None = None
+        self.playoff_bracket: PlayoffBracket | None = None
         self._phase: MexPhase = MexPhase.MEXICANO
         self._mexicano_ended: bool = False
         self._forced_sit_out_ids: list[str] | None = None
@@ -874,7 +892,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
     @property
     def is_finished(self) -> bool:
         if self._phase == MexPhase.PLAYOFFS:
-            return self.playoff_bracket is not None and self.playoff_bracket.champion() is not None
+            return self.winners() is not None
         if self._phase == MexPhase.FINISHED:
             return True
         if self.num_rounds == 0:
@@ -936,24 +954,25 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
         if self.playoff_bracket is not None:
             raise RuntimeError("Play-offs already started")
 
-        from ..playoff import DoubleEliminationBracket, SingleEliminationBracket
+        # Reject bad ids before any external is registered below.
+        known = set(self._player_map) | {
+            e["placeholder_id"] for e in extra_participants or [] if e.get("placeholder_id")
+        }
+        composed = [pid for team in playoff_teams or [] for pid in team]
+        if any(pid not in known for pid in composed):
+            raise KeyError("A play-off team contains an unknown player")
+        if len(set(composed)) != len(composed) or any(not team for team in playoff_teams or []):
+            raise ValueError("Every play-off team needs its own players")
+
+        # Before the externals get their records: their score counts as points as it is.
+        est = self._playoff_points()
 
         ext_id_map: dict[str, str] = {}
         extra_singleton_players: list[Player] = []
         if extra_participants:
             for entry in extra_participants:
                 p = Player(name=entry["name"])
-                self._player_map[p.id] = p
-                self.scores[p.id] = entry.get("score", 0)
-                self._matches_played[p.id] = 0
-                self._wins[p.id] = 0
-                self._draws[p.id] = 0
-                self._losses[p.id] = 0
-                self._sit_out_counts[p.id] = 0
-                self._partner_history[p.id] = defaultdict(int)
-                self._opponent_history[p.id] = defaultdict(int)
-                self._partner_history_rounds[p.id] = defaultdict(list)
-                self._opponent_history_rounds[p.id] = defaultdict(list)
+                self._register_external(p, entry.get("score", 0))
                 placeholder = entry.get("placeholder_id")
                 if placeholder:
                     ext_id_map[placeholder] = p.id
@@ -962,14 +981,14 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
 
         if team_player_ids and ext_id_map:
             team_player_ids = [ext_id_map.get(pid, pid) for pid in team_player_ids]
+        if playoff_teams and ext_id_map:
+            playoff_teams = [[ext_id_map.get(pid, pid) for pid in team] for team in playoff_teams]
 
         if team_player_ids is None:
             lb = self.leaderboard()
             team_player_ids = [e["player_id"] for e in lb[:n_teams]]
 
         self._validate_unique_ids(team_player_ids)
-        est = self._estimated_scores()
-
         if extra_participants:
             for entry in extra_participants:
                 placeholder = entry.get("placeholder_id")
@@ -1016,15 +1035,185 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
         else:
             self.playoff_bracket = SingleEliminationBracket(teams)
 
+        self._est_cache = None
+        self.playoff_externals = {
+            p.id: est[p.id] for team in teams for p in team if p.id not in {x.id for x in self.players}
+        }
         self._phase = MexPhase.PLAYOFFS
+
+    def _register_external(self, p: Player, score: float) -> None:
+        """Give a play-off guest the per-player records every lookup expects."""
+        self._player_map[p.id] = p
+        self.scores[p.id] = score
+        self._matches_played[p.id] = 0
+        self._wins[p.id] = 0
+        self._draws[p.id] = 0
+        self._losses[p.id] = 0
+        self._sit_out_counts[p.id] = 0
+        self._partner_history[p.id] = defaultdict(int)
+        self._opponent_history[p.id] = defaultdict(int)
+        self._partner_history_rounds[p.id] = defaultdict(list)
+        self._opponent_history_rounds[p.id] = defaultdict(list)
+
+    def plan_playoffs(
+        self,
+        advancing_player_ids: list[str] | None = None,
+        extra_players: Externals = None,
+        *,
+        double_elimination: bool | None = None,
+        espejo: bool = False,
+        playoff_teams: list[list[str]] | None = None,
+        num_winners: int = 1,
+        third_place: bool = False,
+        espejo_split: bool = False,
+        oro_player_ids: list[str] | None = None,
+        plata_player_ids: list[str] | None = None,
+        oro_extra_players: Externals = None,
+        plata_extra_players: Externals = None,
+        plata_third_place: bool = False,
+        seed_order: list[list[str]] | None = None,
+        oro_seed_order: list[list[str]] | None = None,
+        plata_seed_order: list[list[str]] | None = None,
+    ) -> PlayoffPlan:
+        """Build the play-off bracket without changing the tournament.
+
+        Same options as :meth:`GroupPlayoffTournament.plan_playoffs`.  Players
+        keep the order of the table; an external participant goes above the
+        first player with fewer points than their score.  Individual mode pairs
+        neighbours in that order.
+        """
+        if self.playoff_bracket is not None:
+            raise RuntimeError("Play-offs already started")
+        if self.pending_matches():
+            raise RuntimeError("Complete the current round before starting play-offs")
+        if not self._mexicano_ended:
+            raise RuntimeError("End Mexicano first before starting play-offs")
+
+        points = self._playoff_points()
+        table = [row["player_id"] for row in self.leaderboard() if not row["removed"]]
+        players = {p.id: p for p in self.players}
+        external_scores: dict[str, float] = {}
+        ids_by_placeholder: dict[str, str] = {}
+
+        def seed(
+            ids: list[str],
+            extras: Externals,
+            order: list[list[str]] | None,
+            composed: list[list[str]] | None = None,
+        ) -> list[list[Player]]:
+            self._validate_unique_ids(ids)
+            for pid in ids:
+                if pid not in points or pid not in table:
+                    raise KeyError(f"Player {pid} not found in tournament")
+            ranked = sorted(ids, key=table.index)
+            guests: list[str] = []
+            for raw in extras or []:
+                entry = ExternalEntry(*raw)
+                guest = Player(name=entry.name)
+                guests.append(guest.id)
+                players[guest.id] = guest
+                points[guest.id] = external_scores[guest.id] = float(entry.score)
+                if entry.placeholder_id:
+                    if entry.placeholder_id in ids_by_placeholder or entry.placeholder_id in players:
+                        raise ValueError("External participant ids must be unique")
+                    ids_by_placeholder[entry.placeholder_id] = guest.id
+            for guest_id in sorted(guests, key=lambda pid: -points[pid]):
+                at = next((i for i, pid in enumerate(ranked) if points[pid] < points[guest_id]), len(ranked))
+                ranked.insert(at, guest_id)
+
+            def resolve(entries: list[list[str]]) -> list[list[str]]:
+                return [[ids_by_placeholder.get(pid, pid) for pid in entry] for entry in entries]
+
+            if composed is not None:
+                teams = compose_teams(resolve(composed), players)
+            elif self.team_mode:
+                teams = [[players[pid]] for pid in ranked]
+            elif len(ranked) % 2:
+                raise RuntimeError(f"Need an even number of advancing players to form teams (got {len(ranked)})")
+            else:
+                teams = [[players[a], players[b]] for a, b in zip(ranked[::2], ranked[1::2])]
+            if order is not None:
+                return apply_order(teams, resolve(order))
+            if composed is not None or not self.team_mode:
+                teams.sort(key=lambda team: -sum(points[p.id] for p in team))
+            return teams
+
+        split_only = (
+            oro_player_ids,
+            plata_player_ids,
+            oro_extra_players,
+            plata_extra_players,
+            plata_third_place,
+            oro_seed_order,
+            plata_seed_order,
+        )
+        if not espejo_split and any(split_only):
+            raise RuntimeError("Oro/Plata options require the split Espejo mode")
+        if espejo_split:
+            check_split_options(
+                advancing_player_ids=advancing_player_ids,
+                extra_players=extra_players,
+                playoff_teams=playoff_teams,
+                double_elimination=double_elimination,
+                num_winners=num_winners,
+                seed_order=seed_order,
+            )
+            oro_ids, plata_ids = list(oro_player_ids or []), list(plata_player_ids or [])
+            check_split_players(oro_ids, plata_ids)
+            upper = seed(oro_ids, oro_extra_players, oro_seed_order)
+            lower = seed(plata_ids, plata_extra_players, plata_seed_order)
+            check_split_side("Oro", upper, third_place)
+            check_split_side("Plata", lower, plata_third_place)
+            bracket: PlayoffBracket = EspejoSplitBracket(
+                upper, lower, third_place=third_place, lower_third_place=plata_third_place
+            )
+        else:
+            teams = seed(list(advancing_player_ids or []), extra_players, seed_order, playoff_teams)
+            if len(teams) < 2:
+                raise RuntimeError("Need at least 2 teams to start play-offs")
+            bracket = build_bracket(
+                teams,
+                double_elimination=bool(double_elimination),
+                espejo=espejo,
+                num_winners=num_winners,
+                third_place=third_place,
+                courts=self.courts,
+            )
+        return PlayoffPlan(
+            bracket=bracket,
+            double_elimination=bool(double_elimination),
+            external_scores=external_scores,
+            placeholders={pid: placeholder for placeholder, pid in ids_by_placeholder.items()},
+        )
+
+    def start_planned_playoffs(self, plan: PlayoffPlan) -> None:
+        """Apply a plan of :meth:`plan_playoffs`."""
+        for side in bracket_sides(plan.bracket).values():
+            for p in (p for team in side.original_teams for p in team):
+                if p.id in plan.external_scores:
+                    self._register_external(p, plan.external_scores[p.id])
+        self._est_cache = None
+        self.playoff_externals = plan.external_scores
+        self._phase = MexPhase.PLAYOFFS
+        self._install_bracket(plan.bracket)
+
+    def _install_bracket(self, bracket: PlayoffBracket) -> None:
+        self.playoff_bracket = bracket
+        self.pending_playoff_matches()  # assigns courts
+
+    def _standings_rows(self) -> list[dict]:
+        return self.leaderboard()
+
+    def seed_info(self) -> dict[str, SeedInfo]:
+        points = self._playoff_points()
+        return {
+            row["player_id"]: SeedInfo(rank=row["rank"], points=round(points.get(row["player_id"], 0.0), 1))
+            for row in self.leaderboard()
+        }
 
     def playoff_matches(self) -> list[Match]:
         """All play-off matches."""
-        if self.playoff_bracket is None:
-            return []
-        if hasattr(self.playoff_bracket, "all_matches"):
-            return self.playoff_bracket.all_matches
-        return self.playoff_bracket.matches
+        return bracket_matches(self.playoff_bracket) if self.playoff_bracket is not None else []
 
     def _assign_courts_to_pending_playoff_matches(self, pending: list[Match]) -> None:
         """Assign courts to pending play-off matches when missing."""
@@ -1071,7 +1260,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
         if self.playoff_bracket is None:
             return []
         created = wd.resolve_bracket_forfeits(self.playoff_bracket, self.withdrawals)
-        if self.playoff_bracket.champion() is not None:
+        if self.winners() is not None:
             self._phase = MexPhase.FINISHED
         return created
 
@@ -1156,12 +1345,17 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin):
         """Play-off forfeits are never undone."""
         return "Play-off withdrawals cannot be undone" if entry_key in self.withdrawals else "No such withdrawal"
 
-    def champion(self) -> list[Player] | None:
-        """Return the champion, or None if not yet decided."""
+    def winners(self) -> list[list[Player]] | None:
+        """All (equal) winners once everything is decided, else ``None``."""
         if self.playoff_bracket is not None:
-            return self.playoff_bracket.champion()
+            return bracket_winners(self.playoff_bracket)
         if self._phase == MexPhase.FINISHED:
             lb = self.leaderboard()
             if lb:
-                return [self._player_map[lb[0]["player_id"]]]
+                return [[self._player_map[lb[0]["player_id"]]]]
         return None
+
+    def champion(self) -> list[Player] | None:
+        """The single winner, or ``None`` while undecided or when several share the title."""
+        winners = self.winners()
+        return winners[0] if winners and len(winners) == 1 else None

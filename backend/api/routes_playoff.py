@@ -23,6 +23,7 @@ from .helpers import (
     _require_club_join_access,
     stage_progress_payload,
     tournament_winners,
+    bracket_status_payload,
     winners_payload,
     _build_match_labels,
     _window_rounds,
@@ -208,27 +209,14 @@ async def po_status(tid: str) -> dict:
     """Return high-level status (phase, champion, bracket type) for a standalone Play-off tournament."""
     data = _get_tournament(tid, _PO)
     t: PlayoffTournament = data["tournament"]
-    espejo = bool(getattr(t, "espejo", False))
     return {
         "phase": t.phase,
         "team_mode": t.team_mode,
         "double_elimination": t.double_elimination,
-        "espejo": espejo,
-        # True only for tournaments persisted before the Super Final was removed.
-        "espejo_super_final": bool(espejo and getattr(t.bracket, "super_final_enabled", False)),
-        "espejo_losers_bracket_seeded": (t.bracket.losers_bracket is not None if espejo else False),
+        **bracket_status_payload(t),
         "assign_courts": data.get("assign_courts", True),
         "courts": [{"id": c.id, "name": c.name} for c in t.courts],
         "bracket_courts": t.bracket_courts,
-        **winners_payload(t),
-        # Known as soon as the Winners final is played (before the tournament ends).
-        "winners_champion": (
-            [p.name for p in t.bracket.winners_champion()] if espejo and t.bracket.winners_champion() else None
-        ),
-        # Consolation winner: the Losers Bracket champion.
-        "losers_champion": (
-            [p.name for p in t.bracket.losers_champion()] if espejo and t.bracket.losers_champion() else None
-        ),
         "withdrawals": withdrawal_summaries(t),
         "withdraw_unavailable_ids": withdraw_unavailable_ids(t),
         "sport": data.get("sport", "padel"),

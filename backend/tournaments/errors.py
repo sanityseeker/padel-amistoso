@@ -9,3 +9,7 @@ class MatchClearBlocked(ValueError):
 
 class WithdrawalBlocked(ValueError):
     """Raised when a participant cannot be withdrawn (or a withdrawal cannot be undone) right now."""
+
+
+class SeedingBlocked(ValueError):
+    """Raised when the play-off seeding can no longer (or not from this stale view) be edited."""

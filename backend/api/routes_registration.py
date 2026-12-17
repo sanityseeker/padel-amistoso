@@ -1171,6 +1171,7 @@ async def admin_add_registrant(rid: str, req: AdminRegistrantIn, user: User = De
             lobby_alias=reg.get("alias"),
             lobby_id=reg_id,
             reply_to=es.reply_to,
+            payment_note=_payments.signup_note(reg_id, reg["name"], player_id, req.player_name, lang),
             lang=lang,
         )
         send_email_background(email, subject, body, sender_name=es.sender_name, reply_to=es.reply_to)
@@ -1436,6 +1437,7 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
             lobby_id=reg_id,
             reply_to=es.reply_to,
             hub_login_token=hub_login_token,
+            payment_note=_payments.signup_note(reg_id, reg["name"], player_id, req.player_name, lang),
             lang=lang,
         )
         send_email_background(email, subject, body, sender_name=es.sender_name, reply_to=es.reply_to)

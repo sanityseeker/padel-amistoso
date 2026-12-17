@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.api.player_delivery import PUSH_BODY_MAX, _clip, email_settings_of, push_next_round, push_results
+from backend.api.player_delivery import PUSH_BODY_MAX, clip_push, email_settings_of, push_next_round, push_results
 from backend.api.push import save_subscription
 from backend.api.push_events import (
     notify_announcement,
@@ -85,7 +85,7 @@ class TestDeliverySettings:
         body = r.json()
         assert body["methods"] == {
             **dict.fromkeys((*_SENDS, *_ACTIONS), "both"),
-            **dict.fromkeys(("score_confirmed", "finished", "announcement"), "push"),
+            **dict.fromkeys(("score_confirmed", "finished", "announcement", "payment_confirmed"), "push"),
         }
         assert body["push_subscribers"] == 0
 
@@ -219,12 +219,12 @@ class TestDeliveryModes:
 
 class TestPushTexts:
     def test_long_message_is_clipped(self) -> None:
-        clipped = _clip("ж" * 3000)
+        clipped = clip_push("ж" * 3000)
         assert len(clipped) == PUSH_BODY_MAX
         assert clipped.endswith("…")
 
     def test_short_message_whitespace_is_collapsed(self) -> None:
-        assert _clip("Hello\n\n  players") == "Hello players"
+        assert clip_push("Hello\n\n  players") == "Hello players"
 
     @pytest.mark.parametrize(
         ("lang", "expected"),

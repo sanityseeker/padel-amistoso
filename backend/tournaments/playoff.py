@@ -1314,3 +1314,95 @@ def bracket_matches(bracket: object) -> list[Match]:
     if accessor is not None:
         return list(accessor() if callable(accessor) else accessor)
     return list(getattr(bracket, "matches", []))
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Seeding: read it back, and rebuild a bracket in another order
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def bracket_sides(bracket: object) -> dict[str, SingleEliminationBracket | DoubleEliminationBracket]:
+    """The independently seeded brackets of *bracket*: ``main``, or ``oro`` and ``plata`` for a split.
+
+    Each value has ``original_teams`` in seed order (index 0 = top seed).
+    """
+    if isinstance(bracket, EspejoSplitBracket):
+        return {"oro": bracket.winners_bracket, "plata": bracket.losers_bracket}
+    if isinstance(bracket, EspejoParallelBracket):
+        return {"main": bracket.winners_bracket}
+    return {"main": bracket}
+
+
+def bracket_winners(bracket: object) -> list[list[Player]] | None:
+    """All (equal) winners once *bracket* is fully decided, else ``None``."""
+    if isinstance(bracket, SingleEliminationBracket):
+        return bracket.winners()
+    champion = bracket.champion()
+    return [champion] if champion else None
+
+
+def entry_key(team: list[Player]) -> frozenset[str]:
+    """Identity of a bracket entry, whatever the order of its members."""
+    return frozenset(p.id for p in team)
+
+
+def first_matches(side: SingleEliminationBracket | DoubleEliminationBracket) -> list[tuple[int, int]]:
+    """Seed indices that are certain to meet in their first match (byes included).
+
+    Read from a freshly built bracket; it depends on the size and format only, not on the order.
+    """
+    index = {entry_key(team): i for i, team in enumerate(side.original_teams)}
+    matches = side.winners_matches if isinstance(side, DoubleEliminationBracket) else side.matches
+    pairs = [(index[entry_key(m.team1)], index[entry_key(m.team2)]) for m in matches if m.team1 and m.team2]
+    return sorted((min(pair), max(pair)) for pair in pairs)
+
+
+def _matches_by_position(bracket: object) -> dict[tuple[str, str, int], Match]:
+    return {
+        (name, m.round_label, m.pair_index): m
+        for name, side in bracket_sides(bracket).items()
+        for m in bracket_matches(side)
+    }
+
+
+def _entries_of(m: Match) -> frozenset[frozenset[str]]:
+    return frozenset(entry_key(team) for team in (m.team1, m.team2) if team)
+
+
+def reseed_bracket(
+    bracket: object, sides: dict[str, list[list[Player]]]
+) -> SingleEliminationBracket | DoubleEliminationBracket | EspejoParallelBracket:
+    """Build a new bracket of the same format with the entries of *sides* in their new order.
+
+    Only valid before any result.  Match ids are new on purpose, so a score
+    sent from an outdated screen cannot land on a match with other teams.
+    Format overrides stay with the bracket position.  So does a comment on a
+    match that still waits for a team; a comment on a decided line-up follows
+    those two entries and is dropped when they no longer meet first.
+    """
+    new: SingleEliminationBracket | DoubleEliminationBracket | EspejoParallelBracket
+    if isinstance(bracket, EspejoSplitBracket):
+        new = EspejoSplitBracket(
+            sides["oro"],
+            sides["plata"],
+            third_place=bracket.winners_bracket.third_place,
+            lower_third_place=bracket.losers_bracket.third_place,
+        )
+    elif isinstance(bracket, EspejoParallelBracket):
+        new = EspejoParallelBracket(sides["main"], third_place=bracket.winners_bracket.third_place)
+    elif isinstance(bracket, DoubleEliminationBracket):
+        new = DoubleEliminationBracket(sides["main"], courts=bracket.courts)
+    else:
+        new = SingleEliminationBracket(sides["main"], num_winners=bracket.num_winners, third_place=bracket.third_place)
+
+    new_at = _matches_by_position(new)
+    new_by_entries = {_entries_of(m): m for m in new_at.values() if m.team1 and m.team2}
+    for position, old in _matches_by_position(bracket).items():
+        same_place = new_at.get(position)
+        if same_place is not None:
+            same_place.format_override = old.format_override
+        if old.comment:
+            target = new_by_entries.get(_entries_of(old)) if old.team1 and old.team2 else same_place
+            if target is not None:
+                target.comment = old.comment
+    return new

@@ -228,9 +228,12 @@ def render_registration_confirmation(
     lobby_id: str = "",
     reply_to: str = "",
     hub_login_token: str | None = None,
+    payment_note: str = "",
     lang: str = "en",
 ) -> tuple[str, str]:
     """Return ``(subject, html_body)`` for a registration confirmation email.
+
+    ``payment_note`` (already in the player's language) tells them about the entry fee.
 
     When ``hub_login_token`` is provided the login link also carries
     ``#hub_token=...`` so clicking it resumes (and thereby verifies) the
@@ -252,6 +255,7 @@ def render_registration_confirmation(
 <div style="{_BASE_STYLE}">
   <h2 style="margin-top:0">{_tx(lang, "You're registered! \U0001f3be", "\u00a1Est\u00e1s registrado! \U0001f3be", "Заявка принята! \U0001f3be")}</h2>
   <p>{_tx(lang, f"Hi <strong>{_esc(player_name)}</strong>, you've been registered for <strong>{_esc(lobby_name)}</strong>.", f"Hola <strong>{_esc(player_name)}</strong>, te has registrado en <strong>{_esc(lobby_name)}</strong>.", f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Ваша заявка на событие <strong>{_esc(lobby_name)}</strong> принята.")}</p>
+  {f"<p><strong>{_esc(payment_note)}</strong></p>" if payment_note else ""}
   <p>{_tx(lang, "Your personal passphrase:", "Tu contrase\u00f1a personal:", "Ваша личная кодовая фраза:")}</p>
   <p style="text-align:center"><span style="{_CODE_STYLE}">{_esc(passphrase)}</span></p>
   <p style="font-size:.9em;color:#666">{_tx(lang, "Keep this passphrase \u2014 you can use it to log in, update your answers, and cancel your registration if needed. This same passphrase will also be used later in the tournament to submit scores and check your next opponents.", "Guard\u00e1 esta contrase\u00f1a \u2014 pod\u00e9s usarla para ingresar, actualizar tus respuestas y cancelar tu registro si es necesario. Esta misma contrase\u00f1a se usar\u00e1 tambi\u00e9n durante el torneo para cargar resultados y ver tus pr\u00f3ximos rivales.", "Сохраните эту кодовую фразу. По ней можно войти, изменить ответы и отменить заявку. Эта же кодовая фраза нужна на турнире для отправки счёта и просмотра следующих соперников.")}</p>

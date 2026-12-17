@@ -372,12 +372,14 @@ test('the Player Hub on a club subdomain keeps to that club, profile page includ
   );
   await expect(page.getByRole('heading', { name: 'Your active tournaments' })).toBeVisible();
   // The fee shows as a badge on the club's tournament card; the fee elsewhere has no card here.
-  await expect(page.getByRole('button', { name: `Payment due: Club fee ${c.s}` })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: new RegExp(`^Pay .*: Club fee ${c.s}$`) }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: /Other fee/ })).toHaveCount(0);
   await page.goto(`http://${c.slug}.localhost:${PORT}/player/me`);
   await expect(page.getByRole('heading', { name: 'Pending payments' })).toHaveCount(0);
   // The club is the scope: no picker to move it, and every request asked for the club.
-  await expect(page.locator('input[aria-label="Player stats scope"]')).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: 'Community or club' })).toHaveCount(0);
   expect(spaceUrls.length).toBeGreaterThan(0);
   for (const url of spaceUrls) expect(url).toContain(`club_id=${c.id}`);
 });
@@ -429,14 +431,15 @@ test('on a club subdomain the Hub shows only the sports the player has in that c
   expect(linked.ok()).toBeTruthy();
   const hub = `#token=${encodeURIComponent(profile.access_token)}`;
 
-  // The main site opens on the club's community (tennis only); ratings never mix communities, so
-  // the padel event is under the open community.
+  // The tennis event is in the club, so the list has the club and not its community. The padel event is
+  // under the open community.
   await page.goto(`/player${hub}`);
+  const list = page.getByRole('radiogroup', { name: 'Community or club' });
+  await expect(list.getByRole('radio')).toHaveCount(2);
+  await list.getByRole('radio', { name: new RegExp(c.name) }).click();
   await expect(page.getByTestId('player-card')).toHaveCount(1);
   await expect(page.getByTestId('player-card')).toContainText('Tennis rating');
-  const picker = page.locator('input[aria-label="Player stats scope"]');
-  await picker.click();
-  await page.getByRole('option', { name: 'Open community' }).click();
+  await list.getByRole('radio', { name: /Open community/ }).click();
   await expect(page.getByTestId('player-card')).toContainText('Padel rating');
 
   // The club has tennis only: no toggle, tennis everywhere, even with padel saved.

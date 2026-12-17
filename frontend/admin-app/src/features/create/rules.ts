@@ -145,7 +145,7 @@ export const groupSizes = (n: number, count: number) =>
     (_, i) => Math.floor(n / Math.max(1, count)) + (i < n % Math.max(1, count) ? 1 : 0),
   );
 
-const nextPowerOfTwo = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
+export const nextPowerOfTwo = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
 
 export type BracketFormat = 'single' | 'double' | 'espejo';
 

@@ -7,6 +7,7 @@ export { EventCodeFinder } from './EventCodeFinder';
 export { FormActions } from './FormActions';
 export { PageHeader, PageLink, TopBarAction, TopBarTitleContext } from './PageHeader';
 export { Notice, type NoticeProps, type NoticeTone } from './Notice';
+export { InfoHeading } from './InfoHeading';
 export { PageContainer } from './PageContainer';
 export { PlayerName, PlayerNames, SelfIdsProvider, useSelfIds } from './PlayerName';
 export { PaymentAction, type PaymentActionProps, type PaymentTone } from './PaymentAction';

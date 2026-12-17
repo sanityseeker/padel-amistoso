@@ -2251,38 +2251,43 @@ def _leaderboard_for_sport(
     ]
 
 
-def _get_player_communities(profile_id: str) -> list[dict]:
+def _get_player_communities(profile_id: str, clubs: list[PlayerClubSummary]) -> list[dict]:
     """Return the communities the player takes part in, by name (the open one last).
 
     A community counts when the player has a rated match there or a linked
-    tournament or registration in it.  The Hub has no all-communities view, so
-    every community holding one of the player's events must be a choice --
-    including the built-in open community.
+    tournament or registration in it.  It is left out when all of those events
+    belong to ``clubs`` (the player's listed clubs): the clubs show everything
+    then.  Every event stays reachable, because the Hub has no all-communities
+    view: an event without a club, or in a club that is not listed, keeps its
+    community in the list -- including the built-in open community.
     """
     with get_db() as conn:
-        rows = conn.execute(
+        events = conn.execute(
             """
-            SELECT c.id, c.name
-              FROM communities c
-             WHERE c.id IN (
-                   SELECT community_id FROM profile_community_elo WHERE profile_id = ? AND matches > 0
-                   UNION
-                   SELECT t.community_id FROM tournaments t
-                     JOIN player_secrets ps ON ps.tournament_id = t.id
-                    WHERE ps.profile_id = ?
-                   UNION
-                   SELECT ph.community_id FROM player_history ph
-                    WHERE ph.profile_id = ? AND ph.entity_type = 'tournament'
-                   UNION
-                   SELECT r.community_id FROM registrations r
-                     JOIN registrants rg ON rg.registration_id = r.id
-                    WHERE rg.profile_id = ?
-                 )
-             ORDER BY c.id = 'open', c.name
+            SELECT t.community_id, t.club_id FROM tournaments t
+              JOIN player_secrets ps ON ps.tournament_id = t.id
+             WHERE ps.profile_id = :pid
+            UNION
+            SELECT COALESCE(t.community_id, ph.community_id), t.club_id FROM player_history ph
+              LEFT JOIN tournaments t ON t.id = ph.entity_id
+             WHERE ph.profile_id = :pid AND ph.entity_type = 'tournament'
+            UNION
+            SELECT r.community_id, r.club_id FROM registrations r
+              JOIN registrants rg ON rg.registration_id = r.id
+             WHERE rg.profile_id = :pid
             """,
-            (profile_id, profile_id, profile_id, profile_id),
+            {"pid": profile_id},
         ).fetchall()
-    return [{"id": r["id"], "name": r["name"]} for r in rows]
+        rated = conn.execute(
+            "SELECT DISTINCT community_id FROM profile_community_elo WHERE profile_id = ? AND matches > 0",
+            (profile_id,),
+        ).fetchall()
+        club_ids = {c.id for c in clubs}
+        in_clubs = {e["community_id"] for e in events if e["club_id"] in club_ids}
+        outside = {e["community_id"] for e in events if e["club_id"] not in club_ids}
+        shown = outside | ({r["community_id"] for r in rated} - in_clubs)
+        rows = conn.execute("SELECT id, name FROM communities ORDER BY id = 'open', name").fetchall()
+    return [{"id": r["id"], "name": r["name"]} for r in rows if r["id"] in shown]
 
 
 def _get_player_clubs(profile_id: str) -> list[PlayerClubSummary]:
@@ -2625,13 +2630,14 @@ async def create_profile(req: ProfileCreateRequest, request: Request) -> PlayerS
     active = _build_active_entries(profile_id)
     history = _build_history_entries(profile_id)
 
+    player_clubs = _get_player_clubs(profile_id)
     return PlayerSpaceResponse(
         profile=profile_out,
         access_token=token,
         entries=_annotate_counterpart_identities(_deduplicate_entries(active + history)),
         elo_history=_build_elo_history(profile_id),
-        player_communities=_get_player_communities(profile_id),
-        player_clubs=_get_player_clubs(profile_id),
+        player_communities=_get_player_communities(profile_id, player_clubs),
+        player_clubs=player_clubs,
     )
 
 
@@ -2925,6 +2931,7 @@ def get_player_space(
         _overlay_live_elo(profile_out, identity.profile_id, scope=scope)
     else:
         _overlay_live_elo(profile_out, identity.profile_id)
+    player_clubs = _get_player_clubs(identity.profile_id)
     return PlayerSpaceResponse(
         profile=profile_out,
         access_token=token,
@@ -2934,8 +2941,8 @@ def get_player_space(
             limit=elo_history_limit,
             scope=scope,
         ),
-        player_communities=_get_player_communities(identity.profile_id),
-        player_clubs=_get_player_clubs(identity.profile_id),
+        player_communities=_get_player_communities(identity.profile_id, player_clubs),
+        player_clubs=player_clubs,
         elo_change=_scope_elo_change(identity.profile_id, scope),
     )
 

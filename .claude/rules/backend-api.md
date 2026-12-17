@@ -55,7 +55,12 @@ paths:
   automatic alerts with `alert_channels` (sent by `push_events._send_alert`). To add a type,
   add it to the schema, the `Request` model, the `Literal` and `NotificationMethods.tsx`.
   Login codes are always email.
-  `push.py` and `push_events.py` are web push. `conftest.py` stubs
+  A player subscribes per tournament (TV page, `push_subscriptions`) or once for the whole Hub profile
+  (`profile_push_subscriptions`, `/api/player-profile/push/*`); the senders in `push.py` merge both.
+  `_send_alert` takes a localized text per player (`body_in`) and links Hub players to the Hub event page.
+- `payment_reminders.py`: hourly task, one automatic reminder per fee and due date (`payment_auto_reminders`),
+  switched by `PaymentSettings.auto_remind`.
+- `push.py` and `push_events.py` are web push. `conftest.py` stubs
   `_do_send_push`, so only `TestRealSender` in `test_push.py` covers a real send.
 - `demo_cleanup.py`: a background task that deletes demo accounts and their data after
   `AMISTOSO_DEMO_TTL_DAYS` (demo instance only).

@@ -30,7 +30,7 @@ const place = (rank: number) =>
         ? tx('3rd place')
         : tx('Place {rank}', { rank });
 
-/** "Ana 100%, Luis 50%": a linked name opens that player's card when `onProfile` is given. */
+/** "Ana 100% of 3, Luis 50% of 4" (share won, games): a linked name opens that player's card when `onProfile` is given. */
 function line(rows: Ranked[], onProfile?: (profileId: string) => void) {
   return rows.map((r, i) => (
     <Fragment key={`${i}:${r.name}`}>
@@ -39,7 +39,7 @@ function line(rows: Ranked[], onProfile?: (profileId: string) => void) {
         name={r.name}
         onOpen={onProfile && r.profileId ? () => onProfile(r.profileId!) : undefined}
       />{' '}
-      {r.winPct}%
+      {tx('{pct}% of {n}', { pct: r.winPct, n: r.games })}
     </Fragment>
   ));
 }
@@ -157,7 +157,7 @@ function Explorer({ rows }: { rows: ParticipantRow[] }) {
 function Totals({ stats }: { stats: Stats }) {
   return (
     <SimpleGrid cols={{ base: 2, sm: 4 }}>
-      <StatTile label={tx('Completed events')} value={stats.tournaments} />
+      <StatTile label={tx('Events played')} value={stats.tournaments} />
       <StatTile label={tx('Wins')} value={stats.wins} />
       <StatTile label={tx('Losses')} value={stats.losses} />
       <StatTile label={tx('Win rate')} value={stats.winRate != null ? `${stats.winRate}%` : '-'} />
@@ -165,7 +165,7 @@ function Totals({ stats }: { stats: Stats }) {
   );
 }
 
-// The Hub's career card: totals, best teammates and toughest rivals, and everyone you have met, split by
+// The Stats page's career card: totals, best teammates and toughest rivals, and everyone you have met, split by
 // sport when you play both. Then the best finishes. Events count when finished or already scored.
 export function CareerStats({ entries }: { entries: Entry[] }) {
   useLocale();

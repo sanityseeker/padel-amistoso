@@ -66,6 +66,9 @@ export function useSchemaSvg(url: string | null, headers?: () => HeadersInit) {
     fetch(withQuery(url, { fmt: 'svg', theme: 'css' }), {
       headers: headers?.(),
       signal: controller.signal,
+      // A tournament's bracket keeps its address while results and seeding change: ask the server, do
+      // not reuse a picture the browser stored.
+      cache: 'no-cache',
     })
       .then(async (res) => {
         if (!res.ok) throw await failure(res);

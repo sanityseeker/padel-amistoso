@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, Group, Stack, UnstyledButton } from '@mantine/core';
+import { Button, Group, Indicator, Stack, UnstyledButton } from '@mantine/core';
 import {
   IconBuildingCommunity,
   IconChartLine,
@@ -13,6 +13,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { preloadProps } from '../app/routes';
 import { t as tx, useLocale } from '../i18n';
 import { getClubSubdomain } from '../club-context';
+import { useHubDots } from '../player/dots';
 import { usePlayerScope } from '../player/scope';
 import { usePlayerSession } from '../player/session';
 import { useAuth } from '../auth';
@@ -85,7 +86,7 @@ export function usePages(playerTabs = false): Page[] {
     });
     pages.push(
       extra('/player/matches', tx('My events'), <IconListCheck size={18} aria-hidden />),
-      extra('/player/ratings', tx('Ratings'), <IconChartLine size={18} aria-hidden />),
+      extra('/player/ratings', tx('Stats'), <IconChartLine size={18} aria-hidden />),
       extra('/player/me', tx('Profile'), <IconUser size={18} aria-hidden />),
     );
     return pages;
@@ -123,6 +124,12 @@ export function PagesNav({
   );
   const label = tx('Pages');
   const scope = usePlayerScope();
+  const dots = useHubDots();
+  const waits: Record<string, boolean> = {
+    '/player': dots.hub,
+    '/player/matches': dots.matches,
+    '/player/me': dots.me,
+  };
   // Phone Hub tabs: with a scope picked, the four tabs after Events sit on one tray (Events is global).
   const grouped = variant === 'bottom' && !!scope && pages.length > 2 && pages[0]?.key === 'events';
   const go = (page: Page) => () => {
@@ -145,7 +152,16 @@ export function PagesNav({
           };
           const inner = (
             <>
-              {page.icon}
+              <Indicator
+                display="inline-flex"
+                size={8}
+                color="red"
+                offset={1}
+                disabled={page.key !== 'player' || !waits[page.to]}
+                data-testid={page.key === 'player' && waits[page.to] ? 'nav-dot' : undefined}
+              >
+                {page.icon}
+              </Indicator>
               <span className={classes.tabLabel}>{page.short}</span>
             </>
           );

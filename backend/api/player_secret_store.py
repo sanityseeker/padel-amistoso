@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 from ..models import EntityType
 
-from ..models import Sport, TournamentType
+from ..models import GPPhase, Sport, TournamentType
 from ..tournaments.player_secrets import PlayerSecret, generate_secrets_for_players
 from ..tournaments.playoff import THIRD_PLACE_LABEL, bracket_matches
 from .db import get_db
@@ -333,6 +333,11 @@ def extract_history_stats(t_data: dict) -> dict[str, dict]:
                     "points_for": row.get("points_for", 0),
                     "points_against": row.get("points_against", 0),
                 }
+            # Until the event ends, the place is the one in the player's own group, as its table shows it.
+            if t.phase != GPPhase.FINISHED:
+                for grp_rows in all_standings.values():
+                    for i, row in enumerate(grp_rows):
+                        stats[row["player_id"]].update(rank=i + 1, total_players=len(grp_rows))
 
             # Group standings only include group-stage matches. Fold in
             # completed playoff matches so history W/L/D and points reflect

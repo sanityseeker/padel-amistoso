@@ -25,6 +25,7 @@ from collections.abc import Callable
 from ..email import (
     OutgoingEmail,
     ScoreEmailReason,
+    _tx,
     render_next_round_email,
     render_score_email,
     render_tournament_finished_email,
@@ -32,9 +33,16 @@ from ..email import (
     send_emails_background,
 )
 from ..models import Match, MatchStatus
-from .player_delivery import alert_channels, match_info_by_player
+from .player_delivery import (
+    alert_channels,
+    hub_event_url,
+    hub_lobby_url,
+    match_info_by_player,
+    player_url,
+    push_next_round,
+)
 from . import player_secret_store
-from .push import push_ttl, send_push_to_players, send_push_to_tournament
+from .push import hub_player_ids, push_ttl, send_push_to_players, send_push_to_profile, send_push_to_tournament
 from .schemas import AlertKind
 
 logger = logging.getLogger(__name__)
@@ -63,11 +71,6 @@ def _tv_url(tid: str, alias: str | None) -> str:
     """Build the TV page URL for a tournament."""
     slug = alias or tid
     return f"/tv/{slug}"
-
-
-def _hub_event_url(tid: str) -> str:
-    """Build the Player Hub event page URL for a tournament (the React route ``/player/matches/tournament/:id``)."""
-    return f"/player/matches/tournament/{tid}"
 
 
 _ANNOUNCEMENT_PUSH_CHARS = 140
@@ -119,22 +122,30 @@ def _send_alert(
     tag: str,
     render_email: Callable[[str, dict], tuple[str, str]],
     url: str | None = None,
+    body_in: Callable[[str, str], str] | None = None,
 ) -> None:
     """Send an alert to *player_ids* (``None``: everyone) by the method set for *kind*.
 
     ``render_email`` gets a player id and that player's login record and returns
-    ``(subject, html)``. Emails go out in the background as one batch. A failure there is
+    ``(subject, html)``. ``body_in`` gets a player id and their language and returns the push text
+    (*body* is the English one). Without *url* a player with a Hub account lands on the event page
+    in the Hub, the others on the TV page. Emails go out in the background as one batch. A failure there is
     logged: it must never fail the request that triggered the alert.
     """
     channels = alert_channels(tid, data, kind, player_ids)
     if channels.push:
+        hub = set() if url else hub_player_ids(tid)
+        secrets = player_secret_store.get_secrets_for_tournament(tid) if body_in else {}
+        alias = data.get("alias")
         message = {
             "tournament_id": tid,
             "title": data.get("name", "Tournament"),
             "body": body,
-            "url": url or _tv_url(tid, data.get("alias")),
+            "url": url or _tv_url(tid, alias),
             "tag": tag,
             "ttl": push_ttl(data),
+            "url_for": None if url else (lambda pid: player_url(tid, alias, hub, pid)),
+            "body_for": (lambda pid: body_in(pid, secrets.get(pid, {}).get("lang") or "en")) if body_in else None,
         }
         if player_ids is None:
             send_push_to_tournament(**message)
@@ -211,9 +222,10 @@ def notify_matches_ready(tid: str, data: dict, matches: list[Match]) -> None:
         data,
         "match_ready",
         player_ids,
-        body="Your match is ready! Check the TV display for court assignments.",
+        body="Your match is ready. Tap to see your court and opponents.",
         tag=f"{tid}-match-ready",
         render_email=render_email,
+        body_in=lambda pid, lang: push_next_round(lang, infos[pid][0]["round_number"], infos[pid]),
     )
 
 
@@ -260,6 +272,12 @@ def notify_score_submitted(tid: str, data: dict, match: Match, submitter_id: str
         "score_review",
         opponents,
         body=f"Score submitted ({score_text}) — tap to review.",
+        body_in=lambda _pid, lang: _tx(
+            lang,
+            f"Score submitted ({score_text}). Tap to review.",
+            f"Resultado enviado ({score_text}). Toca para revisarlo.",
+            f"Счёт отправлен ({score_text}). Нажмите, чтобы проверить.",
+        ),
         tag=f"{tid}-score-{match.id}",
         render_email=_score_email(tid, data, match, "review"),
     )
@@ -277,6 +295,9 @@ def notify_score_accepted(tid: str, data: dict, match: Match, accepter_id: str) 
         "score_confirmed",
         submitter_team_ids,
         body="Your score has been confirmed!",
+        body_in=lambda _pid, lang: _tx(
+            lang, "Your score is confirmed.", "Tu resultado está confirmado.", "Ваш счёт подтверждён."
+        ),
         tag=f"{tid}-score-{match.id}",
         render_email=_score_email(tid, data, match, "confirmed"),
     )
@@ -293,7 +314,13 @@ def notify_score_disputed(tid: str, data: dict, match: Match, disputer_id: str) 
         data,
         "score_disputed",
         submitter_team_ids,
-        body="Your opponent proposes a different score — check the TV display.",
+        body="Your opponent proposes a different score. Tap to review.",
+        body_in=lambda _pid, lang: _tx(
+            lang,
+            "Your opponent proposes a different score. Tap to review.",
+            "Tu rival propone otro resultado. Toca para revisarlo.",
+            "Соперник предлагает другой счёт. Нажмите, чтобы проверить.",
+        ),
         tag=f"{tid}-score-{match.id}",
         render_email=_score_email(tid, data, match, "disputed"),
     )
@@ -361,5 +388,45 @@ def notify_announcement(tid: str, data: dict, announcement_id: str, text: str) -
         body=body,
         tag=f"{tid}-announcement-{announcement_id}",
         render_email=render_email,
-        url=_hub_event_url(tid),
+        url=hub_event_url(tid),
+    )
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Event: the organizer confirmed a payment
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def _payment_confirmed_text(lang: str) -> str:
+    return _tx(
+        lang,
+        "The organizer confirmed your payment.",
+        "El organizador ha confirmado tu pago.",
+        "Организатор подтвердил вашу оплату.",
+    )
+
+
+def notify_payment_confirmed(tid: str, data: dict, player_id: str) -> None:
+    """Tell a player that the organizer marked their entry fee as paid."""
+
+    def render_email(_pid: str, info: dict) -> tuple[str, str]:
+        message = _payment_confirmed_text(info.get("lang") or "en")
+        return render_tournament_message_email(message=message, **_email_context(tid, data, info))
+
+    _send_alert(
+        tid,
+        data,
+        "payment_confirmed",
+        {player_id},
+        body=_payment_confirmed_text("en"),
+        body_in=lambda _pid, lang: _payment_confirmed_text(lang),
+        tag=f"{tid}-payment",
+        render_email=render_email,
+    )
+
+
+def notify_lobby_payment_confirmed(rid: str, name: str, profile_id: str, lang: str) -> None:
+    """The same for a registration lobby, which can only reach Hub players with notifications on."""
+    send_push_to_profile(
+        profile_id, title=name, body=_payment_confirmed_text(lang), url=hub_lobby_url(rid), tag=f"{rid}-payment"
     )

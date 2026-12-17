@@ -123,7 +123,7 @@ test('session Mexicano standings at phone width keep the core columns and full n
   await expect(page.getByText('Matches drawn', { exact: true })).toHaveCount(0);
 });
 
-test('group standings at phone width keep the deciding difference and full names', async ({
+test('group standings at phone width keep the record, the deciding difference and full names', async ({
   page,
   request,
 }) => {
@@ -148,7 +148,7 @@ test('group standings at phone width keep the deciding difference and full names
   await expect(page.getByRole('columnheader', { name: 'Point difference' })).toBeVisible();
   await expect
     .poll(() => head.evaluateAll((ths) => ths.slice(2).map((th) => th.getAttribute('title'))))
-    .toEqual(['Point difference']);
+    .toEqual(['Wins and losses', 'Point difference']);
   const shown = await page
     .locator('table')
     .first()
@@ -329,13 +329,16 @@ test('play-offs dialog: external participant and Gold / Silver split', async ({
   const dialog = page.getByRole('dialog').last();
   await dialog.getByText('Gold / Silver split', { exact: true }).click();
   await expect(dialog.getByTestId('playoff-split')).toBeVisible();
-  await dialog.getByLabel('External participant name').fill('Guest Star');
+  await dialog.getByLabel('External participant name', { exact: true }).fill('Guest Star');
   await dialog.getByRole('button', { name: 'Add participant' }).click();
-  await expect(dialog.getByText(/Guest Star/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Remove Guest Star' })).toBeVisible();
   // Each bracket needs an even number of entries (padel teams).
-  await dialog.getByLabel('External participant name').fill('Guest Two');
+  await dialog.getByLabel('External participant name', { exact: true }).fill('Guest Two');
   await dialog.getByRole('button', { name: 'Add participant' }).click();
-  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('button', { name: 'Next: seeding' }).click();
+  await expect(dialog.getByTestId('seed-list-oro')).toContainText('Guest Star');
+  await expect(dialog.getByTestId('seed-list-plata')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Start play-offs' }).click();
   await expect
     .poll(async () => (await (await request.get(`/api/tournaments/${id}/gp/status`)).json()).phase)
     .toBe('playoffs');

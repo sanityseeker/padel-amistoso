@@ -9,15 +9,20 @@ import { StandingsTable } from '../../tournaments';
 import type { Sport } from '../stats';
 import { playerCardSource, ProfileCardModal, type ProfileCardTarget } from '../../playercard';
 
+export const leaderboardQuery = (scopeQuery: string) => ({
+  queryKey: ['player', 'leaderboard', scopeQuery],
+  queryFn: () => playerApi<Board>(`/player-profile/leaderboard${scopeQuery}`),
+  // A club board the viewer may not see stays closed: asking again changes nothing.
+  retry: (count: number, error: Error) =>
+    (error as { status?: number }).status !== 403 && count < 3,
+});
+
 export const useLeaderboard = (scopeQuery: string, enabled = true) =>
   useQuery({
-    queryKey: ['player', 'leaderboard', scopeQuery],
+    ...leaderboardQuery(scopeQuery),
     enabled,
-    queryFn: () => playerApi<Board>(`/player-profile/leaderboard${scopeQuery}`),
     // Switching community keeps the current table until the new one arrives: no skeleton, no jump.
-    placeholderData: (previous) => previous,
-    // A club board the viewer may not see stays closed: asking again changes nothing.
-    retry: (count, error) => (error as { status?: number }).status !== 403 && count < 3,
+    placeholderData: (previous: Board | undefined) => previous,
   });
 
 export type BoardRow = Board['padel'][number];

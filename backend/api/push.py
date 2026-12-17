@@ -24,6 +24,7 @@ import base64
 import json
 import logging
 import sqlite3
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
@@ -200,24 +201,82 @@ def remove_subscription(tournament_id: str, player_id: str) -> None:
         logger.warning("Could not remove push subscription for %s/%s: %s", tournament_id, player_id, exc)
 
 
+def save_profile_subscription(profile_id: str, subscription_info: dict) -> None:
+    """Persist a Player Hub subscription: this browser gets the alerts of every event of the profile.
+
+    A browser has one endpoint, so signing in as someone else moves it to the new profile.
+    """
+    try:
+        with get_db() as conn:
+            conn.execute(
+                """INSERT OR REPLACE INTO profile_push_subscriptions (endpoint, profile_id, subscription_json)
+                   VALUES (?, ?, ?)""",
+                (subscription_info.get("endpoint", ""), profile_id, json.dumps(subscription_info)),
+            )
+    except sqlite3.Error as exc:
+        logger.warning("Could not save push subscription for profile %s: %s", profile_id, exc)
+
+
+def remove_profile_subscription(profile_id: str, endpoint: str) -> None:
+    """Turn notifications off for one browser of a profile, its per-tournament subscriptions included."""
+    try:
+        with get_db() as conn:
+            conn.execute(
+                "DELETE FROM profile_push_subscriptions WHERE profile_id = ? AND endpoint = ?",
+                (profile_id, endpoint),
+            )
+            conn.execute(
+                """DELETE FROM push_subscriptions WHERE endpoint = ? AND EXISTS (
+                       SELECT 1 FROM player_secrets ps
+                       WHERE ps.tournament_id = push_subscriptions.tournament_id
+                         AND ps.player_id = push_subscriptions.player_id AND ps.profile_id = ?)""",
+                (endpoint, profile_id),
+            )
+    except sqlite3.Error as exc:
+        logger.warning("Could not remove push subscription for profile %s: %s", profile_id, exc)
+
+
+def get_profile_subscriptions(profile_id: str) -> list[dict]:
+    """Return the subscription of every browser on which the profile has notifications on."""
+    try:
+        with get_db() as conn:
+            rows = conn.execute(
+                "SELECT subscription_json FROM profile_push_subscriptions WHERE profile_id = ?", (profile_id,)
+            ).fetchall()
+        return [json.loads(r[0]) for r in rows]
+    except sqlite3.Error as exc:
+        logger.warning("Could not load push subscriptions for profile %s: %s", profile_id, exc)
+        return []
+
+
 def _remove_subscription_by_endpoint(endpoint: str) -> None:
     """Remove a stale subscription by endpoint URL (called when pushes fail with 404/410)."""
     try:
         with get_db() as conn:
             conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
+            conn.execute("DELETE FROM profile_push_subscriptions WHERE endpoint = ?", (endpoint,))
     except sqlite3.Error as exc:
         logger.warning("Could not remove stale push subscription: %s", exc)
 
 
 def get_subscriptions_for_tournament(tournament_id: str) -> list[tuple[str, dict]]:
-    """Return ``[(player_id, subscription_info), ...]`` for all subscribers of a tournament."""
+    """Return ``[(player_id, subscription_info), ...]`` for all subscribers of a tournament.
+
+    A player subscribes on the tournament's own page, or for all events in the Player Hub. A browser
+    subscribed both ways is listed once.
+    """
     try:
         with get_db() as conn:
             rows = conn.execute(
-                "SELECT player_id, subscription_json FROM push_subscriptions WHERE tournament_id = ?",
-                (tournament_id,),
+                """SELECT player_id, endpoint, subscription_json FROM push_subscriptions WHERE tournament_id = ?
+                   UNION ALL
+                   SELECT ps.player_id, pps.endpoint, pps.subscription_json
+                   FROM player_secrets ps JOIN profile_push_subscriptions pps ON pps.profile_id = ps.profile_id
+                   WHERE ps.tournament_id = ?""",
+                (tournament_id, tournament_id),
             ).fetchall()
-        return [(r[0], json.loads(r[1])) for r in rows]
+        unique = {(r[0], r[1]): r[2] for r in rows}
+        return [(pid, json.loads(info)) for (pid, _endpoint), info in unique.items()]
     except sqlite3.Error as exc:
         logger.warning("Could not load push subscriptions for %s: %s", tournament_id, exc)
         return []
@@ -232,18 +291,22 @@ def get_subscriptions_for_players(tournament_id: str, player_ids: set[str]) -> l
     """Return subscriptions only for the given player IDs in a tournament."""
     if not player_ids:
         return []
+    return [(pid, sub) for pid, sub in get_subscriptions_for_tournament(tournament_id) if pid in player_ids]
+
+
+def hub_player_ids(tournament_id: str) -> set[str]:
+    """Return the players of a tournament who have a Player Hub account (ghost profiles have none)."""
     try:
         with get_db() as conn:
-            placeholders = ",".join("?" for _ in player_ids)
             rows = conn.execute(
-                f"SELECT player_id, subscription_json FROM push_subscriptions "
-                f"WHERE tournament_id = ? AND player_id IN ({placeholders})",
-                (tournament_id, *player_ids),
+                """SELECT ps.player_id FROM player_secrets ps JOIN player_profiles p ON p.id = ps.profile_id
+                   WHERE ps.tournament_id = ? AND COALESCE(p.is_ghost, 0) = 0""",
+                (tournament_id,),
             ).fetchall()
-        return [(r[0], json.loads(r[1])) for r in rows]
+        return {r[0] for r in rows}
     except sqlite3.Error as exc:
-        logger.warning("Could not load push subscriptions for players in %s: %s", tournament_id, exc)
-        return []
+        logger.warning("Could not load Hub players of %s: %s", tournament_id, exc)
+        return set()
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -299,6 +362,30 @@ def _do_send_push(subscription_info: dict, payload: str, ttl: int = DEFAULT_TTL_
         logger.warning("Web Push unexpected error: %s", exc)
 
 
+def _dispatch(
+    subs: list[tuple[str, dict]],
+    *,
+    title: str,
+    body: str,
+    url: str | None,
+    tag: str,
+    ttl: int,
+    body_for: Callable[[str], str] | None = None,
+    url_for: Callable[[str], str] | None = None,
+) -> None:
+    """Queue one message per subscription; ``body_for`` and ``url_for`` get the player's id."""
+    for pid, sub_info in subs:
+        payload = json.dumps(
+            {
+                "title": title,
+                "body": body_for(pid) if body_for else body,
+                "url": (url_for(pid) if url_for else url) or "/",
+                "tag": tag,
+            }
+        )
+        _push_executor.submit(_do_send_push, sub_info, payload, ttl)
+
+
 def send_push_to_players(
     tournament_id: str,
     player_ids: set[str],
@@ -307,6 +394,8 @@ def send_push_to_players(
     url: str | None = None,
     tag: str | None = None,
     ttl: int = DEFAULT_TTL_SECONDS,
+    body_for: Callable[[str], str] | None = None,
+    url_for: Callable[[str], str] | None = None,
 ) -> None:
     """Send a push notification to specific players in a tournament.
 
@@ -321,25 +410,21 @@ def send_push_to_players(
         url: Optional URL to open when the notification is clicked.
         tag: Optional tag to collapse repeated notifications.
         ttl: Seconds the push service keeps the message for an unreachable device.
+        body_for: Optional text per player id, used instead of *body*.
+        url_for: Optional URL per player id, used instead of *url*.
     """
     if not is_push_available() or not player_ids:
         return
-
-    subs = get_subscriptions_for_players(tournament_id, player_ids)
-    if not subs:
-        return
-
-    payload = json.dumps(
-        {
-            "title": title,
-            "body": body,
-            "url": url or "/",
-            "tag": tag or f"{tournament_id}-update",
-        }
+    _dispatch(
+        get_subscriptions_for_players(tournament_id, player_ids),
+        title=title,
+        body=body,
+        url=url,
+        tag=tag or f"{tournament_id}-update",
+        ttl=ttl,
+        body_for=body_for,
+        url_for=url_for,
     )
-
-    for _pid, sub_info in subs:
-        _push_executor.submit(_do_send_push, sub_info, payload, ttl)
 
 
 def send_push_to_tournament(
@@ -349,6 +434,8 @@ def send_push_to_tournament(
     url: str | None = None,
     tag: str | None = None,
     ttl: int = DEFAULT_TTL_SECONDS,
+    body_for: Callable[[str], str] | None = None,
+    url_for: Callable[[str], str] | None = None,
 ) -> None:
     """Send a push notification to ALL subscribers of a tournament.
 
@@ -356,22 +443,30 @@ def send_push_to_tournament(
     """
     if not is_push_available():
         return
-
-    subs = get_subscriptions_for_tournament(tournament_id)
-    if not subs:
-        return
-
-    payload = json.dumps(
-        {
-            "title": title,
-            "body": body,
-            "url": url or "/",
-            "tag": tag or f"{tournament_id}-update",
-        }
+    _dispatch(
+        get_subscriptions_for_tournament(tournament_id),
+        title=title,
+        body=body,
+        url=url,
+        tag=tag or f"{tournament_id}-update",
+        ttl=ttl,
+        body_for=body_for,
+        url_for=url_for,
     )
 
-    for _pid, sub_info in subs:
-        _push_executor.submit(_do_send_push, sub_info, payload, ttl)
+
+def send_push_to_profile(
+    profile_id: str, title: str, body: str, url: str, tag: str, ttl: int = LEAGUE_TTL_SECONDS
+) -> bool:
+    """Push to every browser of a Hub profile. ``False`` when the profile has notifications off.
+
+    For news of a registration lobby: it has no tournament to subscribe to.
+    """
+    if not is_push_available():
+        return False
+    subs = [(profile_id, sub) for sub in get_profile_subscriptions(profile_id)]
+    _dispatch(subs, title=title, body=body, url=url, tag=tag, ttl=ttl)
+    return bool(subs)
 
 
 # ────────────────────────────────────────────────────────────────────────────

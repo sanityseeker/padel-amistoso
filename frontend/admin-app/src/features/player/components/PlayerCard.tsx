@@ -55,12 +55,17 @@ export function PlayerCard({
             <Badge
               color={delta >= 0 ? 'success' : 'red'}
               variant={delta >= 0 ? 'filled' : 'light'}
-              title={tx('All rated matches')}
               aria-label={`${tx('All rated matches')}: ${delta > 0 ? '+' : ''}${delta.toFixed(1)}`}
             >
               {delta > 0 ? '+' : ''}
               {delta.toFixed(1)}
             </Badge>
+          )}
+          {series.length > 1 && (
+            // What the change covers: every rated match in the picked community or club.
+            <Text size="xs" opacity={0.75}>
+              {tx('All rated matches')}
+            </Text>
           )}
         </Group>
         {series.length > 1 && (

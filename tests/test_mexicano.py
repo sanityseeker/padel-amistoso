@@ -2641,3 +2641,33 @@ class TestMexicanoEloScaleSeeding:
         m = t.rounds[-1][0]
         t.record_result(m.id, (20, 12))
         assert sorted(t._estimated_scores().values()) == [12, 12, 20, 20]
+
+
+class TestMexicanoComposedPlayoffTeams:
+    def _ended(self) -> MexicanoTournament:
+        t = MexicanoTournament(_make_players(8), _make_courts(2), num_rounds=1)
+        t.generate_next_round()
+        for m in t.pending_matches():
+            t.record_result(m.id, (20, 12))
+        t.end_mexicano()
+        return t
+
+    def test_composed_team_with_external(self):
+        t = self._ended()
+        ids = [p.id for p in t.players[:3]]
+        t.start_playoffs(
+            team_player_ids=[*ids, "ext_1"],
+            extra_participants=[{"name": "Guest", "score": 5, "placeholder_id": "ext_1"}],
+            playoff_teams=[[ids[0], "ext_1"], [ids[1], ids[2]]],
+        )
+        assert "Guest" in {p.name for team in t.playoff_bracket.original_teams for p in team}
+
+    def test_unknown_id_changes_nothing(self):
+        t = self._ended()
+        known = set(t._player_map)
+        with pytest.raises(KeyError):
+            t.start_playoffs(
+                extra_participants=[{"name": "Guest", "placeholder_id": "ext_1"}],
+                playoff_teams=[["ext_1", "nobody"], [t.players[0].id, t.players[1].id]],
+            )
+        assert set(t._player_map) == known
