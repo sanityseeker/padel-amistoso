@@ -95,6 +95,7 @@ export function WorkspaceHeader({
   champion?: string[] | null;
 }) {
   useLocale();
+  const iconSize = phone ? 'touch' : 'lg';
   const settingsEntry = menu.find((entry) => entry.key === 'settings');
   return (
     <div className={classes.header} data-testid="workspace-header">
@@ -134,13 +135,17 @@ export function WorkspaceHeader({
           {!phone && phaseBar}
           {!phone && next && <NextStepButton step={next} />}
           {settingsEntry && (
-            <ActionIcon aria-label={settingsEntry.label} onClick={settingsEntry.onClick}>
+            <ActionIcon
+              size={iconSize}
+              aria-label={settingsEntry.label}
+              onClick={settingsEntry.onClick}
+            >
               <IconSettings size={20} />
             </ActionIcon>
           )}
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
-              <ActionIcon aria-label={tx('Workspace menu')}>
+              <ActionIcon size={iconSize} aria-label={tx('Workspace menu')}>
                 <IconDots size={20} />
               </ActionIcon>
             </Menu.Target>

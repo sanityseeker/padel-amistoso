@@ -83,6 +83,9 @@
 .segmentedRoot {
   max-width: 100%;
   background: var(--app-surface-2);
+  /* Options that do not fit scroll inside the control. */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .segmentedIndicator {
   background: var(--app-surface);
@@ -226,4 +229,8 @@
 .alertBody {
   gap: 2px;
   justify-content: center;
+}
+
+.fieldset {
+  min-inline-size: 0;
 }

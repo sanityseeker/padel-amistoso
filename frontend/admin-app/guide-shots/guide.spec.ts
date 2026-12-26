@@ -496,7 +496,10 @@ for (const lang of LANGS) {
       await open(data.cup.id, 'Club Cup');
       await shot('o-playoffs', button(o, 'Start play-offs'));
       await button(o, 'Start play-offs').click();
-      await button(o.getByRole('dialog'), 'Continue').click();
+      // Two steps: who plays, then the seeding order.
+      await button(o.getByRole('dialog'), 'Next: seeding').click();
+      await shot('o-seeding', button(o.getByRole('dialog'), 'Start play-offs'));
+      await button(o.getByRole('dialog'), 'Start play-offs').click();
       await expect(o.getByRole('dialog')).toHaveCount(0);
       await expect(o.locator('button', { hasText: tx('Save') }).first()).toBeVisible();
       await shot('o-bracket', o.locator('button', { hasText: tx('Save') }).first());
