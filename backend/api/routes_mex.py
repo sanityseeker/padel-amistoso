@@ -902,6 +902,7 @@ async def mex_propose_pairings(
     n: int = 3,
     sit_out_ids: str | None = None,
     partner_balance_weight: float | None = None,
+    user: User = Depends(get_current_user),
 ) -> dict:
     """
     Generate up to *n* distinct pairing proposals for the next round.
@@ -913,7 +914,11 @@ async def mex_propose_pairings(
       sit_out_ids: comma-separated player IDs to force as sit-outs.
       partner_balance_weight: temporary override for within-team balance weight
         (applied only for this proposal generation, not persisted).
+
+    Editors only: each call replaces the cached proposals that
+    POST /mex/next-round commits by ``option_id``.
     """
+    _require_editor_access(tid, user)
     t: MexicanoTournament = _get_tournament(tid, _MEX)["tournament"]
     forced = None
     if sit_out_ids:
