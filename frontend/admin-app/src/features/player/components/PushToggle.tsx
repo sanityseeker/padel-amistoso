@@ -67,6 +67,9 @@ const readHub = () => {
   }
 };
 
+/** Whether this browser gets the profile's notifications (what HubPushToggle stored). */
+export const hubPushOn = (profileId: string) => readHub() === profileId;
+
 // The Player Hub's one switch: this browser gets the messages of every event of the profile, also of
 // events the player joins later. Off also ends what single tournament pages turned on here.
 export function HubPushToggle({ profileId }: { profileId: string }) {

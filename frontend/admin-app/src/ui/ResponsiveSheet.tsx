@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Drawer, Modal } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
+import { t as tx, useLocale } from '../i18n';
 import classes from './ResponsiveSheet.module.css';
 
 // While the on-screen keyboard is open the visual viewport is shorter than the layout viewport (iOS).
@@ -49,6 +50,7 @@ export function PhoneSheet({
   /** Keeps the sheet from jumping in height while its content changes (search results). */
   minHeight?: string;
 }) {
+  useLocale();
   const insets = useViewportInsets(opened);
   return (
     <Drawer.Root
@@ -76,7 +78,7 @@ export function PhoneSheet({
       >
         <Drawer.Header>
           <Drawer.Title>{title}</Drawer.Title>
-          <Drawer.CloseButton />
+          <Drawer.CloseButton aria-label={tx('Close')} />
         </Drawer.Header>
         <Drawer.Body>{children}</Drawer.Body>
       </Drawer.Content>
@@ -100,6 +102,7 @@ export function ResponsiveSheet({
   /** On phones the sheet takes the whole visible height instead of fitting its content. */
   fullHeight?: boolean;
 }) {
+  useLocale();
   const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
   if (phone)
     return (
@@ -108,7 +111,15 @@ export function ResponsiveSheet({
       </PhoneSheet>
     );
   return (
-    <Modal opened={opened} onClose={onClose} title={title} size={size} trapFocus returnFocus>
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={title}
+      size={size}
+      trapFocus
+      returnFocus
+      closeButtonProps={{ 'aria-label': tx('Close') }}
+    >
       {children}
     </Modal>
   );

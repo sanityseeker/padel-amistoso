@@ -32,6 +32,7 @@ def _clean_state(tmp_path):
     import backend.api.routes_mex as mex_mod
     import backend.api.routes_playoff as po_mod
     import backend.api.routes_crud as crud_mod
+    import backend.api.routes_explain as explain_mod
     import backend.auth.routes as auth_routes_mod
     import backend.email as email_mod
     import backend.api.helpers as helpers_mod
@@ -82,6 +83,7 @@ def _clean_state(tmp_path):
     auth_routes_mod._demo_rate_limiter.clear()
     crud_mod._notify_rate_limiter.clear()
     crud_mod._email_send_rate_limiter.clear()
+    explain_mod._rate_limiter.clear()
     ps_routes_mod._RATE_LIMITER.clear()
     ps_routes_mod._RECOVER_RATE_LIMITER.clear()
 

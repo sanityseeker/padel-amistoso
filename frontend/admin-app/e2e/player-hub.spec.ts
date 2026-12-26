@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext, type Page } from '@playwright/tes
 import {
   adminHeaders,
   createTournament,
+  expectFooter,
   loginAdmin,
   openMatchTool,
   patchTvSettings,
@@ -19,6 +20,9 @@ interface TeamMatch {
   effective_points_target?: number;
   round_label: string;
 }
+
+// A request that a route handler still fetches when the test ends must not fail the test.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
 // A Mexicano tournament with `required` confirmation, a Hub profile for Ana and the id and token
 // of one opponent (so the other side of a match can act through the API).
@@ -811,4 +815,51 @@ test('an open payment stays on the Hub when the sport filter hides its sport', a
   ).toBeTruthy();
   await page.reload();
   await expect(page.getByTestId('active-tournament')).toHaveCount(1);
+});
+
+// Without SMTP the server verifies every address at once, so an unverified one is faked here.
+const unverified = (page: Page) =>
+  page.route('**/api/player-profile/space**', async (route) => {
+    const response = await route.fetch();
+    const space = await response.json();
+    space.profile.email_verified = false;
+    await route.fulfill({ response, json: space });
+  });
+
+test('a new player sees the first steps and can hide them for good', async ({ page, request }) => {
+  const { profile } = await setup(request, 'First steps');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await unverified(page);
+  await openHub(page, profile.access_token);
+  const steps = page.getByRole('region', { name: 'First steps' });
+  await expect(steps.getByRole('listitem').first()).toHaveText(/Done.*Join an event/);
+  await expect(steps.getByRole('button', { name: 'Resend verification' })).toBeVisible();
+  // The to-do card asks for the same thing, so it waits.
+  await expect(page.getByTestId('todo-card')).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBeTruthy();
+  await expectFooter(page);
+  await steps.getByRole('button', { name: 'Hide first steps' }).click();
+  await expect(steps).toHaveCount(0);
+  await expect(page.getByTestId('todo-card')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('todo-card')).toBeVisible();
+  await expect(steps).toHaveCount(0);
+});
+
+test('a player with a result never sees the first steps', async ({ page, request }) => {
+  const { id, match, profile, target, headers } = await setup(request, 'Played');
+  expect(
+    (
+      await request.post(`/api/tournaments/${id}/mex/record`, {
+        headers,
+        data: { match_id: match.id, score1: target - 8, score2: 8 },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  await unverified(page);
+  await openHub(page, profile.access_token);
+  await expect(page.getByTestId('todo-card')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'First steps' })).toHaveCount(0);
 });

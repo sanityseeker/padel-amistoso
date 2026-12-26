@@ -15,6 +15,10 @@ class GroupingMixin:
     # Shared pairing schemes — delegated to the pairing module.
     _PAIRING_SCHEMES = pairing_mod.PAIRING_SCHEMES_4
 
+    # Source of tie-breaks and option ids.  A throwaway instance may set its own
+    # ``random.Random`` to be deterministic without touching the global state.
+    _rng = random
+
     def _schemes_for(self, group: list[Player]) -> list[tuple[tuple[int, int], tuple[int, int]]]:
         """The 2v2 splits that may be used for *group* (a hook; the league drops exact repeats)."""
         return self._PAIRING_SCHEMES
@@ -153,7 +157,7 @@ class GroupingMixin:
         filtered = [(rep, t1, t2) for imb, rep, t1, t2 in filtered if imb == min_imbalance]
         min_repeats = min(c[0] for c in filtered)
         best = [(t1, t2) for rep, t1, t2 in filtered if rep == min_repeats]
-        return random.choice(best)
+        return self._rng.choice(best)
 
     def _balance_scores(self) -> dict[str, int | float]:
         """Scores the group balance is measured with (League: projected from averages)."""
@@ -368,7 +372,7 @@ class GroupingMixin:
 
         best_key = candidates[0][:4]
         best = [(t1, t2) for exc, rep, imb, sp, t1, t2 in candidates if (exc, rep, imb, sp) == best_key]
-        return random.choice(best)
+        return self._rng.choice(best)
 
     def _pairing_repeat_count(self, team1: list[Player], team2: list[Player]) -> float:
         """Total repeat penalty for a match, with weights, decay, and full-match bonus."""

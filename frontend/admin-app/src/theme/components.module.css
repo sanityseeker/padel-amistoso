@@ -6,6 +6,21 @@
   outline-offset: 2px;
 }
 
+/* ---- Buttons: a label that does not fit wraps, and the button grows with it ------------------ */
+.button {
+  height: auto;
+  min-height: var(--button-height);
+}
+/* Keeps the label of a link button centred: its 100 % height has no fixed height to refer to. */
+.buttonInner {
+  min-height: calc(var(--button-height) - 0.125rem * var(--mantine-scale));
+}
+.buttonLabel {
+  height: auto;
+  line-height: 1.2;
+  white-space: normal;
+}
+
 /* ---- Surfaces ------------------------------------------------------------------------------- */
 .surface {
   background: var(--app-surface);
@@ -40,6 +55,7 @@
   border-color: transparent;
   color: #fff;
   --mantine-color-dimmed: color-mix(in srgb, #fff 72%, transparent);
+  --color-text-muted: color-mix(in srgb, #fff 72%, transparent);
 }
 .paperDashed {
   background: transparent;
@@ -65,6 +81,7 @@
   }
 }
 .segmentedRoot {
+  max-width: 100%;
   background: var(--app-surface-2);
 }
 .segmentedIndicator {

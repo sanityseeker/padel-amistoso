@@ -23,10 +23,11 @@ test('league: create, draft a round, publish it, score in sets and read league p
   // A league is a format of its own, next to the Mexicano.
   await page.getByRole('radio', { name: 'Dynamic League' }).click();
   await expect(page).toHaveURL(/type=league/);
+  // Each format has its own form: fill it only after the league form replaced the first one.
+  await expect(page.getByTestId('league-options')).toBeVisible();
   await page.getByLabel('Tournament name').fill(name);
   await fillNames(page, 'players', EIGHT.join('\n'));
   // A league has no courts and no points target; its own match format shows instead.
-  await expect(page.getByTestId('league-options')).toBeVisible();
   await expect(page.getByLabel('Points per match')).toHaveCount(0);
   await expect(page.getByText('Assign courts')).toHaveCount(0);
   // Partners change every round here: the opponent balance is for singles and fixed pairs.

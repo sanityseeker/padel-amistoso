@@ -74,6 +74,22 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
 - The nav dots are worked out in `PlayerLayout` and shared with the phone tab bar through `player/dots.ts`.
 - `HubPushToggle` (all events) is for the Hub, `PushToggle` (one tournament) for the TV page.
 
+## First steps (onboarding lists)
+
+- `ui/StepList` draws them: sign-up result (`register`), Hub (`player/components/FirstSteps`, only before
+  the first played match), empty admin home (`hub/OrganizerFirstSteps`) and the workspace (until the
+  organizer has a finished event). Progress comes from real state; only "hide" is stored (`firstSteps.ts`,
+  keys `amistoso-first-steps:*`). The guide page restores hidden lists.
+- A step's action button must not contain the name of a workspace button (`Next round`, `Continue`):
+  both are on the screen at once.
+
+## Find your setup (Mexicano)
+
+- `features/mexicano/FindSetup` (button, apply and Undo) lazy-loads `SetupSheet`; the situations and their
+  values are in `situations.ts`. It only writes into the caller's form, after the review step. The example
+  comes from `POST /api/explain/mexicano`. A dialog that holds the button must honour `DialogEscapeLock`,
+  or Esc closes both.
+
 ## Dynamic League (Mexicano League in the code)
 
 - In the UI it is a format of its own, never a kind of Mexicano: tile `?type=league` in

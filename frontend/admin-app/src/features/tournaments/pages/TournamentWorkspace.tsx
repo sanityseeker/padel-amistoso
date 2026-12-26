@@ -1,6 +1,7 @@
 import { sportProps } from '../../../theme';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Anchor,
   Badge,
   Group,
   Paper,
@@ -38,7 +39,10 @@ import { PlayerCardModal, type CardSource, type CardStage } from '../../playerca
 
 // The organizer's own session opens a player's wider card (query keys under ['admin', ...]).
 const adminCardSource: CardSource = { realm: 'admin', fetch: <T,>(path: string) => api<T>(path) };
-import { ErrorState, Loading } from '../../../components';
+import { ErrorState, Loading, useOverview } from '../../../components';
+import { useAuth } from '../../../auth';
+import { firstStepsKey, useDismissed } from '../../../firstSteps';
+import { isMine } from '../../hub/model';
 import { GhostPurgeField, purgeQuery, useGhostPurge } from '../GhostPurge';
 import { closeItem, useOpenItems } from '../../switcher';
 import { useItemActions } from '../../switcher/actions';
@@ -82,6 +86,8 @@ import {
   EmptyState,
   ResponsiveSheet,
   StatusBadge,
+  StepList,
+  type Step,
 } from '../../../ui';
 import { PaymentsPanel, useAdminPayments } from '../../../admin/settings/PaymentsPanel';
 import { MatchList } from '../MatchList';
@@ -155,6 +161,9 @@ function Workspace({ id }: { id: string }) {
   const client = useQueryClient();
   const items = useOpenItems();
   const itemActions = useItemActions();
+  const { user } = useAuth();
+  const ownEvents = useOverview().tournaments.data;
+  const [stepsHidden, hideSteps] = useDismissed(firstStepsKey('organizer', user?.username ?? ''));
   // One request: status, the phase's matches, settings, the list entry and the caller's rights.
   const query = useQuery(workspaceQuery(id));
   const page = query.data;
@@ -843,7 +852,7 @@ function Workspace({ id }: { id: string }) {
     <Group justify="space-between">
       <Title order={3}>{title}</Title>
       {/* Wrapped controls stay at the right edge, at their own size. */}
-      <Group gap="xs" justify="flex-end" ml="auto">
+      <Group gap="xs" justify="flex-end" ml="auto" miw={0} maw="100%">
         {controls}
         {stageSwitch}
       </Group>
@@ -877,8 +886,73 @@ function Workspace({ id }: { id: string }) {
     </Stack>
   );
 
+  // Until the organizer has finished one event, the steps of the first one lead the matches.
+  const firstEvent =
+    canEdit &&
+    !stepsHidden &&
+    !!ownEvents &&
+    !ownEvents.some((t) => t.phase === 'finished' && isMine(t, user)) &&
+    status.phase !== 'finished';
+  const firstEventSteps: Step[] = [
+    { id: 'created', label: tx('Tournament created'), done: true },
+    {
+      id: 'start',
+      label: tx('Start round 1'),
+      // Group and play-off formats create their matches at once.
+      done: !!status.current_round || matches.length > 0,
+    },
+    {
+      id: 'score',
+      label: tx('Save the first score'),
+      done: done > 0 || earlierAll.some((m) => m.status === 'completed'),
+    },
+    {
+      id: 'finish',
+      label: tx('Finish the tournament'),
+      done: false,
+      // The page's main button starts the other steps. Finishing sits in the menu, so it is offered
+      // here once the Mexicano rounds have ended and no play-offs have started.
+      action:
+        prefix === 'mex' && status.phase === 'mexicano' && status.mexicano_ended ? (
+          <Button
+            variant="light"
+            onClick={() => {
+              advance.reset();
+              openDialog(confirmDialog(tx('Finish this tournament?'), 'finish'));
+            }}
+          >
+            {tx('Finish tournament')}
+          </Button>
+        ) : undefined,
+    },
+  ];
+
   const nowPane = (
     <Stack gap="sm">
+      {firstEvent && (
+        <StepList title={tx('First steps')} steps={firstEventSteps} onDismiss={hideSteps}>
+          <Group gap="md">
+            <Anchor
+              component="button"
+              type="button"
+              size="sm"
+              py={4}
+              onClick={() => setTab('players')}
+            >
+              {tx('Give players their codes')}
+            </Anchor>
+            <Anchor
+              component="button"
+              type="button"
+              size="sm"
+              py={4}
+              onClick={() => void itemActions.copyLink(itemRef)}
+            >
+              {tx('Copy public link')}
+            </Anchor>
+          </Group>
+        </StepList>
+      )}
       {paneHeader(
         tx('Match centre'),
         <>

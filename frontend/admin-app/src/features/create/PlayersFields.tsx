@@ -19,6 +19,8 @@ import { newTeam, clean, DEFAULT_STRENGTH, type EntryMode, type Seeding, type Te
 import { TeamBuilder } from './TeamBuilder';
 import { useDemoAccount } from '../../useDemoAccount';
 
+const EXAMPLE_NAMES = ['Ana', 'Beto', 'Carla', 'Diego', 'Elena', 'Fabio', 'Gala', 'Hugo'];
+
 /** The seeding choice and the ratings it prefills, keyed by player name. */
 export interface SeedingState {
   mode: Seeding;
@@ -76,6 +78,7 @@ export function PlayersFields({
 }) {
   useLocale();
   const [picking, setPicking] = useState(false);
+  const demo = useDemoAccount();
   const taken = new Set(playerNames.map((n) => n.toLowerCase()));
 
   const addPicked = (picked: PickedPlayer[]) => {
@@ -126,13 +129,31 @@ export function PlayersFields({
         />
       )}
       <Group justify="space-between">
-        <Button
-          variant="light"
-          leftSection={<IconUsersPlus size={16} />}
-          onClick={() => setPicking(true)}
-        >
-          {tx('Add known players')}
-        </Button>
+        <Group gap="xs">
+          <Button
+            variant="light"
+            leftSection={<IconUsersPlus size={16} />}
+            onClick={() => setPicking(true)}
+          >
+            {tx('Add known players')}
+          </Button>
+          {demo && (
+            <Button
+              variant="default"
+              disabled={playerNames.length >= EXAMPLE_NAMES.length}
+              onClick={() =>
+                // Only the free places are filled: names already entered stay as they are.
+                addPicked(
+                  EXAMPLE_NAMES.filter((n) => !taken.has(n.toLowerCase()))
+                    .slice(0, EXAMPLE_NAMES.length - playerNames.length)
+                    .map((name) => ({ name })),
+                )
+              }
+            >
+              {tx('Fill in example names')}
+            </Button>
+          )}
+        </Group>
         <Text size="sm" c="dimmed">
           {builder ? tx('{n} teams', { n: count }) : tx('{n} players', { n: count })}
         </Text>

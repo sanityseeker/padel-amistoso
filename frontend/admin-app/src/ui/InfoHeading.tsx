@@ -5,12 +5,29 @@ import { t as tx, useLocale } from '../i18n';
 
 // A small heading with an info button. Keep the screen to short labels and put the longer explanation
 // here: it opens on click, so it works by touch and keyboard too.
-export function InfoHeading({ title, children }: { title: string; children: ReactNode }) {
+export function InfoHeading({
+  title,
+  children,
+  htmlFor,
+  topic = title,
+}: {
+  title: string;
+  children: ReactNode;
+  /** The heading is the visible label of this input. */
+  htmlFor?: string;
+  /** Names the info button, when it must differ from the title. */
+  topic?: string;
+}) {
   useLocale();
   const [opened, setOpened] = useState(false);
   return (
     <Group gap={4} wrap="nowrap">
-      <Text size="sm" fw={600}>
+      <Text
+        size="sm"
+        fw={htmlFor ? 500 : 600}
+        component={htmlFor ? 'label' : undefined}
+        {...(htmlFor ? { htmlFor } : {})}
+      >
         {title}
       </Text>
       <Popover
@@ -24,7 +41,7 @@ export function InfoHeading({ title, children }: { title: string; children: Reac
         <Popover.Target>
           <ActionIcon
             size="sm"
-            aria-label={tx('More about: {topic}', { topic: title })}
+            aria-label={tx('More about: {topic}', { topic })}
             onClick={() => setOpened((o) => !o)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') setOpened(false);

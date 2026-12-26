@@ -79,6 +79,7 @@ export function QuickScore({
       <Button
         size="md"
         h="var(--ai-size-score)"
+        flex="none"
         variant="light"
         color="court"
         leftSection={<IconCheck size={16} />}

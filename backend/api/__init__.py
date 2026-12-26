@@ -42,6 +42,7 @@ from .routes_clubs import router as clubs_router
 from .routes_communities import router as communities_router
 from .routes_seasons import club_seasons_router, router as seasons_router
 from .routes_crud import router as crud_router
+from .routes_explain import router as explain_router
 from .routes_gp import router as gp_router
 from .routes_mex import router as mex_router
 from .routes_player_auth import router as player_auth_router
@@ -443,6 +444,7 @@ app.include_router(public_events_router)
 app.include_router(club_seasons_router)
 app.include_router(communities_router)
 app.include_router(crud_router)
+app.include_router(explain_router)
 app.include_router(gp_router)
 app.include_router(mex_router)
 app.include_router(player_auth_router)

@@ -165,7 +165,25 @@ class CreateGroupPlayoffRequest(BaseModel):
         return self
 
 
-class CreateMexicanoRequest(BaseModel):
+class MexicanoOptions(BaseModel):
+    """The Mexicano scoring and pairing settings, shared by creation and the setup example."""
+
+    skill_gap: int | None = Field(default=None, ge=0)
+    win_bonus: int = Field(default=0, ge=0)
+    strength_weight: float = Field(default=0.0, ge=0.0, le=1.0)
+    loss_discount: float = Field(default=1.0, ge=0.0, le=1.0)
+    balance_tolerance: float = Field(default=0.2, ge=0.0)
+    teammate_repeat_weight: float = Field(default=2.0, ge=0.0)
+    opponent_repeat_weight: float = Field(default=1.0, ge=0.0)
+    repeat_decay: float = Field(default=0.5, ge=0.0)
+    partner_balance_weight: float = Field(default=0.0, ge=0.0)
+    strength_min_matches: int = Field(default=4, ge=0)
+    strength_win_factor: float = Field(default=1.0, ge=0.0, le=1.0)
+    strength_draw_factor: float = Field(default=0.75, ge=0.0, le=1.0)
+    strength_loss_factor: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+class CreateMexicanoRequest(MexicanoOptions):
     @model_validator(mode="before")
     @classmethod
     def _default_name(cls, data: Any) -> Any:
@@ -181,19 +199,6 @@ class CreateMexicanoRequest(BaseModel):
     club_id: str | None = Field(default=None, max_length=64)
     total_points_per_match: int = Field(default=32, ge=1)
     num_rounds: int = Field(default=8, ge=0)
-    skill_gap: int | None = Field(default=None, ge=0)
-    win_bonus: int = Field(default=0, ge=0)
-    strength_weight: float = Field(default=0.0, ge=0.0, le=1.0)
-    loss_discount: float = Field(default=1.0, ge=0.0, le=1.0)
-    balance_tolerance: float = Field(default=0.2, ge=0.0)
-    teammate_repeat_weight: float = Field(default=2.0, ge=0.0)
-    opponent_repeat_weight: float = Field(default=1.0, ge=0.0)
-    repeat_decay: float = Field(default=0.5, ge=0.0)
-    partner_balance_weight: float = Field(default=0.0, ge=0.0)
-    strength_min_matches: int = Field(default=4, ge=0)
-    strength_win_factor: float = Field(default=1.0, ge=0.0, le=1.0)
-    strength_draw_factor: float = Field(default=0.75, ge=0.0, le=1.0)
-    strength_loss_factor: float = Field(default=0.5, ge=0.0, le=1.0)
     public: bool = True
     assign_courts: bool = True
     player_strengths: dict[str, float] = Field(default_factory=dict)

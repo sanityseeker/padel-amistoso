@@ -29,6 +29,8 @@
   z-index: 1;
   padding-top: var(--mantine-spacing-sm);
   background: var(--app-surface);
+  /* Covers the padding of the sheet below the row, where scrolled content would show. */
+  box-shadow: 0 calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom)) 0 var(--app-surface);
 }
 @media (max-width: 767px) {
   .root {
@@ -38,6 +40,6 @@
   /* Equal widths; a label that does not fit moves its button to the next line instead of clipping. */
   .end > * {
     flex: 1 1 0;
-    min-width: min(max-content, 100%);
+    min-width: fit-content;
   }
 }

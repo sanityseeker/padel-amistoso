@@ -21,7 +21,8 @@ import { ErrorState, Loading } from '../../components';
 import { currentLanguage, t as tx, useLocale } from '../../i18n';
 import { isDemoInstance } from '../../shell/env';
 import { sportProps } from '../../theme';
-import { ConfirmAction, FormActions, QrSheet } from '../../ui';
+import { ConfirmAction, FormActions, QrSheet, StepList, type Step } from '../../ui';
+import { money } from '../../api';
 import { Markdown } from '../public/Markdown';
 import {
   FeeNotice,
@@ -428,6 +429,7 @@ function EntryView({
           </Text>
         </Stack>
       </Paper>
+      <NextSteps lobby={lobby} entry={entry} signedIn={!!hub.jwt} />
       {entry.token && (
         <QrSheet
           opened={qr}
@@ -490,14 +492,28 @@ function EntryView({
         </Stack>
       )}
       {entry.payment && (
-        <PaymentPanel
-          rid={rid}
-          payment={entry.payment}
-          credential={
-            entry.passphrase ? { passphrase: entry.passphrase } : { token: entry.token ?? '' }
-          }
-          onChange={(payment) => onEntry({ ...entry, payment })}
-        />
+        <Box id={PAYMENT_ID}>
+          <PaymentPanel
+            rid={rid}
+            payment={entry.payment}
+            credential={
+              entry.passphrase ? { passphrase: entry.passphrase } : { token: entry.token ?? '' }
+            }
+            onChange={(payment) => onEntry({ ...entry, payment })}
+          />
+        </Box>
+      )}
+      {!isDemoInstance() && (
+        <Box id={PROFILE_ID}>
+          <HubSections
+            entry={entry}
+            email={submittedEmail}
+            emailSent={!!lobby.auto_send_email}
+            lobbyRid={rid}
+            hub={hub}
+            onCreated={onHubCreated}
+          />
+        </Box>
       )}
       <Button component={Link} to="/events" variant="light" w="fit-content">
         {tx('Back to registrations')}
@@ -509,18 +525,64 @@ function EntryView({
         lobby={lobby}
         entryToken={entry.token ?? readEntryToken([lobby.id, rid])}
       />
-      {!isDemoInstance() && (
-        <HubSections
-          entry={entry}
-          email={submittedEmail}
-          emailSent={!!lobby.auto_send_email}
-          lobbyRid={rid}
-          hub={hub}
-          onCreated={onHubCreated}
-        />
-      )}
     </Stack>
   );
+}
+
+const PAYMENT_ID = 'entry-payment';
+const PROFILE_ID = 'entry-profile';
+const reveal = (id: string) =>
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+// What a new entry still has ahead: the fee, the Player Hub profile, then the first match.
+function NextSteps({
+  lobby,
+  entry,
+  signedIn,
+}: {
+  lobby: PublicLobby;
+  entry: Entry;
+  signedIn: boolean;
+}) {
+  useLocale();
+  const due = entry.payment?.status === 'unpaid' ? entry.payment : null;
+  // The organizer has started: the links to the tournaments are further down this page.
+  const started = !!lobby.linked_tournaments?.length;
+  const steps: Step[] = [
+    { id: 'signed-up', label: tx('You are signed up'), done: true },
+    ...(due
+      ? [
+          {
+            id: 'pay',
+            label: tx('Pay the entry fee'),
+            done: false,
+            action: (
+              <Button onClick={() => reveal(PAYMENT_ID)}>
+                {tx('Pay {amount}', { amount: money(due.amount_cents, due.currency) })}
+              </Button>
+            ),
+          },
+        ]
+      : []),
+    ...(isDemoInstance()
+      ? []
+      : [
+          {
+            id: 'profile',
+            label: tx('Save your profile'),
+            done: !!entry.profile_linked || signedIn,
+            action: <Button onClick={() => reveal(PROFILE_ID)}>{tx('Set up profile')}</Button>,
+          },
+        ]),
+    {
+      id: 'match',
+      label: started
+        ? tx('Play your first match')
+        : tx('The link to your matches appears here when the tournament starts.'),
+      done: false,
+    },
+  ];
+  return <StepList title={tx('What happens next')} steps={steps} />;
 }
 
 // "Save your player profile" (one passphrase for all events) and, once there is a profile, the finder

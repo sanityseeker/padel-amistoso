@@ -32,6 +32,7 @@ import {
   MexicanoOptionFields,
   type MexicanoOptions,
 } from '../mexicano/MexicanoOptions';
+import { FindSetup } from '../mexicano/FindSetup';
 import { ConvertPlayers } from './ConvertPlayers';
 import classes from './Create.module.css';
 import { GroupDraw } from './GroupDraw';
@@ -669,6 +670,21 @@ export function TournamentForm({
                       value={leagueConfig}
                       onChange={setLeagueConfig}
                       fixedSides={rules.teamMode}
+                    />
+                  )}
+                  {!league && (
+                    <FindSetup
+                      value={mex}
+                      onChange={setMex}
+                      fixedTeams={rules.teamMode}
+                      context={{
+                        players: entries.length,
+                        courts: useCourts ? courtNames.length : null,
+                        rounds: rolling ? 0 : Number(rounds) || 0,
+                        points: Number(points) || 32,
+                        onRounds: setRounds,
+                        onPoints: setPoints,
+                      }}
                     />
                   )}
                   <Accordion variant="contained" radius="lg">

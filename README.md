@@ -323,8 +323,8 @@ You can set all the settings below when you create the tournament. You can chang
 
 This setting sets the maximum difference in estimated score between two players on the same court.
 
-- `null` — the app groups players with a **snake draft** (rank 1 and rank 2 in the same group, then rank 3 and rank 4, and so on). The score difference has no effect.
-- Example: `skill_gap = 10` — the engine puts two players on the same court only if the difference between their estimated scores is 10 points or less. If the top player has 60 points and a different player has 75 points, they do not play on the same court.
+- `null` — the app groups players with a **snake draft**, which mixes levels on each court. With 8 players, the courts are ranks 1, 4, 5, 8 and ranks 2, 3, 6, 7. The score difference has no effect.
+- Example: `skill_gap = 10` — the engine tries to put two players on the same court only if the difference between their estimated scores is 10 points or less. If the top player has 75 points and a different player has 60 points, the engine tries to keep them on different courts. The limit is soft: when too few players fit inside the gap, the engine takes the next players in the ranking.
 
 > Sometimes many players are near the top and some players are far behind. In this case, a `skill_gap` prevents matches between beginners and much stronger players in the later rounds.
 
@@ -332,9 +332,11 @@ This setting sets the maximum difference in estimated score between two players 
 
 The cross-group optimizer moves players between courts to decrease repeated pairings. This setting limits the score imbalance that the optimizer can add to get new pairings.
 
-- `0.2` — the optimizer accepts a move only if the total court imbalance increases by 20% or less above the initial proposal.
-- `0.0` — the optimizer never accepts a move that increases the imbalance (very conservative).
-- `1.0` — the optimizer accepts up to 100% more imbalance to prevent repeats.
+The limit for the total court imbalance is `initial × (1 + balance_tolerance) + 2` points. The 2 extra points always apply.
+
+- `0.2` — the imbalance can increase by 20% above the initial proposal, plus 2 points.
+- `0.0` — the imbalance can increase by 2 points only (very conservative).
+- `1.0` — the imbalance can increase by 100%, plus 2 points.
 
 #### Scoring modifiers
 
@@ -353,11 +355,11 @@ Example with `total_points_per_match = 32` and `win_bonus = 3`:
 
 **`strength_weight`** (default: `0.0`, range `0.0–1.0`)
 
-This setting increases the points for a win against a stronger opponent. The multiplier is `1.0 + strength_weight × relative_strength`. The relative strength is how much higher the average per match of the opponents is than the average of your team. The value is clamped to `[0, 1]`.
+This setting increases the points for a match against stronger opponents. The multiplier is `1.0 + strength_weight × relative_strength × outcome_factor` (see the factors below). The relative strength is `(opponent average − your team average) / best average in the event`, where each average is in points per match. It is 0 when the opponents are not stronger.
 
 - `0.0` — disabled. The app uses the points without change.
-- `0.5` — if the average of your opponents is approximately 50% higher than your average, the app multiplies your points by approximately 1.5.
-- `1.0` — maximum effect. Against much stronger opponents, your points are approximately two times higher.
+- `0.5` — if the gap between your opponents and your team is half of the best average in the event, a win multiplies your points by 1.25.
+- `1.0` — maximum effect. The same win multiplies your points by 1.5. The multiplier is never more than 2.
 
 > Use this setting in open-level events to give more value to unexpected wins. Without it, players who play weaker opponents can get an advantage.
 
@@ -420,11 +422,11 @@ These settings set the penalty for a repeated **partnership** or a repeated **op
 
 **`repeat_decay`** (default: `0.5`)
 
-This setting makes old repeats count less than recent repeats. A repeat from K rounds before has the weight `decay^K`, not the full weight.
+This setting makes old repeats count less than recent repeats. A repeat from K rounds before has the weight `1 / (1 + decay × K)`.
 
-- `0.5` — a repeat from 2 rounds before has `0.25×` the weight of a repeat from the last round.
-- `1.0` — all past repeats have the same penalty, at all ages.
-- `0.0` — the engine uses only the pairings of the last round.
+- `0.0` — no fading. All past repeats have the same penalty, at all ages.
+- `0.5` — a repeat from 1 round before has the weight 0.67, and a repeat from 4 rounds before has 0.33.
+- A higher value fades old repeats faster.
 
 > With many players (12 or more), repeats are less important, so you can decrease these weights. With 8 players and many rounds, these weights are very important. Without them, the same players often play on the same court.
 
@@ -436,7 +438,7 @@ An extra penalty for two partners of very different strength in one team. An exa
 - `0.5` — in the pairing quality score, the partner balance in each team has 50% of the weight of the balance between the teams.
 - `2.0` — a strong preference for partners of similar strength.
 
-> This setting has no effect in team mode, because the partners are fixed. In individual mode, it adds to `skill_gap`. `skill_gap` is a hard limit on court assignment. `partner_balance_weight` is a soft preference for partners of equal strength on a court.
+> This setting has no effect in team mode, because the partners are fixed. In individual mode, it adds to `skill_gap`. `skill_gap` is a soft limit on court assignment: when too few players fit, the engine goes over it. `partner_balance_weight` is a soft preference for partners of equal strength on a court.
 
 ### Dynamic League
 

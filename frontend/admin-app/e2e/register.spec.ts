@@ -222,3 +222,41 @@ test('the success screen offers a player profile only when no Hub link is e-mail
     page.getByRole('button', { name: 'Save your player profile' }).first(),
   ).toBeVisible();
 });
+
+test('a new entry shows what happens next, on a phone too', async ({ page, request }) => {
+  const { alias, id, headers } = await lobby(request);
+  expect(
+    (
+      await request.patch(`/api/registrations/${id}/payment-settings`, {
+        headers,
+        data: {
+          fee_cents: 1500,
+          currency: 'EUR',
+          methods: [{ kind: 'iban', label: null, value: 'ES00 1234' }],
+          show_methods: 'always',
+        },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/register/${alias}`);
+  await signUp(page, 'Nora New');
+  const steps = page.getByRole('region', { name: 'What happens next' });
+  await expect(steps.getByRole('listitem')).toHaveText([
+    /Done.*You are signed up/,
+    /To do.*Pay the entry fee/,
+    /To do.*Save your profile/,
+    /The link to your matches appears/,
+  ]);
+  // One action, on the first open step.
+  await expect(steps.getByRole('button')).toHaveText(/^Pay /);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBeTruthy();
+  await expectFooter(page);
+  // Once the payment is reported, the fee step goes and the profile is next.
+  const panel = page.getByTestId('payment-panel');
+  await panel.getByRole('button', { name: "I've paid" }).click();
+  await expect(steps.getByText('Pay the entry fee')).toHaveCount(0);
+  await expect(steps.getByRole('button')).toHaveText('Set up profile');
+});
