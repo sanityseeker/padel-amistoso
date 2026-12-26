@@ -296,7 +296,7 @@ function ScoreBreakdown({
   const [open, setOpen] = useState(false);
   return (
     <Box mt="xs">
-      <UnstyledButton onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <UnstyledButton mih={28} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <Text size="sm" c="court" fw={600}>
           {tx('Score breakdown')}
         </Text>
@@ -440,7 +440,7 @@ function PendingList({
           const open = state.isOpen(id);
           return (
             <Box key={name}>
-              <UnstyledButton aria-expanded={open} onClick={() => state.toggle(id)}>
+              <UnstyledButton mih={28} aria-expanded={open} onClick={() => state.toggle(id)}>
                 <Group gap="xs">
                   <IconChevronRight
                     size={18}
@@ -649,7 +649,11 @@ function PastMatches({
           const open = state.isOpen(rid, index === 0);
           return (
             <Box key={key}>
-              <UnstyledButton aria-expanded={open} onClick={() => state.toggle(rid, index === 0)}>
+              <UnstyledButton
+                mih={28}
+                aria-expanded={open}
+                onClick={() => state.toggle(rid, index === 0)}
+              >
                 <Group gap="xs">
                   <IconChevronRight
                     size={18}

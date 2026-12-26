@@ -24,7 +24,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
         {compact ? (
-          <ActionIcon size="lg" aria-label={tx('Account menu')} title={name}>
+          <ActionIcon size="touch" aria-label={tx('Account menu')} title={name}>
             <IconUserCircle size={20} />
           </ActionIcon>
         ) : (

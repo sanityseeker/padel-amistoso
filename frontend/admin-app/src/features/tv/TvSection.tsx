@@ -63,6 +63,7 @@ export function Section({
     >
       <Group justify="space-between" wrap="nowrap" gap="sm">
         <UnstyledButton
+          mih={28}
           aria-expanded={open}
           onClick={() => state.toggle(id, fallback)}
           flex={1}

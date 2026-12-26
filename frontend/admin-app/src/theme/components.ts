@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Drawer,
+  Fieldset,
   Input,
   Menu,
   Modal,
@@ -50,6 +51,8 @@ export const components: MantineThemeComponents = {
       title: classes.alertTitle,
     },
   }),
+  // A browser never makes a fieldset narrower than its content: allow it, or large text widens the page.
+  Fieldset: Fieldset.extend({ classNames: { root: classes.fieldset } }),
   Badge: Badge.extend({ defaultProps: { size: 'sm', tt: 'none', radius: 'xl', fw: 600 } }),
   // Surfaces are bordered but flat; only floating layers cast a shadow.
   Paper: Paper.extend({

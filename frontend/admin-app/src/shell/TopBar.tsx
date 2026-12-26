@@ -72,7 +72,7 @@ function PhoneInstall() {
   const { install } = useShellUi();
   if (install.state === 'hidden') return null;
   return (
-    <ActionIcon size="lg" aria-label={tx('Install app')} onClick={install.install}>
+    <ActionIcon size="touch" aria-label={tx('Install app')} onClick={install.install}>
       <IconDownload size={19} />
     </ActionIcon>
   );
@@ -94,7 +94,7 @@ function SearchBox({ wide }: { wide: boolean }) {
     </UnstyledButton>
   ) : (
     <ActionIcon
-      size="lg"
+      size="touch"
       aria-label={label}
       onClick={openPalette}
       onTouchStart={preloadPalette}
@@ -148,7 +148,7 @@ export function TopBar({
             <ActionIcon
               component={Link}
               to="/admin"
-              size="lg"
+              size="touch"
               aria-label={tx('Back to tournaments')}
             >
               <IconArrowLeft size={20} />
@@ -205,7 +205,7 @@ export function TopBar({
       <Group h={HEADER_HEIGHT} px="md" gap="xs" wrap="nowrap">
         {adminChrome && desktop && (
           <ActionIcon
-            size="lg"
+            size="var(--tap-md)"
             aria-label={dockCollapsed ? tx('Expand navigation') : tx('Collapse navigation')}
             aria-pressed={dockCollapsed}
             onClick={onToggleDock}
@@ -240,7 +240,7 @@ export function TopBar({
                 {tx('Install')}
               </Button>
             ) : (
-              <ActionIcon size="lg" aria-label={tx('Install')} onClick={install.install}>
+              <ActionIcon size="touch" aria-label={tx('Install')} onClick={install.install}>
                 <IconDownload size={19} />
               </ActionIcon>
             ))}
