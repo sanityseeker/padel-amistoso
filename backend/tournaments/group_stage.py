@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 from ..models import Court, GroupStanding, Match, MatchStatus, Player
 from . import pairing as pairing_mod
 from .set_format import games_from_sets, match_decider
+from .tiebreak import TieRule, rank_ids, side_result
 
 if TYPE_CHECKING:
     from .court_preferences import CourtPlan
@@ -85,6 +86,8 @@ class Group:
         # and played matches are kept).  Rotating-partner groups never pair
         # them again; every group sorts them last and never advances them.
         self.withdrawn_ids: set[str] = set()
+        # How rows level on wins are ordered; the owning tournament may override it.
+        self.tie_rule: TieRule = TieRule.HEAD_TO_HEAD
 
     def __getstate__(self) -> dict:
         return self.__dict__.copy()
@@ -92,6 +95,8 @@ class Group:
     def __setstate__(self, state: dict) -> None:
         # Groups pickled before withdrawals existed.
         state.setdefault("withdrawn_ids", set())
+        # Groups pickled before head-to-head keep their order; the tournament decides.
+        state.setdefault("tie_rule", TieRule.DIFFERENCE)
         self.__dict__.update(state)
 
     @property
@@ -310,17 +315,24 @@ class Group:
     # Standings
     # ------------------------------------------------------------------ #
 
-    def standings(self) -> list[GroupStanding]:
-        """Compute current standings for this group."""
+    def standings(self, up_to_round: int | None = None) -> list[GroupStanding]:
+        """Compute the standings of this group, best first.
+
+        Rows are ordered by wins (then fewer losses under head-to-head), ties by
+        :func:`~.tiebreak.rank_ids`.  With *up_to_round* only the matches of
+        rounds 1..*up_to_round* count.
+        """
         table: dict[str, GroupStanding] = {p.id: GroupStanding(player=p) for p in self.players}
 
-        uses_sets = False
-        for m in self.matches:
-            if m.status != MatchStatus.COMPLETED or m.score is None:
-                continue
-
+        done = [
+            m
+            for m in self.matches
+            if m.status == MatchStatus.COMPLETED
+            and m.score is not None
+            and (up_to_round is None or 0 < m.round_number <= up_to_round)
+        ]
+        for m in done:
             if m.sets:
-                uses_sets = True
                 # Sets format: use actual game totals for points (a match
                 # tie-break decider counts as one game), but determine
                 # wins/losses by sets won (not total games).
@@ -361,10 +373,19 @@ class Group:
         withdrawn = self.withdrawn_ids
         for row in table.values():
             row.withdrawn = row.player.id in withdrawn
-        standings = sorted(table.values(), key=lambda r: r.sort_key(uses_sets=uses_sets), reverse=True)
-        # Withdrawn entries always sort last (stable, so their own order is kept).
-        standings.sort(key=lambda r: r.withdrawn)
-        self._standings_cache = standings
+        head_to_head = self.tie_rule == TieRule.HEAD_TO_HEAD
+        # Withdrawn entries rank last and never share a mini table with active ones.
+        primary = {pid: (not row.withdrawn, row.wins, -row.losses if head_to_head else 0) for pid, row in table.items()}
+        # Without sets every set difference is 0, so points decide.
+        overall = [
+            {pid: row.sets_diff for pid, row in table.items()},
+            {pid: row.point_diff for pid, row in table.items()},
+            {pid: row.points_for for pid, row in table.items()},
+        ]
+        results = [r for m in done if (r := side_result(m)) is not None]
+        standings = [table[pid] for pid in rank_ids(list(table), primary, results, overall, self.tie_rule)]
+        if up_to_round is None:
+            self._standings_cache = standings
         return standings
 
     def top_players(self, n: int) -> list[Player]:

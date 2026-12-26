@@ -435,12 +435,21 @@ class TestManualPlayoffParticipants:
             assert "group" in entry
             assert "wins" in entry
 
-    def test_recommend_playoff_participants_sorted_by_standings(self):
+    def test_recommend_playoff_participants_merges_the_group_tables(self):
         t = self._ready_tournament()
         rec = t.recommend_playoff_participants()
-        keys = [(r["wins"], r["sets_diff"], r["point_diff"], r["points_for"]) for r in rec]
-        sorted_keys = sorted(keys, key=lambda k: (-k[0], -k[1], -k[2], -k[3]))
-        assert keys == sorted_keys
+        tables = t.group_standings()
+        # A group's own order is kept, and each pick is the strongest remaining group leader.
+        taken = dict.fromkeys(tables, 0)
+
+        def strength(row: dict) -> tuple[int, ...]:
+            return (row["wins"], row["sets_diff"], row["point_diff"], row["points_for"])
+
+        for row in rec:
+            leaders = [rows[taken[name]] for name, rows in tables.items() if taken[name] < len(rows)]
+            assert row["player_id"] == tables[row["group"]][taken[row["group"]]]["player_id"]
+            assert strength(row) == max(strength(leader) for leader in leaders)
+            taken[row["group"]] += 1
 
     def test_start_playoffs_with_manual_selection(self):
         t = self._ready_tournament()

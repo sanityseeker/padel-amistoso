@@ -38,6 +38,7 @@ from ..auth.security import (
 from ..email import is_valid_email, render_player_space_magic_link, render_player_space_welcome, send_email_background
 from .schemas import EmailLang
 from ..models import EntityType, MatchStatus, ParticipationStatus, ScoreMode, Sport, TournamentType
+from ..tournaments.group_stage import Group
 from ..tournaments.player_secrets import generate_passphrase
 from ..tournaments.set_format import format_sets, games_from_sets, match_decider
 from .club_elo import get_club_elo_spans
@@ -1250,27 +1251,6 @@ def _names_from_ids(ids: list[str], name_map: dict[str, str]) -> list[str]:
     return [name_map.get(pid) or f"ID {pid[:8]}" for pid in ids]
 
 
-def _rank_order_by_points(points_by_id: dict[str, int], cohort_ids: list[str]) -> list[str]:
-    """Return participant IDs sorted by cumulative points descending."""
-    return sorted(cohort_ids, key=lambda pid: (-points_by_id.get(pid, 0), pid))
-
-
-def _mex_rank_order(points_by_id: dict[str, int], played_by_id: dict[str, int], cohort_ids: list[str]) -> list[str]:
-    """Return Mexicano rank order, mirroring leaderboard avg-vs-total behavior."""
-    played_counts = {played_by_id.get(pid, 0) for pid in cohort_ids}
-    ranked_by_avg = len(played_counts) > 1
-
-    def _avg(pid: str) -> float:
-        played = played_by_id.get(pid, 0)
-        if played <= 0:
-            return 0.0
-        return float(points_by_id.get(pid, 0)) / float(played)
-
-    if ranked_by_avg:
-        return sorted(cohort_ids, key=lambda pid: (-_avg(pid), -points_by_id.get(pid, 0), pid))
-    return sorted(cohort_ids, key=lambda pid: (-points_by_id.get(pid, 0), -_avg(pid), pid))
-
-
 def _rank_for_id(ranked_ids: list[str], target_id: str) -> int | None:
     """Return 1-based rank position for an ID in an ordered ranking list."""
     for idx, pid in enumerate(ranked_ids, start=1):
@@ -1280,128 +1260,16 @@ def _rank_for_id(ranked_ids: list[str], target_id: str) -> int | None:
 
 
 def _group_rank_and_points_for_round(
-    group: object,
+    group: Group,
     up_to_round: int,
 ) -> tuple[dict[str, int], dict[str, int], bool, dict[str, int], dict[str, int]]:
     """Return exact group rank and cumulative metric maps for one round snapshot."""
-    table: dict[str, dict] = {}
-    for player in getattr(group, "players", []) or []:
-        pid = getattr(player, "id", "")
-        if pid:
-            table[pid] = {
-                "player": player,
-                "wins": 0,
-                "draws": 0,
-                "losses": 0,
-                "sets_won": 0,
-                "sets_lost": 0,
-                "points_for": 0,
-                "points_against": 0,
-            }
-
-    uses_sets = False
-    for match in getattr(group, "matches", []) or []:
-        rn = int(getattr(match, "round_number", 0) or 0)
-        if rn <= 0 or rn > up_to_round or not _is_completed_match(match):
-            continue
-
-        team1_ids = [getattr(p, "id", "") for p in getattr(match, "team1", []) or []]
-        team2_ids = [getattr(p, "id", "") for p in getattr(match, "team2", []) or []]
-        if any(pid not in table for pid in team1_ids + team2_ids):
-            continue
-
-        sets = getattr(match, "sets", None)
-        if sets:
-            uses_sets = True
-            games1, games2 = games_from_sets(sets, match_decider(match))
-            sets1 = sum(1 for s in sets if int(s[0]) > int(s[1]))
-            sets2 = sum(1 for s in sets if int(s[1]) > int(s[0]))
-            if sets1 > sets2:
-                team1_won: bool | None = True
-            elif sets2 > sets1:
-                team1_won = False
-            else:
-                team1_won = None
-
-            for pid in team1_ids:
-                row = table[pid]
-                row["points_for"] += games1
-                row["points_against"] += games2
-                row["sets_won"] += sets1
-                row["sets_lost"] += sets2
-                if team1_won is True:
-                    row["wins"] += 1
-                elif team1_won is False:
-                    row["losses"] += 1
-                else:
-                    row["draws"] += 1
-
-            for pid in team2_ids:
-                row = table[pid]
-                row["points_for"] += games2
-                row["points_against"] += games1
-                row["sets_won"] += sets2
-                row["sets_lost"] += sets1
-                if team1_won is True:
-                    row["losses"] += 1
-                elif team1_won is False:
-                    row["wins"] += 1
-                else:
-                    row["draws"] += 1
-            continue
-
-        score = getattr(match, "score", None)
-        if not score:
-            continue
-        s1, s2 = int(score[0]), int(score[1])
-
-        for pid in team1_ids:
-            row = table[pid]
-            row["points_for"] += s1
-            row["points_against"] += s2
-            if s1 > s2:
-                row["wins"] += 1
-            elif s1 < s2:
-                row["losses"] += 1
-            else:
-                row["draws"] += 1
-
-        for pid in team2_ids:
-            row = table[pid]
-            row["points_for"] += s2
-            row["points_against"] += s1
-            if s2 > s1:
-                row["wins"] += 1
-            elif s2 < s1:
-                row["losses"] += 1
-            else:
-                row["draws"] += 1
-
-    rows = list(table.values())
-    if uses_sets:
-        rows.sort(
-            key=lambda row: (
-                row["wins"],
-                row["sets_won"] - row["sets_lost"],
-                row["points_for"] - row["points_against"],
-                row["points_for"],
-            ),
-            reverse=True,
-        )
-    else:
-        rows.sort(
-            key=lambda row: (
-                row["wins"],
-                row["points_for"] - row["points_against"],
-                row["points_for"],
-            ),
-            reverse=True,
-        )
-
-    rank_map = {row["player"].id: idx for idx, row in enumerate(rows, start=1)}
-    points_map = {row["player"].id: int(row["points_for"]) for row in rows}
-    sets_diff_map = {row["player"].id: int(row["sets_won"] - row["sets_lost"]) for row in rows}
-    games_diff_map = {row["player"].id: int(row["points_for"] - row["points_against"]) for row in rows}
+    rows = group.standings(up_to_round=up_to_round)
+    uses_sets = any(m.sets and 0 < m.round_number <= up_to_round and _is_completed_match(m) for m in group.matches)
+    rank_map = {row.player.id: idx for idx, row in enumerate(rows, start=1)}
+    points_map = {row.player.id: row.points_for for row in rows}
+    sets_diff_map = {row.player.id: row.sets_diff for row in rows}
+    games_diff_map = {row.player.id: row.point_diff for row in rows}
     return rank_map, points_map, uses_sets, sets_diff_map, games_diff_map
 
 

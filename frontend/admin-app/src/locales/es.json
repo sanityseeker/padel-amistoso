@@ -2125,7 +2125,6 @@
   "Every match of this round has a result.": "Todos los partidos de esta ronda tienen resultado.",
   "From {date}": "Desde {date}",
   "Games per set": "Juegos por set",
-  "Games ±": "Juegos ±",
   "I can play after all": "Al final sí puedo jugar",
   "I can't play round {n}": "No puedo jugar la ronda {n}",
   "League points": "Puntos de liga",
@@ -2159,7 +2158,6 @@
   "Rounds flagged as unavailable": "Rondas marcadas como no disponible",
   "Send: I can't play round {n}": "Enviar: no puedo jugar la ronda {n}",
   "Set {n} is not a finished set.": "El set {n} no es un set terminado.",
-  "Sets ±": "Sets ±",
   "Standings points": "Puntos en la clasificación",
   "Thanks. The organizer sees that you can play.": "Gracias. El organizador ve que puedes jugar.",
   "Thanks. The organizer was told that you cannot play.": "Gracias. Hemos avisado al organizador de que no puedes jugar.",
@@ -2376,5 +2374,12 @@
   "To pay: {n}": "Por pagar: {n}",
   "{pct}% of {n}": "{pct}% de {n}",
   "Payment confirmed": "Pago confirmado",
-  "You mark an entry fee as paid. To that player.": "Marcas una cuota como pagada. Para ese jugador."
+  "You mark an entry fee as paid. To that player.": "Marcas una cuota como pagada. Para ese jugador.",
+  "Tie-breaks": "Desempates",
+  "Players level in the table are ordered by the matches between them. If that does not decide it, or they have not all met, the overall set and game difference decides.": "Los jugadores igualados en la tabla se ordenan por los partidos entre ellos. Si eso no lo decide, o no han jugado todos entre sí, decide la diferencia total de sets y juegos.",
+  "Players level in the table are ordered by the matches between them. If that does not decide it, or they have not all met, the overall point difference decides.": "Los jugadores igualados en la tabla se ordenan por los partidos entre ellos. Si eso no lo decide, o no han jugado todos entre sí, decide la diferencia total de puntos.",
+  "Players level in the table are ordered by the overall set and game difference.": "Los jugadores igualados en la tabla se ordenan por la diferencia total de sets y juegos.",
+  "Players level in the table are ordered by the overall point difference.": "Los jugadores igualados en la tabla se ordenan por la diferencia total de puntos.",
+  "1. Wins  2. Fewer losses  3. Matches between level players  4. Sets diff (sets scoring)  5. Point diff  6. Points for": "1. Victorias  2. Menos derrotas  3. Partidos entre los igualados  4. Dif. sets (puntuación por sets)  5. Dif. puntos  6. Puntos a favor",
+  "1. League points (per match when match counts differ)  2. Matches between level players  3. Set difference  4. Game difference": "1. Puntos de liga (por partido si el número de partidos difiere)  2. Partidos entre los igualados  3. Diferencia de sets  4. Diferencia de juegos"
 }

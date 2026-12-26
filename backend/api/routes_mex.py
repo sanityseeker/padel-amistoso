@@ -307,6 +307,7 @@ def _league_status(t: MexicanoTournament, editor: bool) -> dict:
     if not isinstance(t, MexicanoLeague):
         return {
             "mode": "session",
+            "tie_rule": None,
             "league_config": None,
             "round_info": [],
             "current_round_info": None,
@@ -335,6 +336,7 @@ def _league_status(t: MexicanoTournament, editor: bool) -> dict:
         }
     return {
         "mode": "league",
+        "tie_rule": t.tie_rule,
         "league_config": t.league_config.model_dump(mode="json"),
         "round_info": rounds,
         "current_round_info": rounds[-1] if rounds else None,

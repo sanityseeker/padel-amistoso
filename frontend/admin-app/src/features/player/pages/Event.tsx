@@ -10,6 +10,7 @@ import {
   MatchCard,
   MatchListFrame,
   StandingsTable,
+  TieBreakInfo,
   groupHighlight,
   toPlayerMatchView,
   toStandingRows,
@@ -319,6 +320,16 @@ function EventView({ kind, id }: { kind: string; id: string }) {
           />
         </Paper>
       ))}
+      {data && standings[0] && standings[0].preset !== 'mexicano' && (
+        <TieBreakInfo
+          rule={data.status.tie_rule}
+          sets={
+            standings[0].preset === 'league' ||
+            data.tv.score_mode['gp-group'] === 'sets' ||
+            standings.some((s) => toStandingRows(s.rows).some((r) => r.setsWon || r.setsLost))
+          }
+        />
+      )}
     </Stack>
   );
   // In the play-offs the earlier stage's table sits inside that stage's (folding) section.

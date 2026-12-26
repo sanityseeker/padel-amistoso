@@ -1033,11 +1033,8 @@ async def send_results_emails(tid: str, request: Request, user: User = Depends(g
                 }
             )
     elif hasattr(tournament, "group_standings"):
-        # Group+Playoff — flatten group standings
-        all_standings: list[dict] = []
-        for _group_name, standings in tournament.group_standings().items():
-            all_standings.extend(standings)
-        all_standings.sort(key=lambda s: (-s.get("wins", 0), -s.get("point_diff", 0), -s.get("points_for", 0)))
+        # Group+Playoff: the cross-group order of the group tables (withdrawn last).
+        all_standings = tournament.recommend_playoff_participants()
         for i, s in enumerate(all_standings):
             leaderboard.append(
                 {

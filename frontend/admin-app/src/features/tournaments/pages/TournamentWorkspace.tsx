@@ -87,6 +87,7 @@ import { PaymentsPanel, useAdminPayments } from '../../../admin/settings/Payment
 import { MatchList } from '../MatchList';
 import { ActivityList } from '../../../shell/ActivityList';
 import { StandingsTable, groupHighlight } from '../StandingsTable';
+import { TieBreakInfo } from '../TieBreakInfo';
 import { toStandingRows } from '../adapters';
 import { Bracket } from '../Bracket';
 import { formatRoundLabel } from '../../../roundLabel';
@@ -1018,12 +1019,15 @@ function Workspace({ id }: { id: string }) {
   // Team events name the column "Team", as the TV page does.
   const nameLabel = Object.keys(status.team_roster ?? {}).length ? tx('Team') : undefined;
   const standingsPane = status.leaderboard ? (
-    <StandingsTable
-      rows={toStandingRows(status.leaderboard)}
-      preset={league ? 'league' : 'mexicano'}
-      nameLabel={nameLabel}
-      onSelect={(row) => setCardFor({ id: row.id, stage: 'rounds' })}
-    />
+    <Stack gap="xs">
+      <StandingsTable
+        rows={toStandingRows(status.leaderboard)}
+        preset={league ? 'league' : 'mexicano'}
+        nameLabel={nameLabel}
+        onSelect={(row) => setCardFor({ id: row.id, stage: 'rounds' })}
+      />
+      {league && <TieBreakInfo rule={status.tie_rule} sets />}
+    </Stack>
   ) : standingGroups ? (
     <Stack gap="md">
       {groupNames.length > 1 && (
@@ -1047,6 +1051,13 @@ function Workspace({ id }: { id: string }) {
             highlightPlaces={groupHighlight(settings, standingsGroup)}
             sets={settings.score_mode['gp-group'] === 'sets'}
             onSelect={(row) => setCardFor({ id: row.id, stage: 'group' })}
+          />
+          <TieBreakInfo
+            rule={status.tie_rule}
+            sets={
+              settings.score_mode['gp-group'] === 'sets' ||
+              (standingGroups[standingsGroup] ?? []).some((r) => r.sets_won || r.sets_lost)
+            }
           />
           {canEdit && (
             <GroupHighlightInput

@@ -17,7 +17,7 @@ Usage:
 from __future__ import annotations
 
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -25,6 +25,7 @@ from ..models import Court, GPPhase, Match, MatchStatus, Player, reset_match_res
 from .errors import MatchClearBlocked, WithdrawalBlocked
 from .court_preferences import CourtPlan, clean_preferences, espejo_scope_of, group_scope_of
 from .group_stage import Group, assign_courts, distribute_players_to_groups
+from .tiebreak import TieRule
 from . import live_courts
 from . import pairing as pairing_mod
 from . import withdrawal as wd
@@ -140,6 +141,7 @@ class GroupPlayoffTournament(SeedingMixin):
         self._espejo: bool = False
 
         self._phase: GPPhase = GPPhase.SETUP
+        self.tie_rule: TieRule = TieRule.HEAD_TO_HEAD
         # Withdrawals by entry key, in the order they happened.
         self.withdrawals: dict[str, wd.WithdrawalRecord] = {}
 
@@ -149,7 +151,15 @@ class GroupPlayoffTournament(SeedingMixin):
     def __setstate__(self, state: dict) -> None:
         # Tournaments pickled before withdrawals existed.
         state.setdefault("withdrawals", {})
+        legacy = "tie_rule" not in state
         self.__dict__.update(state)
+        if legacy:
+            # An event whose group stage is still open takes the new rule; a later one keeps its order.
+            open_stage = self._phase in (GPPhase.SETUP, GPPhase.GROUPS)
+            self.tie_rule = TieRule.HEAD_TO_HEAD if open_stage else TieRule.DIFFERENCE
+            for group in getattr(self, "groups", []):
+                group.tie_rule = self.tie_rule
+                group._standings_cache = None
 
     # ------------------------------------------------------------------ #
     # Public API
@@ -197,6 +207,8 @@ class GroupPlayoffTournament(SeedingMixin):
                 group_names=self.group_names,
                 snake_draft=bool(self.initial_strength),
             )
+        for g in self.groups:
+            g.tie_rule = self.tie_rule
         if not self.team_mode:
             for g in self.groups:
                 if len(g.players) < 4:
@@ -532,20 +544,34 @@ class GroupPlayoffTournament(SeedingMixin):
     def recommend_playoff_participants(self) -> list[dict]:
         """Return all group-stage participants ranked by standings.
 
+        Under head-to-head the group tables are merged: the best remaining group
+        leader goes next, so the order inside a group is never changed.  Older
+        events (:attr:`TieRule.DIFFERENCE`) sort all rows together.
+
         Each entry contains player info and group standings data so the
         frontend can present a selection UI for playoff configuration.
         """
+        # ``group_rank`` is the 1-based position inside the group; the result is
+        # ordered across groups, so it cannot be inferred from order.
+        tables = [
+            [{**row, "group": name, "group_rank": rank} for rank, row in enumerate(rows, start=1)]
+            for name, rows in self.group_standings().items()
+        ]
+
+        # Higher is better; withdrawn entries are flagged and listed last: they cannot advance.
+        def strength(row: dict) -> tuple[int, ...]:
+            return (not row["withdrawn"], row["wins"], row["sets_diff"], row["point_diff"], row["points_for"])
+
+        if self.tie_rule == TieRule.DIFFERENCE:
+            return sorted((row for table in tables for row in table), key=strength, reverse=True)
         ranked: list[dict] = []
-        all_standings = self.group_standings()
-        for group_name, rows in all_standings.items():
-            for group_rank, row in enumerate(rows, start=1):
-                # ``group_rank`` is the 1-based position inside the group; the
-                # list below is sorted globally, so it cannot be inferred from order.
-                ranked.append({**row, "group": group_name, "group_rank": group_rank})
-        # Withdrawn entries are flagged (``withdrawn``) and listed last: they cannot advance.
-        ranked.sort(
-            key=lambda r: (r.get("withdrawn", False), -r["wins"], -r["sets_diff"], -r["point_diff"], -r["points_for"])
-        )
+        queues = [deque(table) for table in tables if table]
+        while queues:
+            # ``max`` keeps the first of equal leaders: the earlier group.
+            best = max(queues, key=lambda queue: strength(queue[0]))
+            ranked.append(best.popleft())
+            if not best:
+                queues.remove(best)
         return ranked
 
     def _standings_rows(self) -> list[dict]:

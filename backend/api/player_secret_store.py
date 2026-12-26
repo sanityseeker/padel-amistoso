@@ -312,16 +312,8 @@ def extract_history_stats(t_data: dict) -> dict[str, dict]:
                 _apply_playoff_stages(stats, playoff_matches, champion_ids, total, winner_label=winner_label)
         elif t_type == TournamentType.GROUP_PLAYOFF:
             all_standings = t.group_standings()
-            rows = [row for grp_rows in all_standings.values() for row in grp_rows]
-            rows.sort(
-                key=lambda r: (
-                    r.get("withdrawn", False),  # withdrawn entries rank last
-                    -r["wins"],
-                    -r.get("sets_diff", 0),
-                    -r.get("point_diff", 0),
-                    -r.get("points_for", 0),
-                )
-            )
+            # The same cross-group order as the play-off selection; a group's own order is never changed.
+            rows = t.recommend_playoff_participants()
             total = len(rows)
             for i, row in enumerate(rows):
                 stats[row["player_id"]] = {

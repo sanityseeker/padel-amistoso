@@ -2137,7 +2137,6 @@
   "Every match of this round has a result.": "У всех матчей этого раунда есть счёт.",
   "From {date}": "С {date}",
   "Games per set": "Геймов в сете",
-  "Games ±": "Геймы ±",
   "I can play after all": "Я всё-таки могу играть",
   "I can't play round {n}": "Я не могу играть раунд {n}",
   "League points": "Очки лиги",
@@ -2171,7 +2170,6 @@
   "Rounds flagged as unavailable": "Раунды, отмеченные как «не могу играть»",
   "Send: I can't play round {n}": "Отправить: не могу играть раунд {n}",
   "Set {n} is not a finished set.": "Сет {n} не завершён.",
-  "Sets ±": "Сеты ±",
   "Standings points": "Очки в таблице",
   "Thanks. The organizer sees that you can play.": "Спасибо. Организатор видит, что вы можете играть.",
   "Thanks. The organizer was told that you cannot play.": "Спасибо. Организатор получил сообщение, что вы не можете играть.",
@@ -2388,5 +2386,12 @@
   "To pay: {n}": "К оплате: {n}",
   "{pct}% of {n}": "{pct}% из {n}",
   "Payment confirmed": "Оплата подтверждена",
-  "You mark an entry fee as paid. To that player.": "Вы отметили взнос как оплаченный. Этому игроку."
+  "You mark an entry fee as paid. To that player.": "Вы отметили взнос как оплаченный. Этому игроку.",
+  "Tie-breaks": "Распределение мест",
+  "Players level in the table are ordered by the matches between them. If that does not decide it, or they have not all met, the overall set and game difference decides.": "Игроков с равными показателями в таблице расставляют по матчам между ними. Если это не решает или не все они играли друг с другом, решает общая разница сетов и геймов.",
+  "Players level in the table are ordered by the matches between them. If that does not decide it, or they have not all met, the overall point difference decides.": "Игроков с равными показателями в таблице расставляют по матчам между ними. Если это не решает или не все они играли друг с другом, решает общая разница очков.",
+  "Players level in the table are ordered by the overall set and game difference.": "Игроков с равными показателями в таблице расставляют по общей разнице сетов и геймов.",
+  "Players level in the table are ordered by the overall point difference.": "Игроков с равными показателями в таблице расставляют по общей разнице очков.",
+  "1. Wins  2. Fewer losses  3. Matches between level players  4. Sets diff (sets scoring)  5. Point diff  6. Points for": "1. Победы  2. Меньше поражений  3. Матчи между равными  4. Разница сетов (при счёте по сетам)  5. Разница очков  6. Выигранные очки",
+  "1. League points (per match when match counts differ)  2. Matches between level players  3. Set difference  4. Game difference": "1. Очки лиги (за матч, если число матчей разное)  2. Матчи между равными  3. Разница сетов  4. Разница геймов"
 }

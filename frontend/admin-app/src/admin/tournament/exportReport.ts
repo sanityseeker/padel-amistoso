@@ -282,6 +282,8 @@ function leaderboardTable(
   teams: boolean,
   elo: boolean,
 ) {
+  const league = status.mode === 'league';
+  const signed = (v: number) => (v > 0 ? `+${v}` : v);
   return table(
     [
       tx('Rank'),
@@ -290,6 +292,7 @@ function leaderboardTable(
       tx('P'),
       tx('W'),
       tx('L'),
+      ...(league ? [tx('SD'), tx('GD')] : []),
       tx('Avg'),
       ...(elo ? [eloHeader(status)] : []),
     ],
@@ -300,6 +303,7 @@ function leaderboardTable(
       r.matches_played ?? r.played ?? 0,
       r.wins ?? 0,
       r.losses ?? 0,
+      ...(league ? [signed(r.set_diff ?? 0), signed(r.game_diff ?? 0)] : []),
       r.avg_points ?? 0,
       ...(elo ? [eloCell(r)] : []),
     ]),

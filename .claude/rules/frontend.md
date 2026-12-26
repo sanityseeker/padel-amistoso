@@ -87,9 +87,11 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   `league/model.ts withLeagueDecider`. Helpers (round status, window text, error
   translation, `leagueScoreLock` for draft rounds) are in `features/tournaments/league/`.
 - League matches are best of 1 or 3 (`MatchShape.bestOf: 1 | 3`); score entry always has three set rows.
-- Standings (`StandingsTable`) show columns by table width. At phone width a league keeps #, Player, Pts
-  and Pts/M; a session Mexicano keeps Pts (plus Avg when it decides the rank); a group keeps W–L and the
-  difference that decides the rank (sets, else points). The other values open in the row details.
+- Standings (`StandingsTable`) show columns by table width. At phone width a league keeps #, Player, the
+  deciding column (Pts, or Pts/M when match counts differ), SD and GD; the other points column joins from
+  380 px. A session Mexicano keeps Pts (plus Avg when it decides the rank); a set-scored group keeps W–L, SD
+  and GD, a points group W–L and PD. The other values open in the row details. Under a group or league table,
+  `TieBreakInfo` explains the order (`status.tie_rule`); never re-sort the server order.
 - Player League calls ("I can't play", my-availability) go through `leaguePlayerApi` in
   `player/api.ts` with the tournament player token, never the admin token.
 

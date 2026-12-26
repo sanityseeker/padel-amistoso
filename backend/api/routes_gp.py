@@ -212,6 +212,7 @@ async def gp_status(tid: str) -> dict:
         "phase": t.phase,
         "num_groups": len(t.groups),
         "team_mode": t.team_mode,
+        "tie_rule": t.tie_rule,
         "double_elimination": t.double_elimination,
         **bracket_status_payload(t),
         "assign_courts": data.get("assign_courts", True),

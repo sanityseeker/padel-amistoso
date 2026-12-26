@@ -493,8 +493,12 @@ In a published round, the players of the new matches get a "match ready" alert.
 The points are configurable. The ranking order is:
 
 1. Players below the minimum participation rank below all others (if it is enabled).
-2. League points **per match**, then set difference per match, then game difference per match. When all players have the same number of matches, the totals are used instead of the averages.
-3. Buchholz (the sum of the opponents' league points), then the pairing estimate.
+2. League points **per match**. When all players have the same number of matches, the totals are used instead of the averages (also in step 4).
+3. The matches between the level players (see [Group and league tie-breaks](#group-and-league-tie-breaks)). A walkover counts here only when `walkover_win_counts` is on.
+4. Set difference per match, then game difference per match.
+5. Buchholz (the sum of the opponents' league points), then the pairing estimate.
+
+A league that had already ended its rounds before step 3 existed keeps its old order (without step 3).
 
 Per-match averages make the ranking fair when players miss rounds or are left out. **Minimum participation** (`min_participation_pct`, default 0 = off): a player with fewer matches than this percentage of the matches of the busiest player ranks below the players who qualify.
 
@@ -540,6 +544,20 @@ All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor 
 | `GET` | `/{tid}/mex/rounds/my-availability` | Player token | The player's flags for the current and the next round. |
 | `POST` | `/{tid}/mex/record-tennis` | Editor or player | Record a set score (`sets`). Players use it with their tournament token. |
 | `GET` | `/{tid}/mex/status` | Anyone | Status with `mode: "league"`, `league_config`, `round_info`, `current_round_info`, the standings. Editors also get `league_flags` and `affected_match_ids`. |
+
+### Group and league tie-breaks
+
+A group table ranks by wins, then by fewer losses. A Dynamic League table ranks by league points. Players who are level are then ordered by the matches between them:
+
+1. Only matches in which the level players were opponents count. With three or more level players, this is a small table of these matches.
+2. The order is: share of matches won (a draw counts as half), set difference per match, then game or point difference per match.
+3. If two of the level players have not played each other, or the matches between them do not decide, the overall set difference, game or point difference and games or points won decide (in a league: see the list above).
+4. Each time a step separates some players, the app starts again at step 1 for each group that is still level.
+5. If everything is equal, the order in which the players entered the tournament decides.
+
+Withdrawn entries rank last. A regular (session) Mexicano does not use this rule. Events whose group stage was already over before this rule existed keep their old order.
+
+The list across groups (play-off selection, results email, history) merges the group tables: the best remaining group leader comes next, by wins, set difference, point difference and points. Thus the second of a group never comes before its winner.
 
 ### Starting seeding (new tournaments)
 

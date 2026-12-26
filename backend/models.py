@@ -357,18 +357,6 @@ class GroupStanding:
     def point_diff(self) -> int:
         return self.points_for - self.points_against
 
-    def sort_key(self, *, uses_sets: bool = False) -> tuple[int, ...]:
-        """Higher is better.
-
-        When *uses_sets* is ``True`` (sets scoring detected), the sort order is:
-        wins → sets difference → games difference → games scored.
-
-        Otherwise (points scoring): wins → score difference → score total.
-        """
-        if uses_sets:
-            return (self.wins, self.sets_diff, self.point_diff, self.points_for)
-        return (self.wins, self.point_diff, self.points_for)
-
     # -- Pickle compatibility for tournaments serialised before this change --
 
     def __getstate__(self) -> dict:
