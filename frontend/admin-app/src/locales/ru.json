@@ -1459,7 +1459,6 @@
   "A score was already submitted for this match": "Счёт этого матча уже отправлен",
   "1. Total points  2. Buchholz (opponent strength)": "1. Всего очков  2. Коэффициент Бухгольца (сила соперников)",
   "1. Wins  2. Sets diff (sets scoring)  3. Point diff  4. Points for": "1. Победы  2. Разница сетов (при счёте по сетам)  3. Разница очков  4. Выигранные очки",
-  "A player with this name is already registered. If that's you, use \"Played before?\" below to recover your entry.": "Игрок с таким именем уже зарегистрирован. Если это вы, нажмите «Уже играли?» ниже и восстановите заявку.",
   "About double elimination": "О системе до двух поражений",
   "Active tournaments": "Активные турниры",
   "All-time": "За всё время",
@@ -2476,5 +2475,16 @@
   "Winners get {bonus} extra points. Losers keep {share}% of their points.": "Победители получают доп. очки: {bonus}. Проигравшие сохраняют {share}% своих очков.",
   "Players get more points against stronger opponents.": "Против более сильных соперников игроки получают больше очков.",
   "This limit is not strict. If too few players fit, the pairing exceeds it.": "Это нестрогое ограничение. Если подходящих игроков мало, разница будет больше.",
-  "This limit is not strict. If too few players fit, the pairing exceeds it. A new opponent can also have priority.": "Это нестрогое ограничение. Если подходящих игроков мало, разница будет больше. Новый соперник тоже может быть важнее."
+  "This limit is not strict. If too few players fit, the pairing exceeds it. A new opponent can also have priority.": "Это нестрогое ограничение. Если подходящих игроков мало, разница будет больше. Новый соперник тоже может быть важнее.",
+  "Sign-ups closed": "Приём заявок закрыт",
+  "Sign-ups are closed and you are signed up. Your matches appear here when the organizer adds you to a tournament.": "Приём заявок закрыт, вы записаны. Ваши матчи появятся здесь, когда организатор добавит вас в турнир.",
+  "See my sign-up": "Посмотреть заявку",
+  "Finalist": "Финалист",
+  "This name is already registered. If it's you, use \"Returning? Log in to autofill or edit\" above. If not, add an initial or surname.": "Это имя уже зарегистрировано. Если это вы, нажмите «Уже регистрировались? Войдите, чтобы заполнить или изменить данные» выше. Если нет, добавьте инициал или фамилию.",
+  "This name is already registered. Add an initial or surname.": "Это имя уже зарегистрировано. Добавьте инициал или фамилию.",
+  "Sign-ups are closed.": "Приём заявок закрыт.",
+  "Sign up another player": "Зарегистрировать другого игрока",
+  "Sign up as {name}": "Зарегистрироваться как {name}",
+  "Continue as {name}": "Продолжить как {name}",
+  "That saved sign-up no longer works. Enter your passphrase.": "Сохранённая заявка больше не действует. Введите кодовую фразу."
 }

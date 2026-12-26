@@ -777,6 +777,99 @@ test('a sign-up and its fee show on the Hub and light its dot', async ({ page, r
   ).toHaveText('Pay €15.00');
 });
 
+test('a closed sign-up stays on the Hub and its page says it is closed', async ({
+  page,
+  request,
+}) => {
+  const { profile, headers } = await setup(request, 'Closed lobby');
+  const name = `Closed lobby ${Date.now()}`;
+  const lobby = await (
+    await request.post('/api/registrations', {
+      headers,
+      data: { name, auto_send_email: false },
+    })
+  ).json();
+  expect(
+    (
+      await request.post(`/api/registrations/${lobby.id}/registrant`, {
+        headers,
+        data: { player_name: 'Ana', profile_id: profile.profile.id },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  expect(
+    (
+      await request.patch(`/api/registrations/${lobby.id}`, { headers, data: { open: false } })
+    ).ok(),
+  ).toBeTruthy();
+  await openHub(page, profile.access_token);
+  const signUp = page.getByTestId('sign-up').filter({ hasText: name });
+  await expect(signUp.getByText('Sign-ups closed')).toBeVisible();
+  await signUp.getByRole('link').click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(
+    page.getByText(
+      'Sign-ups are closed and you are signed up. Your matches appear here when the organizer adds you to a tournament.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'See my sign-up' })).toHaveAttribute(
+    'href',
+    /^\/register\//,
+  );
+  await page.goto('/player/matches');
+  await expect(
+    page.getByTestId('event-card').filter({ hasText: name }).getByText('Sign-ups closed'),
+  ).toBeVisible();
+});
+
+test('a finished event with a lost final shows Finalist, not the rank before the play-offs', async ({
+  page,
+  request,
+}) => {
+  const { profile } = await setup(request, 'Lost final');
+  await page.route('**/api/player-profile/space**', async (route) => {
+    const response = await route.fetch();
+    const space = await response.json();
+    space.entries.push({
+      ...space.entries[0],
+      entity_id: 'lost-final',
+      entity_name: 'Lost final night',
+      status: 'finished',
+      auto_login_token: null,
+      finished_at: '2026-05-01T18:00:00+00:00',
+      rank: 1,
+      total_players: 8,
+      playoff_stage: 'Final',
+      playoff_stage_rank: 2,
+    });
+    space.entries.push({
+      ...space.entries.at(-1),
+      entity_id: 'lost-grand-final',
+      entity_name: 'Double elimination night',
+      playoff_stage: 'Grand Final',
+    });
+    await route.fulfill({ response, json: space });
+  });
+  await openHub(page, profile.access_token);
+  const past = page.getByTestId('past-tournament').filter({ hasText: 'Lost final night' });
+  await expect(past.getByText('Finalist', { exact: true })).toBeVisible();
+  await expect(past).not.toContainText('#1');
+  await expect(
+    page
+      .getByTestId('past-tournament')
+      .filter({ hasText: 'Double elimination night' })
+      .getByText('Finalist', { exact: true }),
+  ).toBeVisible();
+  await page.goto('/player/matches?tab=finished');
+  const stats = page
+    .getByTestId('event-card')
+    .filter({ hasText: 'Lost final night' })
+    .getByTestId('entry-stats');
+  await expect(stats).toContainText('Finalist');
+  await expect(stats).not.toContainText('#1');
+  await expect(stats).not.toContainText('of 8');
+});
+
 test('an open payment stays on the Hub when the sport filter hides its sport', async ({
   page,
   request,
@@ -862,4 +955,111 @@ test('a player with a result never sees the first steps', async ({ page, request
   await openHub(page, profile.access_token);
   await expect(page.getByTestId('todo-card')).toBeVisible();
   await expect(page.getByRole('region', { name: 'First steps' })).toHaveCount(0);
+});
+
+/** Sign up on the public page, so this browser remembers the entry. */
+async function signUpOnPage(page: Page, request: APIRequestContext, who: string) {
+  const headers = await adminHeaders(request);
+  const event = `Continue lobby ${Date.now()}`;
+  const created = await request.post('/api/registrations', {
+    headers,
+    data: { name: event, auto_send_email: false },
+  });
+  const id = (await created.json()).id as string;
+  await page.goto(`/register/${id}`);
+  await page.getByRole('textbox', { name: /^Your name/ }).fill(who);
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(page.getByRole('heading', { name: `You're registered, ${who}!` })).toBeVisible();
+  const passphrase = (await page.getByTestId('entry-passphrase').textContent())!.trim();
+  return { id, event, passphrase };
+}
+
+test('the Hub login continues as the player who just signed up', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { id, event, passphrase } = await signUpOnPage(page, request, 'Cora Continue');
+  await page.goto('/player');
+  const resume = page.getByRole('button', { name: 'Continue as Cora Continue' });
+  await expect(resume).toBeVisible();
+  await expect(page.getByText(event)).toBeVisible();
+  await expect(page.getByLabel(/^Player passphrase/)).toHaveValue('');
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBeTruthy();
+  await expectFooter(page);
+  // Only the token is stored, never the passphrase.
+  expect(await page.evaluate((key) => localStorage.getItem(key), `reg_token_${id}`)).not.toContain(
+    passphrase,
+  );
+  // No profile yet: the creation step, with the name filled in.
+  await resume.click();
+  await expect(page.getByRole('heading', { name: 'Create player profile' })).toBeVisible();
+  await expect(page.getByLabel(/^Your name/)).toHaveValue('Cora Continue');
+  await page.getByLabel(/^Email address/).fill(`cora-${Date.now()}@example.com`);
+  await page.getByRole('button', { name: 'Create player profile' }).click();
+  await expect(page.getByRole('heading', { name: 'Cora Continue' })).toBeVisible();
+  // Now linked: after a logout the same button goes straight to the Hub.
+  await page.goto('/player/me');
+  await page.getByRole('main').getByRole('button', { name: 'Log out of Player Hub' }).click();
+  await resume.click();
+  await expect(page.getByRole('heading', { name: 'Cora Continue' })).toBeVisible();
+});
+
+test('the Hub login keeps a saved entry on a server error and forgets a dead one', async ({
+  page,
+  request,
+}) => {
+  const { id } = await signUpOnPage(page, request, 'Dana Dead');
+  const key = `reg_token_${id}`;
+  await page.goto('/player');
+  const resume = page.getByRole('button', { name: 'Continue as Dana Dead' });
+  await page.route('**/player-login', (route) =>
+    route.fulfill({ status: 503, json: { detail: 'Try later' } }),
+  );
+  await resume.click();
+  await expect(page.getByText('Try later')).toBeVisible();
+  await expect(resume).toBeVisible();
+  await page.unroute('**/player-login');
+  await page.evaluate((k) => {
+    const saved = JSON.parse(localStorage.getItem(k)!);
+    localStorage.setItem(k, JSON.stringify({ ...saved, token: 'no-such-token' }));
+  }, key);
+  await page.reload();
+  await resume.click();
+  await expect(
+    page.getByText('That saved sign-up no longer works. Enter your passphrase.'),
+  ).toBeVisible();
+  await expect(resume).toHaveCount(0);
+  await expect(page.getByLabel(/^Player passphrase/)).toBeVisible();
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+});
+
+test('a dead latest sign-up gives way to the one before it', async ({ page, request }) => {
+  const { id } = await signUpOnPage(page, request, 'Earl Earlier');
+  await page.getByRole('button', { name: 'Sign up another player' }).click();
+  await page.getByRole('textbox', { name: /^Your name/ }).fill('Lara Later');
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(page.getByRole('heading', { name: "You're registered, Lara Later!" })).toBeVisible();
+  await page.evaluate((key) => {
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify({ ...saved, token: 'no-such-token' }));
+  }, `reg_token_${id}`);
+  await page.goto('/player');
+  await page.getByRole('button', { name: 'Continue as Lara Later' }).click();
+  await expect(
+    page.getByText('That saved sign-up no longer works. Enter your passphrase.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Continue as Earl Earlier' }).click();
+  await expect(page.getByRole('heading', { name: 'Create player profile' })).toBeVisible();
+  await expect(page.getByLabel(/^Your name/)).toHaveValue('Earl Earlier');
+});
+
+// The demo instance has no Hub at all (/player leads to Events), so there is nothing to continue into.
+test('the demo instance does not offer to continue as a saved player', async ({ page }) => {
+  const port = Number(process.env.AMISTOSO_E2E_PORT ?? 8011) + 1;
+  await page.addInitScript(() =>
+    localStorage.setItem('reg_token_r1', JSON.stringify({ token: 't', name: 'Demo Dan', at: 1 })),
+  );
+  await page.goto(`http://127.0.0.1:${port}/player`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Events' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Continue as/ })).toHaveCount(0);
 });

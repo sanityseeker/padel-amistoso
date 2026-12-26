@@ -41,6 +41,7 @@ from .db import get_db, get_shared_tournament_ids
 from .player_secret_store import (
     delete_secrets_for_tournament,
     extract_history_stats,
+    store_playoff_results,
     extract_partner_rival_stats,
     get_secrets_for_tournament,
 )
@@ -234,6 +235,8 @@ async def delete_tournament(
             club_id=t_data.get("club_id"),
             community_id=t_data.get("community_id", "open"),
         )
+        # Claimed participations have no secret left, so the call above does not reach their rows.
+        store_playoff_results(tournament_id, player_stats)
         del _tournaments[tournament_id]
         _delete_tournament(tournament_id)
         delete_tournament_elos(tournament_id)

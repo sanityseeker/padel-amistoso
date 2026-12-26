@@ -71,6 +71,10 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   unpaid fees from `liveEntries`, so the player sees what the picked one hides.
   The server leaves out a community whose events all belong to the player's listed clubs
   (`_get_player_communities`). With nothing picked, the Hub opens on a place with a live tournament.
+- A closed sign-up stays in the Hub until it is archived or the player is placed in a tournament
+  (also when the organizer added them by hand).
+- The login step offers "Continue as {name}" from the entry saved at sign-up (`player/entryTokens.ts`);
+  see `public-pages.md`.
 - The nav dots are worked out in `PlayerLayout` and shared with the phone tab bar through `player/dots.ts`.
 - `HubPushToggle` (all events) is for the Hub, `PushToggle` (one tournament) for the TV page.
 

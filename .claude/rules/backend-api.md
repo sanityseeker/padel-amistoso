@@ -52,6 +52,10 @@ paths:
   and the club routes both use them.
 - `player_secret_store.py`: storage for player passphrase/QR secrets. Generation is in
   `tournaments/player_secrets.py`.
+- `player_history` keeps `playoff_stage` / `playoff_stage_rank`, the fallback once a tournament has no
+  live data. Every writer of a row from `extract_history_stats` sets them; deleting a tournament fills
+  them on older rows first (`store_playoff_results`). In the Hub a closed lobby counts as placed by
+  `player_id` or by any row of the same `profile_id` in its tournaments.
 - `player_delivery.py`: picks the channel of each notification type from the tournament's
   `methods` (`NotificationMethods` in `schemas.py`): organizer messages with `PlayerDelivery`,
   automatic alerts with `alert_channels` (sent by `push_events._send_alert`). To add a type,

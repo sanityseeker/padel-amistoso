@@ -182,40 +182,4 @@ export function clearHub() {
   window.dispatchEvent(new Event('player-session-changed'));
 }
 
-// ---- The entry token, remembered per lobby so links to the started tournament sign the player in ----
-
-const tokenKeys = (ids: (string | undefined)[]) =>
-  ids.filter((x): x is string => !!x).map((id) => `reg_token_${id}`);
-export function readEntryToken(ids: (string | undefined)[]): string | null {
-  for (const key of tokenKeys(ids)) {
-    for (const storage of [() => localStorage, () => sessionStorage]) {
-      try {
-        const raw = storage().getItem(key);
-        if (!raw) continue;
-        try {
-          const parsed = JSON.parse(raw);
-          if (typeof parsed?.token === 'string') return parsed.token;
-        } catch {
-          return raw;
-        }
-      } catch {
-        /* Try the next store. */
-      }
-    }
-  }
-  return null;
-}
-export function writeEntryToken(id: string, token: string) {
-  const value = JSON.stringify({ token });
-  try {
-    localStorage.setItem(`reg_token_${id}`, value);
-  } catch {
-    try {
-      sessionStorage.setItem(`reg_token_${id}`, value);
-    } catch {
-      /* Not remembered. */
-    }
-  }
-}
-
 export const isNotFound = (e: unknown) => e instanceof ApiError && e.status === 404;

@@ -19,7 +19,7 @@ import { formatType } from '../../../api';
 import { eventUrl, playerApi } from '../../../player/api';
 import type { Entry } from '../../../player/types';
 import { ConfirmAction, EmptyState, OverflowMenu, PageHeader } from '../../../ui';
-import { SocialLine, stageLabel } from '../components/CareerStats';
+import { SocialLine } from '../components/CareerStats';
 import { entryPath, usePlayerSpace } from '../context';
 import { EntryPaymentBadge } from '../payments';
 import { entrySummary, isTough, rankedOf } from '../stats';
@@ -38,6 +38,8 @@ function EntryCard({ entry, onUnlink }: { entry: Entry; onUnlink: (entry: Entry)
   useLocale();
   const tournament = entry.entity_type === 'tournament' && !entry.entity_deleted;
   const summary = entrySummary(entry);
+  // A play-off result is not a place among the players, so it takes no "of N".
+  const playedOff = entry.status === 'finished' && !!entry.playoff_stage;
   return (
     <Card
       p="md"
@@ -86,6 +88,7 @@ function EntryCard({ entry, onUnlink }: { entry: Entry; onUnlink: (entry: Entry)
             ? formatType(entry.tournament_type, entry.league)
             : tx('Registration lobby')}
         </Text>
+        {entry.registration_open === false && <StatusBadge>{tx('Sign-ups closed')}</StatusBadge>}
         <EntryPaymentBadge entry={entry} />
         {entry.status === 'finished' && entry.finished_at && (
           <StatusBadge variant="outline">
@@ -96,13 +99,9 @@ function EntryCard({ entry, onUnlink }: { entry: Entry; onUnlink: (entry: Entry)
       {(entry.status === 'finished' || summary.record || summary.place) && (
         <Text size="xs" mt="xs" data-testid="entry-stats">
           {[
-            summary.place
-              ? entry.total_players
-                ? tx('{place} of {total}', { place: summary.place, total: entry.total_players })
-                : summary.place
-              : entry.playoff_stage
-                ? stageLabel(entry.playoff_stage)
-                : null,
+            summary.place && entry.total_players && !playedOff
+              ? tx('{place} of {total}', { place: summary.place, total: entry.total_players })
+              : summary.place,
             summary.record,
             entry.elo_after !== null ? Math.round(entry.elo_after) + ' ELO' : null,
             summary.elo !== null

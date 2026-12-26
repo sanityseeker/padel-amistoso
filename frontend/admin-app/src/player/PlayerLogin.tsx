@@ -14,9 +14,11 @@ import {
 } from '@mantine/core';
 import { IconArrowRight } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
-import { rememberPage } from '../shell/env';
+import { isDemoInstance, rememberPage } from '../shell/env';
 import { useMutation } from '@tanstack/react-query';
+import { ApiError } from '../api';
 import { playerApi } from './api';
+import { forgetEntryToken, latestEntry } from './entryTokens';
 import type { Resolution, Session, Space } from './types';
 import { Notice } from '../ui/Notice';
 export function PlayerLogin({
@@ -33,12 +35,14 @@ export function PlayerLogin({
   const [email, setEmail] = useState('');
   const [recovering, setRecovering] = useState(false);
   const [recovered, setRecovered] = useState(false);
+  const [remembered, setRemembered] = useState(() => (isDemoInstance() ? null : latestEntry()));
+  const [forgotten, setForgotten] = useState(false);
   const resolve = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (code: string) => {
       const result = await playerApi<Resolution>(
         '/player-profile/resolve',
         {
-          passphrase: passphrase.trim(),
+          passphrase: code,
         },
         'POST',
         null,
@@ -52,13 +56,15 @@ export function PlayerLogin({
           await playerApi<Session>(
             '/player-profile/login',
             {
-              passphrase: passphrase.trim(),
+              passphrase: code,
             },
             'POST',
             null,
           ),
         );
       else {
+        // The profile step reads it from state.
+        setPassphrase(code);
         setResolution(result);
         setName(result.matches[0]?.player_name || '');
       }
@@ -98,7 +104,31 @@ export function PlayerLogin({
       playerApi('/player-profile/recover-by-participation', { email }, 'POST', null),
     onSuccess: () => setRecovered(true),
   });
-  const error = resolve.error || create.error || recover.error || recoverByParticipation.error;
+  // "Continue as": the token saved at sign-up gives the passphrase, then the usual flow runs.
+  const resume = useMutation({
+    mutationFn: async (entry: NonNullable<typeof remembered>) => {
+      try {
+        return await playerApi<{ passphrase: string }>(
+          `/registrations/${encodeURIComponent(entry.id)}/player-login`,
+          { token: entry.token },
+          'POST',
+          null,
+        );
+      } catch (e) {
+        if (!(e instanceof ApiError) || (e.status !== 401 && e.status !== 404)) throw e;
+        // Only that token is dead: offer the next remembered sign-up, if there is one.
+        forgetEntryToken([entry.id], entry.token);
+        setRemembered(latestEntry());
+        setForgotten(true);
+        return null;
+      }
+    },
+    onSuccess: (entry) => {
+      if (entry) resolve.mutate(entry.passphrase);
+    },
+  });
+  const error =
+    resume.error || resolve.error || create.error || recover.error || recoverByParticipation.error;
   return (
     <>
       <Center p="xl">
@@ -122,9 +152,11 @@ export function PlayerLogin({
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              resume.reset();
+              setForgotten(false);
               if (recovering) recover.mutate();
               else if (resolution) create.mutate();
-              else resolve.mutate();
+              else resolve.mutate(passphrase.trim());
             }}
           >
             <Stack>
@@ -135,6 +167,31 @@ export function PlayerLogin({
                     'If a matching profile exists, recovery instructions will be sent to that email.',
                   )}
                 </Notice>
+              )}
+              {!recovering && !resolution && forgotten && (
+                <Notice tone="warning">
+                  {tx('That saved sign-up no longer works. Enter your passphrase.')}
+                </Notice>
+              )}
+              {!recovering && !resolution && remembered && (
+                <Stack gap={4}>
+                  <Button
+                    variant="light"
+                    size="touch"
+                    loading={resume.isPending || resolve.isPending}
+                    onClick={() => {
+                      resolve.reset();
+                      resume.mutate(remembered);
+                    }}
+                  >
+                    {tx('Continue as {name}', { name: remembered.name })}
+                  </Button>
+                  {remembered.event && (
+                    <Text size="xs" c="dimmed" ta="center">
+                      {remembered.event}
+                    </Text>
+                  )}
+                </Stack>
               )}
               {!recovering && !resolution && (
                 <PasswordInput
@@ -198,6 +255,8 @@ export function PlayerLogin({
                 variant="subtle"
                 color="gray"
                 onClick={() => {
+                  resume.reset();
+                  setForgotten(false);
                   resolve.reset();
                   recoverByParticipation.reset();
                   create.reset();

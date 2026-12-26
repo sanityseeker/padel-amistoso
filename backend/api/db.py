@@ -243,6 +243,9 @@ CREATE TABLE IF NOT EXISTS player_history (
     top_rivals      TEXT,
     all_partners    TEXT,
     all_rivals      TEXT,
+    -- How far the player got in the play-offs; the rank is the one from before them.
+    playoff_stage      TEXT,
+    playoff_stage_rank INTEGER,
     -- Denormalized from the tournament at snapshot time so an unlinked
     -- participant stays scope-checkable (for find-by-name) after the
     -- tournament row itself is purged/deleted.
@@ -737,6 +740,8 @@ def init_db() -> None:
                 # a club/community for find-by-name discovery.
                 ("club_id", "ALTER TABLE player_history ADD COLUMN club_id TEXT"),
                 ("community_id", "ALTER TABLE player_history ADD COLUMN community_id TEXT NOT NULL DEFAULT 'open'"),
+                ("playoff_stage", "ALTER TABLE player_history ADD COLUMN playoff_stage TEXT"),
+                ("playoff_stage_rank", "ALTER TABLE player_history ADD COLUMN playoff_stage_rank INTEGER"),
             ]:
                 if col not in ph_cols:
                     conn.execute(ddl)
@@ -1112,6 +1117,8 @@ def init_db() -> None:
                     elo_after       REAL,
                     club_id         TEXT,
                     community_id    TEXT NOT NULL DEFAULT 'open',
+                    playoff_stage      TEXT,
+                    playoff_stage_rank INTEGER,
                     PRIMARY KEY (player_id, entity_type, entity_id)
                 )
                 """
@@ -1119,14 +1126,14 @@ def init_db() -> None:
             # The ALTER-loop above already guarantees every one of these
             # columns exists on the pre-rebuild table, regardless of how old
             # it is — carry them all over, or a restart would silently wipe
-            # elo_before/elo_after/club_id/community_id back to NULL/default.
+            # elo_before/elo_after/club_id/community_id/playoff_* back to NULL/default.
             conn.execute(
                 """
                 INSERT INTO player_history_migration_new
                 SELECT profile_id, entity_type, entity_id, entity_name, player_id, player_name,
                        finished_at, rank, total_players, wins, losses, draws, points_for, points_against,
                        sport, top_partners, top_rivals, all_partners, all_rivals,
-                       elo_before, elo_after, club_id, community_id
+                       elo_before, elo_after, club_id, community_id, playoff_stage, playoff_stage_rank
                 FROM player_history
                 """
             )

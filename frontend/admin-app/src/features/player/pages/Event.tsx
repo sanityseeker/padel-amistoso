@@ -169,11 +169,17 @@ function EventView({ kind, id }: { kind: string; id: string }) {
         {notice(
           entry.entity_deleted
             ? tx('This event was removed by its organizer.')
-            : tx('You are signed up. Your matches appear here when the tournament starts.'),
+            : entry.registration_open === false
+              ? tx(
+                  'Sign-ups are closed and you are signed up. Your matches appear here when the organizer adds you to a tournament.',
+                )
+              : tx('You are signed up. Your matches appear here when the tournament starts.'),
         )}
         {!entry.entity_deleted && (
           <Button component="a" href={eventUrl(entry)} variant="light" w="fit-content">
-            {tx('See or change my sign-up')}
+            {entry.registration_open === false
+              ? tx('See my sign-up')
+              : tx('See or change my sign-up')}
           </Button>
         )}
       </Stack>

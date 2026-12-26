@@ -2,6 +2,7 @@ import { Stack, Title } from '@mantine/core';
 import { t as tx, useLocale } from '../../../i18n';
 import type { Entry } from '../../../player/types';
 import { EventRow } from '../../../ui';
+import { StatusBadge } from '../../../ui/StatusBadge';
 import { entryPath } from '../context';
 import { EntryPaymentBadge } from '../payments';
 
@@ -23,7 +24,14 @@ export function SignUps({ entries }: { entries: Entry[] }) {
             sport={entry.sport}
             title={entry.entity_name}
             meta={tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel')}
-            badges={<EntryPaymentBadge entry={entry} />}
+            badges={
+              <>
+                {entry.registration_open === false && (
+                  <StatusBadge>{tx('Sign-ups closed')}</StatusBadge>
+                )}
+                <EntryPaymentBadge entry={entry} />
+              </>
+            }
           />
         ))}
       </Stack>

@@ -1458,7 +1458,6 @@
   "A score was already submitted for this match": "Ya se envió un resultado para este partido",
   "1. Total points  2. Buchholz (opponent strength)": "1. Puntos totales  2. Buchholz (fuerza de rivales)",
   "1. Wins  2. Sets diff (sets scoring)  3. Point diff  4. Points for": "1. Victorias  2. Dif. sets (puntuación por sets)  3. Dif. puntos  4. Puntos a favor",
-  "A player with this name is already registered. If that's you, use \"Played before?\" below to recover your entry.": "Ya hay un jugador inscrito con este nombre. Si eres tú, usa \"¿Ya jugaste antes?\" abajo para recuperar tu inscripción.",
   "About double elimination": "Acerca de la eliminación doble",
   "Active tournaments": "Torneos Activos",
   "All-time": "Histórico",
@@ -2464,5 +2463,16 @@
   "Winners get {bonus} extra points. Losers keep {share}% of their points.": "Los ganadores reciben {bonus} puntos extra. Los perdedores conservan el {share}% de sus puntos.",
   "Players get more points against stronger opponents.": "Los jugadores reciben más puntos contra rivales más fuertes.",
   "This limit is not strict. If too few players fit, the pairing exceeds it.": "Este límite no es estricto. Si no hay suficientes jugadores, el emparejamiento lo supera.",
-  "This limit is not strict. If too few players fit, the pairing exceeds it. A new opponent can also have priority.": "Este límite no es estricto. Si no hay suficientes jugadores, el emparejamiento lo supera. Un rival nuevo también puede tener prioridad."
+  "This limit is not strict. If too few players fit, the pairing exceeds it. A new opponent can also have priority.": "Este límite no es estricto. Si no hay suficientes jugadores, el emparejamiento lo supera. Un rival nuevo también puede tener prioridad.",
+  "Sign-ups closed": "Inscripción cerrada",
+  "Sign-ups are closed and you are signed up. Your matches appear here when the organizer adds you to a tournament.": "Las inscripciones están cerradas. Tu inscripción está hecha. Tus partidos aparecen aquí cuando el organizador te añada a un torneo.",
+  "See my sign-up": "Ver mi inscripción",
+  "Finalist": "Finalista",
+  "This name is already registered. If it's you, use \"Returning? Log in to autofill or edit\" above. If not, add an initial or surname.": "Este nombre ya está inscrito. Si eres tú, usa \"¿Ya tienes cuenta? Inicia sesión para autocompletar o editar\" arriba. Si no, añade una inicial o el apellido.",
+  "This name is already registered. Add an initial or surname.": "Este nombre ya está inscrito. Añade una inicial o el apellido.",
+  "Sign-ups are closed.": "Las inscripciones están cerradas.",
+  "Sign up another player": "Inscribir a otro jugador",
+  "Sign up as {name}": "Inscribirme como {name}",
+  "Continue as {name}": "Continuar como {name}",
+  "That saved sign-up no longer works. Enter your passphrase.": "La inscripción guardada ya no sirve. Introduce tu frase de acceso."
 }

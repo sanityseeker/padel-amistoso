@@ -127,6 +127,7 @@ test('a taken name points to recovery, and the recovery options answer', async (
   await page.goto(`/register/${alias}`);
   await signUp(page, 'Ana Taken');
   await expect(page.getByTestId('register-error')).toContainText('already registered');
+  await expect(page.getByTestId('register-error')).toContainText('add an initial or surname');
   // The recovery section opened by itself.
   await page.getByRole('tab', { name: 'Find me by email' }).click();
   await page
@@ -259,4 +260,338 @@ test('a new entry shows what happens next, on a phone too', async ({ page, reque
   await panel.getByRole('button', { name: "I've paid" }).click();
   await expect(steps.getByText('Pay the entry fee')).toHaveCount(0);
   await expect(steps.getByRole('button')).toHaveText('Set up profile');
+});
+
+const phoneFits = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const savedToken = (page: import('@playwright/test').Page, id: string) =>
+  page.evaluate((key) => localStorage.getItem(key), `reg_token_${id}`);
+const passphraseOf = async (page: import('@playwright/test').Page) =>
+  (await page.getByTestId('entry-passphrase').textContent())!.trim();
+const registered = (page: import('@playwright/test').Page, who: string) =>
+  page.getByRole('heading', { name: `You're registered, ${who}!` });
+const close = async (
+  request: APIRequestContext,
+  { id, headers }: { id: string; headers: Record<string, string> },
+) =>
+  expect(
+    (await request.patch(`/api/registrations/${id}`, { headers, data: { open: false } })).ok(),
+  ).toBeTruthy();
+
+/** An entry in the lobby with a Player Hub profile made from it, so the two are linked. */
+async function linkedPlayer(request: APIRequestContext, id: string, who: string) {
+  const entry = await (
+    await request.post(`/api/registrations/${id}/register`, {
+      data: { player_name: who, answers: { level: 'Beginner' } },
+    })
+  ).json();
+  const created = await request.post('/api/player-profile', {
+    data: {
+      participant_passphrase: entry.passphrase,
+      name: who,
+      email: `linked-${stamp()}@example.com`,
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const session = await created.json();
+  return {
+    passphrase: entry.passphrase as string,
+    token: session.access_token as string,
+    profile: session.profile as { email: string },
+  };
+}
+
+test('a reload keeps the entry, and a closed registration still shows it to its player only', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const made = await lobby(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/register/${made.alias}`);
+  await signUp(page, 'Rita Reload');
+  await expect(registered(page, 'Rita Reload')).toBeVisible();
+  const passphrase = await passphraseOf(page);
+  await page.reload();
+  await expect(registered(page, 'Rita Reload')).toBeVisible();
+  await expect(page.getByTestId('entry-passphrase')).toHaveText(passphrase);
+  await expect(page.getByText('Sign-ups are closed.')).toHaveCount(0);
+
+  await close(request, made);
+  await page.reload();
+  await expect(registered(page, 'Rita Reload')).toBeVisible();
+  await expect(page.getByTestId('entry-passphrase')).toHaveText(passphrase);
+  await expect(page.getByText('Sign-ups are closed.')).toBeVisible();
+  for (const name of ['Edit answers', 'Withdraw', 'Sign up another player'])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  expect(await phoneFits(page)).toBeTruthy();
+  await expectFooter(page);
+
+  const stranger = await browser.newPage();
+  await stranger.goto(new URL(`/register/${made.alias}`, page.url()).href);
+  await expect(stranger.getByText('Registration is closed.')).toBeVisible();
+  await expect(stranger.getByTestId('entry-view')).toHaveCount(0);
+  await stranger.close();
+});
+
+test('a linked Hub player sees their entry on a closed registration', async ({ page, request }) => {
+  const made = await lobby(request);
+  const player = await linkedPlayer(request, made.id, 'Hugo Hub');
+  await close(request, made);
+  await page.goto(`/register/${made.alias}#hub_token=${player.token}`);
+  await expect(registered(page, 'Hugo Hub')).toBeVisible();
+  await expect(page.getByTestId('entry-passphrase')).toHaveText(player.passphrase);
+  await expect(page.getByText('Sign-ups are closed.')).toBeVisible();
+});
+
+test('"Sign up another player" gives an empty form and keeps the first entry on the server', async ({
+  page,
+  request,
+}) => {
+  const made = await lobby(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/register/${made.alias}`);
+  await signUp(page, 'First Fran');
+  await expect(registered(page, 'First Fran')).toBeVisible();
+  expect(await phoneFits(page)).toBeTruthy();
+  await page.getByRole('button', { name: 'Sign up another player' }).click();
+  await expect(page.getByRole('textbox', { name: /^Your name/ })).toHaveValue('');
+  await signUp(page, 'Second Sam');
+  await expect(registered(page, 'Second Sam')).toBeVisible();
+  const stored = await (
+    await request.get(`/api/registrations/${made.id}`, { headers: made.headers })
+  ).json();
+  expect(stored.registrants.map((r: { player_name: string }) => r.player_name)).toEqual([
+    'First Fran',
+    'Second Sam',
+  ]);
+  // The browser remembers the latest entry.
+  await page.reload();
+  await expect(registered(page, 'Second Sam')).toBeVisible();
+});
+
+test('a signed-in Hub profile does not prefill or link the other player', async ({
+  page,
+  request,
+}) => {
+  const made = await lobby(request);
+  const player = await linkedPlayer(request, made.id, 'Olga Owner');
+  await page.goto(`/register/${made.alias}#hub_token=${player.token}`);
+  await expect(registered(page, 'Olga Owner')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign up another player' }).click();
+  await expect(page.getByRole('textbox', { name: /^Your name/ })).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue('');
+  await expect(page.getByText('Pre-filled from your player profile')).toHaveCount(0);
+  await expect(page.getByTestId('identity-strip')).toHaveCount(0);
+  // A taken name: the "Returning?" section is not here, so the message does not point at it.
+  await signUp(page, 'Olga Owner');
+  await expect(page.getByTestId('register-error')).toHaveText(
+    'This name is already registered. Add an initial or surname.',
+  );
+  const sent = page.waitForRequest((r) => r.url().endsWith('/register'));
+  await page.getByRole('textbox', { name: /^Your name/ }).fill('Friend Fred');
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  expect((await sent).postDataJSON()).not.toHaveProperty('profile_passphrase');
+  await expect(registered(page, 'Friend Fred')).toBeVisible();
+  await expect(page.getByTestId('entry-passphrase')).not.toHaveText(player.passphrase);
+  await expect(page.getByText('linked to this entry')).toHaveCount(0);
+  // Signed in, a reload shows the profile's own entry.
+  await page.reload();
+  await expect(registered(page, 'Olga Owner')).toBeVisible();
+});
+
+test('a taken name names the login section for an anonymous visitor', async ({ page, request }) => {
+  const made = await lobby(request);
+  await linkedPlayer(request, made.id, 'Tina Taken');
+  await page.goto(`/register/${made.alias}`);
+  await signUp(page, 'Tina Taken');
+  await expect(page.getByTestId('register-error')).toHaveText(
+    'This name is already registered. If it\'s you, use "Returning? Log in to autofill or edit" above. If not, add an initial or surname.',
+  );
+});
+
+test('the saved entry is dropped after a withdrawal or a refusal, and kept on a server error', async ({
+  page,
+  request,
+}) => {
+  const made = await lobby(request);
+  await page.goto(`/register/${made.alias}`);
+  await signUp(page, 'Wendy Withdraw');
+  await expect(registered(page, 'Wendy Withdraw')).toBeVisible();
+  await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  await page.getByRole('button', { name: 'Yes, withdraw' }).click();
+  await expect(page.getByRole('textbox', { name: /^Your name/ })).toBeVisible();
+  expect(await savedToken(page, made.id)).toBeNull();
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: /^Your name/ })).toBeVisible();
+  await expect(page.getByTestId('entry-view')).toHaveCount(0);
+
+  const login = '**/player-login';
+  await signUp(page, 'Wendy Withdraw');
+  await expect(registered(page, 'Wendy Withdraw')).toBeVisible();
+  for (const status of [429, 503]) {
+    await page.route(login, (route) => route.fulfill({ status, json: { detail: 'Later' } }));
+    await page.reload();
+    await expect(page.getByRole('textbox', { name: /^Your name/ })).toBeVisible();
+    expect(await savedToken(page, made.id)).not.toBeNull();
+    await page.unroute(login);
+  }
+  // The older bare-token form is still read.
+  await page.evaluate((key) => localStorage.setItem(key, 'no-such-token'), `reg_token_${made.id}`);
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: /^Your name/ })).toBeVisible();
+  await expect.poll(() => savedToken(page, made.id)).toBeNull();
+});
+
+/** The stored sign-up memory of one lobby: the latest entry's token and the earlier ones. */
+const remembered = async (page: import('@playwright/test').Page, id: string) => {
+  const value = JSON.parse((await savedToken(page, id)) ?? 'null') as {
+    token: string;
+    name?: string;
+    earlier?: { token: string; name?: string }[];
+  } | null;
+  return value ? [value, ...(value.earlier ?? [])] : [];
+};
+
+test('a Hub player on a phone with a friend’s sign-up can sign up as themselves', async ({
+  page,
+  request,
+}) => {
+  const made = await lobby(request);
+  const elsewhere = await lobby(request);
+  const who = `Ana ${stamp()}`;
+  const ana = await linkedPlayer(request, elsewhere.id, who);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/register/${made.alias}`);
+  await signUp(page, 'Friend Felix');
+  await expect(registered(page, 'Friend Felix')).toBeVisible();
+  const signUpAs = page.getByRole('button', { name: `Sign up as ${who}` });
+  await expect(signUpAs).toHaveCount(0);
+  const [friend] = await remembered(page, made.id);
+
+  // Ana signs in to her Hub: the friend's entry is still shown, now with a way to sign up herself.
+  await page.goto('/events');
+  await page.goto(`/register/${made.alias}#hub_token=${ana.token}`);
+  await expect(registered(page, 'Friend Felix')).toBeVisible();
+  await expect(signUpAs).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign up another player' })).toBeVisible();
+  expect(await phoneFits(page)).toBeTruthy();
+  // The same on the friend's own entry link, where the profile is not looked up first.
+  await page.goto(`/register/${made.alias}?token=${friend!.token}`);
+  await expect(registered(page, 'Friend Felix')).toBeVisible();
+  await expect(signUpAs).toBeVisible();
+
+  await signUpAs.click();
+  await expect(page.getByRole('textbox', { name: /^Your name/ })).toHaveValue(who);
+  await expect(page.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(
+    ana.profile.email,
+  );
+  const sent = page.waitForRequest((r) => r.url().endsWith('/register'));
+  await page.getByRole('combobox', { name: /^Level/ }).click();
+  await page.getByRole('option', { name: 'Advanced' }).click();
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  expect((await sent).postDataJSON()).toHaveProperty('profile_passphrase');
+  await expect(registered(page, who)).toBeVisible();
+  await expect(page.getByText('linked to this entry')).toBeVisible();
+  await expect(signUpAs).toHaveCount(0);
+  // Registered now: the friend's entry link no longer offers it either.
+  const looked = page.waitForResponse((r) => r.url().endsWith('/my-entry'));
+  await page.goto(`/register/${made.alias}?token=${friend!.token}`);
+  expect((await looked).ok()).toBeTruthy();
+  await expect(registered(page, 'Friend Felix')).toBeVisible();
+  await expect(signUpAs).toHaveCount(0);
+
+  const space = await (
+    await request.get('/api/player-profile/space', {
+      headers: { Authorization: `Bearer ${ana.token}` },
+    })
+  ).json();
+  expect(space.entries.map((e: { entity_id: string }) => e.entity_id)).toContain(made.id);
+  await page.goto('/player');
+  await expect(page.getByText(made.name).first()).toBeVisible();
+});
+
+test('no "Sign up as" for an entry under the profile name, and none after logging out', async ({
+  page,
+  request,
+}) => {
+  const made = await lobby(request);
+  const elsewhere = await lobby(request);
+  const who = `Nora ${stamp()}`;
+  const nora = await linkedPlayer(request, elsewhere.id, who);
+  await page.goto(`/register/${made.alias}`);
+  await signUp(page, who.toUpperCase());
+  await expect(registered(page, who.toUpperCase())).toBeVisible();
+  const looked = page.waitForResponse((r) => r.url().endsWith('/my-entry'));
+  await page.goto('/events');
+  await page.goto(`/register/${made.alias}#hub_token=${nora.token}`);
+  expect((await looked).status()).toBe(404);
+  await expect(registered(page, who.toUpperCase())).toBeVisible();
+  await expect(page.getByTestId('identity-strip')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign up another player' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Sign up as/ })).toHaveCount(0);
+
+  // Another name shows the button; logging out on the page takes it away.
+  await page.getByRole('button', { name: 'Sign up another player' }).click();
+  await signUp(page, 'Other Omar');
+  await expect(registered(page, 'Other Omar')).toBeVisible();
+  await expect(page.getByRole('button', { name: `Sign up as ${who}` })).toBeVisible();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('button', { name: /^Sign up as/ })).toHaveCount(0);
+});
+
+test('every sign-up made on the phone is remembered, and withdrawing one keeps the others', async ({
+  page,
+  request,
+}) => {
+  const made = await lobby(request);
+  await page.goto(`/register/${made.alias}`);
+  await signUp(page, 'Keep Kim');
+  await expect(registered(page, 'Keep Kim')).toBeVisible();
+  const passphrase = await passphraseOf(page);
+  await page.getByRole('button', { name: 'Sign up another player' }).click();
+  await signUp(page, 'Gone Gus');
+  await expect(registered(page, 'Gone Gus')).toBeVisible();
+  await page.reload();
+  await expect(registered(page, 'Gone Gus')).toBeVisible();
+  expect((await remembered(page, made.id)).map((e) => e.name)).toEqual(['Gone Gus', 'Keep Kim']);
+  expect(await savedToken(page, made.id)).not.toContain(passphrase);
+
+  const withdraw = async () => {
+    await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await page.getByRole('button', { name: 'Yes, withdraw' }).click();
+  };
+  await withdraw();
+  await expect(registered(page, 'Keep Kim')).toBeVisible();
+  await expect(page.getByTestId('entry-passphrase')).toHaveText(passphrase);
+  await page.reload();
+  await expect(registered(page, 'Keep Kim')).toBeVisible();
+  expect((await remembered(page, made.id)).map((e) => e.name)).toEqual(['Keep Kim']);
+  await withdraw();
+  await expect(page.getByRole('textbox', { name: /^Your name/ })).toBeVisible();
+  expect(await savedToken(page, made.id)).toBeNull();
+});
+
+test('a dead saved token falls through to the next, and the older stored forms still work', async ({
+  page,
+  request,
+}) => {
+  const made = await lobby(request);
+  await page.goto(`/register/${made.alias}`);
+  await signUp(page, 'Olive Old');
+  await expect(registered(page, 'Olive Old')).toBeVisible();
+  const token = (await remembered(page, made.id))[0]!.token;
+  const store = (value: string) =>
+    page.evaluate(([key, v]) => localStorage.setItem(key!, v!), [`reg_token_${made.id}`, value]);
+  const forms = [
+    token,
+    JSON.stringify({ token }),
+    JSON.stringify({ token: 'no-such-token', earlier: [{ token }] }),
+  ];
+  for (const form of forms) {
+    await store(form);
+    await page.reload();
+    await expect(registered(page, 'Olive Old')).toBeVisible();
+    expect((await remembered(page, made.id)).map((e) => e.token)).toEqual([token]);
+  }
 });

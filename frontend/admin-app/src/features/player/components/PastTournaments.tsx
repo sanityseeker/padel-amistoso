@@ -5,6 +5,7 @@ import { formatType } from '../../../api';
 import type { Entry } from '../../../player/types';
 import { EventRow } from '../../../ui';
 import { entryPath } from '../context';
+import { entrySummary } from '../stats';
 import { EntryPaymentBadge, openPaymentOf, usePayments } from '../payments';
 import { StatusBadge } from '../../../ui/StatusBadge';
 
@@ -37,30 +38,33 @@ export function PastTournaments({ entries }: { entries: Entry[] }) {
         </Anchor>
       </Group>
       <Stack gap="xs">
-        {past.slice(0, Math.max(SHOWN, owing.length)).map((entry) => (
-          <EventRow
-            key={entry.entity_id}
-            testId="past-tournament"
-            to={entryPath(entry)}
-            sport={entry.sport}
-            title={entry.entity_name}
-            meta={[
-              entry.tournament_type ? formatType(entry.tournament_type, entry.league) : '',
-              tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel'),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-            badges={
-              <>
-                {entry.rank ? <StatusBadge>#{entry.rank}</StatusBadge> : null}
-                <EntryPaymentBadge entry={entry} />
-                <Badge variant="light">
-                  {entry.wins} {tx('wins ·')} {entry.losses} {tx('losses')}
-                </Badge>
-              </>
-            }
-          />
-        ))}
+        {past.slice(0, Math.max(SHOWN, owing.length)).map((entry) => {
+          const { place } = entrySummary(entry);
+          return (
+            <EventRow
+              key={entry.entity_id}
+              testId="past-tournament"
+              to={entryPath(entry)}
+              sport={entry.sport}
+              title={entry.entity_name}
+              meta={[
+                entry.tournament_type ? formatType(entry.tournament_type, entry.league) : '',
+                tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel'),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              badges={
+                <>
+                  {place && <StatusBadge>{place}</StatusBadge>}
+                  <EntryPaymentBadge entry={entry} />
+                  <Badge variant="light">
+                    {entry.wins} {tx('wins ·')} {entry.losses} {tx('losses')}
+                  </Badge>
+                </>
+              }
+            />
+          );
+        })}
       </Stack>
     </Stack>
   );

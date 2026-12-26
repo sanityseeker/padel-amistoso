@@ -718,7 +718,12 @@ test('My events shows the place, record, rating change and partners of a finishe
   await stubHub(page);
   await page.goto('/player/matches?tab=finished');
   const card = page.getByTestId('event-card').filter({ hasText: 'Spring Cup' });
-  await expect(card.getByTestId('entry-stats')).toContainText('#2 of 8');
+  // A lost final is the result; without play-offs the place in the table is.
+  await expect(card.getByTestId('entry-stats')).toContainText('Finalist');
+  await expect(card.getByTestId('entry-stats')).not.toContainText('#2');
+  await expect(
+    page.getByTestId('event-card').filter({ hasText: 'Winter League' }).getByTestId('entry-stats'),
+  ).toContainText('#1 of ');
   await expect(card.getByTestId('entry-stats')).toContainText('4W 1L');
   await expect(card.getByTestId('entry-stats')).toContainText('+43 ELO');
   await expect(card.getByTestId('social-line')).toContainText('Best teammates: Luis 75%');

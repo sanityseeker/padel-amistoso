@@ -958,10 +958,13 @@ def _backfill_single_finished_secret(conn, profile_id: str, tid: str, player_id:
                (profile_id, entity_type, entity_id, entity_name,
                 player_id, player_name, finished_at,
                 rank, total_players, wins, losses, draws, points_for, points_against,
-                sport, top_partners, top_rivals, all_partners, all_rivals)
-           VALUES (?, 'tournament', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                sport, top_partners, top_rivals, all_partners, all_rivals,
+                playoff_stage, playoff_stage_rank)
+           VALUES (?, 'tournament', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (player_id, entity_type, entity_id) DO UPDATE
-               SET profile_id = excluded.profile_id
+               SET profile_id = excluded.profile_id,
+                   playoff_stage = COALESCE(player_history.playoff_stage, excluded.playoff_stage),
+                   playoff_stage_rank = COALESCE(player_history.playoff_stage_rank, excluded.playoff_stage_rank)
                WHERE player_history.profile_id IS NULL""",
         (
             profile_id,
@@ -982,6 +985,8 @@ def _backfill_single_finished_secret(conn, profile_id: str, tid: str, player_id:
             json.dumps(top_rivals),
             json.dumps(all_partners),
             json.dumps(all_rivals),
+            stats.get("playoff_stage"),
+            stats.get("playoff_stage_rank"),
         ),
     )
     # Remove the player_secrets row now that it's been migrated.

@@ -22,6 +22,19 @@ paths:
   `/register/{rest:path}`, `/club/{rest:path}`. The `subdomain_router` middleware serves the
   shell with `<meta name="amistoso-club" content="slug">` for a known club.
   `_serve_404_page` serves the shell with status 404 and `<meta name="amistoso-home">`.
+- Sign-up page: it shows the visitor's own entry again on load, in this order: the e-mailed
+  `?token=` link, the Hub profile, then the entry tokens saved at sign-up (`player-login`, latest first;
+  a 401 drops that token and tries the next, any other error stops; withdrawal drops only the shown one
+  and shows the next). A closed registration shows the
+  entry too ("Sign-ups are closed.", no edit or withdraw). A started one that is closed does not look
+  up the Hub or saved entry, because showing an entry there redirects to the last tournament.
+  "Sign up another player" (open lobbies) gives an empty form with no Hub prefill or link.
+  "Sign up as {name}" (prefilled and linked) shows too when `my-entry` answered 404 for the signed-in
+  profile and the shown entry has another name. A failed lookup offers nothing: the server does not stop
+  a profile from registering twice under two names.
+- Saved entry tokens live in `src/player/entryTokens.ts` (`reg_token_<lobbyId>`: token, player and
+  event name, time; the latest on top, up to nine earlier ones in `earlier`; older values are still read).
+  Never store the passphrase there. The Hub login offers "Continue as {name}" from the latest one.
 - TV page:
   - It names its tournament to the one shell SSE connection with
     `shell/followTournament.ts`. It never opens its own stream.
