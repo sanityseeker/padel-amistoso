@@ -231,6 +231,7 @@ export function PlayerLogin({
               )}
               <Button
                 type="submit"
+                size="touch"
                 loading={resolve.isPending || create.isPending || recover.isPending}
                 disabled={recovering && recovered}
                 rightSection={<IconArrowRight size={16} />}
@@ -276,7 +277,7 @@ export function PlayerLogin({
               <Text c="dimmed" size="xs" ta="center">
                 {tx('New here? Join an event to get your first player passphrase.')}
               </Text>
-              <Anchor component={Link} to="/guide/players" ta="center" py={4}>
+              <Anchor component={Link} to="/guide/players" size="sm" ta="center" py={4}>
                 {tx('How to use the app')}
               </Anchor>
               {/* The organizer door: the header's corner is the players'. */}

@@ -279,7 +279,8 @@ for (const lang of LANGS) {
       await p.goto('/player/ratings');
       await expect(p.getByRole('heading').first()).toBeVisible();
       await p.waitForTimeout(800);
-      await snap('p-ratings', p.getByRole('heading').first());
+      // The player's own row in the leaderboard.
+      await snap('p-ratings', p.locator('[data-self]').first());
       await p.goto('/player/me');
       const notifications = p.getByText(tx('Notifications')).first();
       await expect(notifications).toBeVisible();
@@ -571,7 +572,12 @@ for (const lang of LANGS) {
       await shot('o-lobby-joincode', code);
       await shot(
         'o-lobby-email-rule',
-        drawer.getByText(tx('Email address'), { exact: true }).first().locator('..'),
+        // In the tab panel: a tab can have the same name.
+        drawer
+          .getByRole('tabpanel')
+          .getByText(tx('Email address'), { exact: true })
+          .first()
+          .locator('..'),
       );
       await shot('o-lobby-listed', inDialog('Save settings'));
       await tabIn('Questions').click();

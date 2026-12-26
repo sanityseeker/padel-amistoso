@@ -28,7 +28,8 @@ paths:
   and shows the next). A closed registration shows the
   entry too ("Sign-ups are closed.", no edit or withdraw). A started one that is closed does not look
   up the Hub or saved entry, because showing an entry there redirects to the last tournament.
-  "Sign up another player" (open lobbies) gives an empty form with no Hub prefill or link.
+  "Sign up another player" (open lobbies) gives an empty form with no Hub prefill or link;
+  "Back to my sign-up" returns to the entry it replaced.
   "Sign up as {name}" (prefilled and linked) shows too when `my-entry` answered 404 for the signed-in
   profile and the shown entry has another name. A failed lookup offers nothing: the server does not stop
   a profile from registering twice under two names.

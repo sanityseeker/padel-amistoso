@@ -354,8 +354,13 @@ test('"Sign up another player" gives an empty form and keeps the first entry on 
   await signUp(page, 'First Fran');
   await expect(registered(page, 'First Fran')).toBeVisible();
   expect(await phoneFits(page)).toBeTruthy();
+  const passphrase = await page.getByTestId('entry-passphrase').innerText();
   await page.getByRole('button', { name: 'Sign up another player' }).click();
   await expect(page.getByRole('textbox', { name: /^Your name/ })).toHaveValue('');
+  await page.getByRole('button', { name: 'Back to my sign-up' }).click();
+  await expect(registered(page, 'First Fran')).toBeVisible();
+  await expect(page.getByTestId('entry-passphrase')).toHaveText(passphrase);
+  await page.getByRole('button', { name: 'Sign up another player' }).click();
   await signUp(page, 'Second Sam');
   await expect(registered(page, 'Second Sam')).toBeVisible();
   const stored = await (

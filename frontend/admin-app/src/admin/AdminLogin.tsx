@@ -200,7 +200,7 @@ export function AdminLogin() {
             <Button component={Link} to="/events" variant="subtle" color="gray">
               {tx('Explore public events')}
             </Button>
-            <Anchor component={Link} to="/guide/organizers" ta="center" py={4}>
+            <Anchor component={Link} to="/guide/organizers" size="sm" ta="center" py={4}>
               {tx('Read the guide')}
             </Anchor>
             <Text size="xs" c="dimmed" ta="center">

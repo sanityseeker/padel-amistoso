@@ -773,6 +773,8 @@ function Register({ slug }: { slug: string }) {
   const [hub, setHub] = useState(readHub);
   const [returning, setReturning] = useState(0);
   const [another, setAnother] = useState(false);
+  // The entry the form took the place of, so that the visitor can go back to it.
+  const [previous, setPrevious] = useState<{ entry: Entry; email: string } | null>(null);
   // Whether the signed-in Hub profile has an entry in this lobby, as the server answered for that login.
   const [hubHere, setHubHere] = useState<{ jwt: string; here: boolean } | null>(null);
   const [booting, setBooting] = useState(true);
@@ -1002,12 +1004,29 @@ function Register({ slug }: { slug: string }) {
   if (booting) return <Loading />;
 
   const showForm = (forAnother: boolean) => {
+    setPrevious(entry && { entry, email: submittedEmail });
     setAnother(forAnother);
     setSubmittedEmail('');
     setEntry(null);
     void client.invalidateQueries({ queryKey: ['public', 'registration', slug] });
     window.scrollTo(0, 0);
   };
+
+  const backToEntry = previous && (
+    <Button
+      variant="light"
+      w="fit-content"
+      onClick={() => {
+        setAnother(false);
+        setSubmittedEmail(previous.email);
+        setEntry(previous.entry);
+        setPrevious(null);
+        window.scrollTo(0, 0);
+      }}
+    >
+      {tx('Back to my sign-up')}
+    </Button>
+  );
 
   let body;
   if (entry) {
@@ -1023,6 +1042,7 @@ function Register({ slug }: { slug: string }) {
         onWithdrawn={() => {
           if (entry.token) forgetEntryToken([lobby.id, slug], entry.token);
           setAnother(false);
+          setPrevious(null);
           setHubHere(null);
           setSubmittedEmail('');
           setEntry(null);
@@ -1062,6 +1082,7 @@ function Register({ slug }: { slug: string }) {
         ) : (
           <Notice tone="neutral">{tx('Registration is closed.')}</Notice>
         )}
+        {backToEntry}
       </Stack>
     );
   } else {
@@ -1080,6 +1101,7 @@ function Register({ slug }: { slug: string }) {
             setSubmittedEmail(email);
             setReturning(0);
             setHubHere(null);
+            setPrevious(null);
             setEntry(result);
             if (result.token)
               writeEntryToken(lobby.id, {
@@ -1099,6 +1121,7 @@ function Register({ slug }: { slug: string }) {
             refreshHub();
           }}
         />
+        {backToEntry}
       </Stack>
     );
   }

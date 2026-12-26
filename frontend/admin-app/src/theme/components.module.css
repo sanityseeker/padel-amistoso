@@ -17,6 +17,8 @@
 }
 .buttonLabel {
   height: auto;
+  /* Keeps a wrapped label off the edges; one line still fits the button's own height. */
+  padding-block: 0.2em;
   line-height: 1.2;
   white-space: normal;
 }
@@ -131,6 +133,11 @@
   border-bottom-color: var(--sport-accent);
   color: var(--color-text);
   font-weight: 600;
+}
+/* Pills: the tint of an active navigation link, with text that reads on it. */
+.tab[data-variant='pills'][data-active] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
 }
 
 /* ---- Type: headings use Geologica at a calm weight; h3 and below use the body face -------------- */
