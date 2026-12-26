@@ -9,12 +9,14 @@ import {
   Switch,
   Text,
 } from '@mantine/core';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, lazy, Suspense } from 'react';
 import { t as tx, useLocale } from '../../i18n';
 import { InfoHeading } from '../../ui/InfoHeading';
 import type { LeagueConfig } from '../../types';
 import { FindSetup } from './FindSetup';
 import type { SetupContext } from './situations';
+
+const ParticipationExample = lazy(() => import('./ParticipationExample'));
 
 // Every Mexicano scoring and pairing knob. The create form sends them with the new tournament and the
 // settings drawer sends them to PATCH /mex/settings; both use these fields, so the two cannot drift.
@@ -292,14 +294,18 @@ const BALANCE_HINTS = [
 ];
 
 /** Leagues in singles or with fixed pairs: new opponents against opponents of a similar level.
- *  `onChange` fires when the handle is released. */
+ *  `onChange` fires when the handle is released, `onDrag` on every move. */
 export function PairingBalance({
   value,
   onChange,
+  onDrag,
+  step = BALANCE_STEP,
   disabled,
 }: {
   value: number;
   onChange: (value: number) => void;
+  onDrag?: (value: number) => void;
+  step?: number;
   disabled?: boolean;
 }) {
   useLocale();
@@ -311,14 +317,17 @@ export function PairingBalance({
       <Slider
         min={0}
         max={100}
-        step={BALANCE_STEP}
+        step={step}
         marks={BALANCE_HINTS.map((_, i) => ({ value: i * BALANCE_STEP }))}
         label={null}
         thumbLabel={tx('Balance between new opponents and similar level')}
         thumbValueText={hint}
         disabled={disabled}
         value={shown}
-        onChange={setShown}
+        onChange={(v) => {
+          setShown(v);
+          onDrag?.(v);
+        }}
         onChangeEnd={onChange}
       />
       <Group justify="space-between" gap="sm" wrap="nowrap">
@@ -462,6 +471,13 @@ export function LeagueOptionFields({
         value={value.min_participation_pct}
         onChange={(v) => set('min_participation_pct', v)}
       />
+      {/* With rotating partners this is the only situation: no "Find your setup", the example is
+          here. */}
+      {!fixedSides && (
+        <Suspense fallback={null}>
+          <ParticipationExample minimum={value.min_participation_pct} />
+        </Suspense>
+      )}
       <WalkoverWinSwitch
         checked={value.walkover_win_counts}
         onChange={(walkover_win_counts) => onChange({ ...value, walkover_win_counts })}

@@ -130,7 +130,7 @@ When you create a tournament, select a **format** and a **sport** (Padel or Tenn
 
 **Group + Play-off:**
 
-1. The app puts the players or teams into groups. Each group plays a round-robin.
+1. The app puts the players or teams into groups. Each group plays a round-robin. With individual padel entries the partners change every round, so a group has no fixed number of matches.
 2. The top N of each group go to a bracket (single elimination or double elimination).
 3. In double elimination, a team is out after two losses. The champion of the winners' bracket and the champion of the losers' bracket play a Grand Final.
 
@@ -472,7 +472,7 @@ The app also looks ahead: it prevents a pairing that would force a rematch in a 
 - Between `0` and `100`: a rematch has a price. The app selects the pairing with the lowest total of `c × strength difference ÷ win points + (1 − c) × rematch price`, with `c` = `pairing_closeness` ÷ 100. The rematch price is the sum of `1 ÷ rounds since the meeting` for all earlier meetings. Thus a rematch of the last round is expensive, and an old one is cheap. At `50`, a rematch of the last round must make the strength difference smaller by one win per match.
 - `100`: only the strength counts. The same match can occur in consecutive rounds.
 
-Above `0`, `skill_gap` applies before the balance, and the app does not look ahead. In simulated leagues of 12 players and 8 rounds (48 matches), the mean number of rematches was 0 at `0`, 1 at `25`, 5 at `50`, 8 at `75` and 14 at `100`.
+Above `0`, `skill_gap` applies before the balance, and the app does not look ahead. In simulated leagues of 12 players and 8 rounds (48 matches), the mean number of rematches was 0 at `0`, 2 at `25`, 5 at `50`, 8 at `75` and 14 at `100`.
 
 In 2v2 with individual players, the app uses the Mexicano grouping and its repeat weights. The same two pairs do not play against each other again while the round can avoid it.
 
@@ -547,6 +547,9 @@ All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor 
 | `POST` | `/{tid}/mex/record-tennis` | Editor or player | Record a set score (`sets`). Players use it with their tournament token. |
 | `GET` | `/{tid}/mex/status` | Anyone | Status with `mode: "league"`, `league_config`, `round_info`, `current_round_info`, the standings. Editors also get `league_flags` and `affected_match_ids`. |
 
+**Find your setup (singles and fixed pairs).** The button above the league settings shows four situations. Three set the pairing balance and one sets the minimum participation. An example shows made-up leagues of 6 to 32 players and 2 to 16 rounds: the average number of rematches, the average level difference between opponents, and the season of one player. It uses the real pairing engine (`POST /api/explain/league`, organizer login). The app simulates 5 leagues with fixed seeds, or 3 when players × rounds is more than 200. The example never changes the form. With rotating partners, only a small example table shows next to the minimum participation (`POST /api/explain/league/participation`).
+
+
 ### Group and league tie-breaks
 
 A group table ranks by wins, then by fewer losses. A Dynamic League table ranks by league points. Players who are level are then ordered by the matches between them:
@@ -590,6 +593,9 @@ A player without a value starts at 1000. A fixed team of two gets `0.4 × strong
 ### ELO rating system
 
 An ELO rating measures the relative skill of each player across tournaments. The rating changes after each completed match. The **Player Hub** shows it in the career stats.
+
+**Calculator.** "About ELO ratings" in the Player Hub and the ELO section of `/admin/info` show what one score would do to a rating. It calls `POST /api/explain/elo`, which needs no login and reads no data: it rates the numbers in the request with the formula below. The partner and the opponents count as established players. A third set that reaches 10 is a match tie-break. The calculator does not use a personal K value, and it does not use the Mexicano points-length factor. The limit is 240 requests per minute for each client address.
+
 
 #### Core formula
 

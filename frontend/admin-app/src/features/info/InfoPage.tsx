@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anchor, Group, Paper, Stack, Tabs, Text, Title, VisuallyHidden } from '@mantine/core';
+import { Anchor, Box, Group, Paper, Stack, Tabs, Text, Title, VisuallyHidden } from '@mantine/core';
 import { IconBrandGithub, IconBug } from '@tabler/icons-react';
 import { currentLanguage, t as tx, useLocale } from '../../i18n';
 import { isDemoInstance } from '../../shell/env';
@@ -8,6 +8,7 @@ import type { Selection } from '../guide/guide';
 import { GuideRole } from '../guide/GuideRole';
 import { BracketSchemaTool } from './BracketSchemaTool';
 import { CATALOG, SECTIONS, catalogFor } from './catalog';
+import { EloCalculator } from './EloCalculator';
 import { InfoContent } from './InfoContent';
 
 const GITHUB = 'https://github.com/sanityseeker/padel-amistoso';
@@ -81,6 +82,11 @@ export function InfoPage() {
                 <Title order={2} mb="sm">
                   {text(section.title!)}
                 </Title>
+                {section.id === 'info-elo' && (
+                  <Box mb="lg">
+                    <EloCalculator />
+                  </Box>
+                )}
                 <InfoContent section={section} demo={demo} />
               </Paper>
             ))}

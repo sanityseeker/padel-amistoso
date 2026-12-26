@@ -23,7 +23,7 @@ import { api, write } from '../../api';
 import { useAuth } from '../../auth';
 import { t as tx, useLocale } from '../../i18n';
 import type { LeagueConfig, LobbyDetail } from '../../types';
-import { ActionBar, ActionBarSpacer, MutationError, StatTile } from '../../ui';
+import { ActionBar, ActionBarSpacer, InfoHeading, MutationError, StatTile } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import {
   LEAGUE_DEFAULTS,
@@ -33,6 +33,7 @@ import {
   type MexicanoOptions,
 } from '../mexicano/MexicanoOptions';
 import { FindSetup } from '../mexicano/FindSetup';
+import { LeagueSetup } from '../mexicano/LeagueSetup';
 import { ConvertPlayers } from './ConvertPlayers';
 import classes from './Create.module.css';
 import { GroupDraw } from './GroupDraw';
@@ -64,7 +65,9 @@ import {
   groupMatches,
   groupRoundMatches,
   groupSizes,
+  matchesPerSide,
   newTeam,
+  restsPerRound,
   teamLabel,
   teamMembers,
   teamStrength,
@@ -665,6 +668,17 @@ export function TournamentForm({
                     checked={rolling}
                     onChange={(e) => setRolling(e.currentTarget.checked)}
                   />
+                  {league && rules.teamMode && (
+                    <LeagueSetup
+                      value={leagueConfig}
+                      onChange={(values) =>
+                        setLeagueConfig((current) => ({ ...current, ...values }))
+                      }
+                      players={entries.length}
+                      rounds={rolling ? 0 : Number(rounds) || 0}
+                      teams={rules.builder}
+                    />
+                  )}
                   {league && (
                     <LeagueOptionFields
                       value={leagueConfig}
@@ -704,7 +718,7 @@ export function TournamentForm({
               )}
               {kind === 'group_playoff' && (
                 <Stack gap="sm">
-                  <SimpleGrid cols={2} spacing="sm">
+                  <SimpleGrid cols={{ base: 2, xs: 3 }} spacing="sm">
                     <NumberInput
                       label={tx('Groups')}
                       min={1}
@@ -715,7 +729,35 @@ export function TournamentForm({
                       onChange={setGroups}
                     />
                     <StatTile label={tx('Group sizes')} value={perGroup} />
+                    {rules.teamMode ? (
+                      <StatTile
+                        testId="group-matches-per-side"
+                        label={rules.builder ? tx('Matches per team') : tx('Matches per player')}
+                        value={matchesPerSide(perGroupSizes)}
+                      />
+                    ) : (
+                      <StatTile
+                        testId="group-rests"
+                        label={tx('Rests per round')}
+                        value={restsPerRound(perGroupSizes)}
+                      />
+                    )}
                   </SimpleGrid>
+                  {!rules.teamMode ? (
+                    <InfoHeading title={tx('Rounds in the groups')}>
+                      {tx(
+                        'Partners change every round. In each round, a player plays one match or rests. You decide when to stop and start the play-offs.',
+                      )}
+                    </InfoHeading>
+                  ) : (
+                    perGroupMin !== perGroupMax && (
+                      <InfoHeading title={tx('Groups of different sizes')}>
+                        {tx(
+                          'In a larger group, each side plays more matches. The order across groups starts with the number of wins, so a larger group has an advantage.',
+                        )}
+                      </InfoHeading>
+                    )
+                  )}
                   <Accordion variant="contained" radius="lg">
                     <Accordion.Item value="groups">
                       <Accordion.Control>{tx('Group names and draw')}</Accordion.Control>

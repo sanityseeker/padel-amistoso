@@ -1,37 +1,40 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Badge, Button, Checkbox, Group, Stack, Text } from '@mantine/core';
 import { t as tx, useLocale } from '../../i18n';
-import { FormActions, Notice } from '../../ui';
-import {
-  formatValue,
-  SCORING_KEYS,
-  settingLabel,
-  type Change,
-  type SetupValues,
-} from './situations';
+import { FormActions } from '../../ui';
+
+/** One setting that would get another value, with texts ready to show. */
+export interface ChangeRow {
+  key: string;
+  label: string;
+  now: string;
+  next: string;
+  /** The organizer moved this away from the default. */
+  changedByUser: boolean;
+}
 
 // The review step: nothing changes until "Use these values", and then only the ticked settings.
 export function SuggestedChanges({
-  changes,
+  rows,
   reset,
-  savedScores,
+  note,
   onBack,
   onApply,
 }: {
-  changes: Change[];
+  rows: ChangeRow[];
   /** "Back to usual values": the organizer asked for every default, so every row starts ticked. */
   reset: boolean;
-  /** The settings of a running event: saved scores are not counted again. */
-  savedScores: boolean;
+  /** Shown under the rows; gets the ticked keys. */
+  note?: (ticked: Set<string>) => ReactNode;
   onBack: () => void;
-  onApply: (values: SetupValues) => void;
+  onApply: (keys: string[]) => void;
 }) {
   useLocale();
   const [ticked, setTicked] = useState(
-    () => new Set(changes.filter((c) => reset || !c.changedByUser).map((c) => c.key)),
+    () => new Set(rows.filter((row) => reset || !row.changedByUser).map((row) => row.key)),
   );
-  const chosen = changes.filter((c) => ticked.has(c.key));
-  if (!changes.length)
+  const chosen = rows.filter((row) => ticked.has(row.key));
+  if (!rows.length)
     return (
       <Stack gap="md">
         <Text size="sm">{tx('These values are already set.')}</Text>
@@ -40,45 +43,38 @@ export function SuggestedChanges({
     );
   return (
     <Stack gap="md">
-      {changes.map((change) => (
+      {rows.map((row) => (
         <Checkbox
-          key={change.key}
-          data-testid={`change-${change.key}`}
-          checked={ticked.has(change.key)}
+          key={row.key}
+          data-testid={`change-${row.key}`}
+          checked={ticked.has(row.key)}
           onChange={(e) => {
             const next = new Set(ticked);
-            if (e.currentTarget.checked) next.add(change.key);
-            else next.delete(change.key);
+            if (e.currentTarget.checked) next.add(row.key);
+            else next.delete(row.key);
             setTicked(next);
           }}
           label={
             <Group gap="xs" component="span">
               <Text span size="sm" fw={600}>
-                {settingLabel(change.key)}
+                {row.label}
               </Text>
-              {change.changedByUser && (
+              {row.changedByUser && (
                 <Badge variant="light" color="yellow" size="sm">
                   {tx('You changed this')}
                 </Badge>
               )}
             </Group>
           }
-          description={tx('Now: {a}. New: {b}.', {
-            a: formatValue(change.current),
-            b: formatValue(change.suggested),
-          })}
+          description={tx('Now: {a}. New: {b}.', { a: row.now, b: row.next })}
         />
       ))}
-      {savedScores && chosen.some((c) => SCORING_KEYS.has(c.key)) && (
-        <Notice tone="info">{tx('Saved scores do not change.')}</Notice>
-      )}
+      {note?.(new Set(chosen.map((row) => row.key)))}
       <FormActions onCancel={onBack} cancelLabel={tx('Back')} sticky>
         <Button
           type="button"
           disabled={!chosen.length}
-          onClick={() =>
-            onApply(Object.fromEntries(chosen.map((c) => [c.key, c.suggested])) as SetupValues)
-          }
+          onClick={() => onApply(chosen.map((row) => row.key))}
         >
           {tx('Use these values')}
         </Button>

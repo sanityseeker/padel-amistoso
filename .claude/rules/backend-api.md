@@ -33,8 +33,11 @@ paths:
   accepts only a player token (an organizer JWT gets 403); organizers use `/flags`. It
   emails the organizers via `league_alerts.py`. A new rate limiter must be reset in
   `tests/conftest.py::_clean_state`.
-- `routes_explain.py`: `POST /api/explain/mexicano`, a stateless settings example built by
-  `tournaments/mexicano/example.py` (never reads or writes state or the DB).
+- `routes_explain.py`: stateless examples, none reads or writes state or the DB.
+  `POST /api/explain/mexicano` (`tournaments/mexicano/example.py`); `/league` and
+  `/league/participation` (`league_example.py`, average of 3 or 5 seeded leagues, up to some
+  seconds of CPU: one computation at a time, at most 4 requests wait, then 429); `/elo`
+  (`tournaments/elo_example.py`) is anonymous: keep it pure arithmetic with no IDs.
 - Scoring and players: `routes_score_actions.py` (score submit/confirm/dispute),
   `routes_withdrawals.py` (the engine is `tournaments/withdrawal.py`),
   `routes_player_auth.py` (passphrase/QR login), `routes_player_space.py` (Player Hub),

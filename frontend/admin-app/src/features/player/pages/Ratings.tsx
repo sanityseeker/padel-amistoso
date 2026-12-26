@@ -9,7 +9,7 @@ import { EloInfoButton } from '../../info/EloInfo';
 import { Leaderboard } from '../components/Leaderboard';
 import { ResultRow, scoreOf } from '../components/ResultRow';
 import { usePlayerSpace } from '../context';
-import { formOf, historyOf, matchHistoryOf, opponentsOf, trendLineOf } from '../stats';
+import { eloOf, formOf, historyOf, matchHistoryOf, opponentsOf, trendLineOf } from '../stats';
 import { PlayerCardModal, playerCardSource } from '../../playercard';
 
 const EloChart = lazy(() => import('../charts/EloChart'));
@@ -44,7 +44,18 @@ export default function Ratings() {
         // The Hub navigation (sidebar, tabs or bottom tabs) shows this name.
         named
         dense
-        actions={<EloInfoButton />}
+        actions={
+          <EloInfoButton
+            start={{
+              rating: Math.round(eloOf(space, sport) ?? 1000),
+              matches:
+                sport === 'padel'
+                  ? space.profile.elo_padel_matches
+                  : space.profile.elo_tennis_matches,
+              sport,
+            }}
+          />
+        }
       />
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xl" style={{ alignItems: 'start' }}>
         <Stack gap="xl">

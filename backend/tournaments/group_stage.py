@@ -7,9 +7,9 @@ Two match-generation modes:
   * **team_mode** (fixed teams) — ``generate_round_robin()`` creates all
     round-robin matches at once (fast, few matches).
   * **individual mode** — ``generate_next_round()`` creates one round at a
-    time, rotating partnerships so every player partners with every other
-    player exactly once, and opponents are selected by similar cumulative
-    score (Mexicano-style).
+    time, rotating partnerships towards new ones, and opponents are selected by
+    similar cumulative score (Mexicano-style).  The number of rounds until
+    every partnership was used is not fixed.
 """
 
 from __future__ import annotations

@@ -94,6 +94,13 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   comes from `POST /api/explain/mexicano`. A dialog that holds the button must honour `DialogEscapeLock`,
   or Esc closes both.
 
+- `SetupButton` (button, sheet, Undo) is shared. A league in singles or with fixed pairs uses
+  `LeagueSetup` / `LeagueSetupSheet` (`leagueSituations.ts`); its example size never writes to the form.
+  Rotating partners get `ParticipationExample` next to the setting and no button. No text may promise
+  that the example numbers move in one direction.
+- `features/info/EloCalculator` calls the anonymous `/api/explain/elo` with a plain `fetch`
+  (`eloExample.ts`), never `api()` or `playerApi()`.
+
 ## Dynamic League (Mexicano League in the code)
 
 - In the UI it is a format of its own, never a kind of Mexicano: tile `?type=league` in

@@ -259,3 +259,33 @@ test('create: manual seeding ignores ratings and no seeding sends no strengths',
   expect(body.player_strengths).toBeUndefined();
   await expect(page).toHaveURL(/\/admin\/t\/[^/]+$/);
 });
+
+test('create form: matches for each side or rests next to the group sizes', async ({ page }) => {
+  await loginAdmin(page);
+  await page.goto('/admin/new?type=group_playoff');
+  const entries = page.getByRole('radiogroup', { name: 'Entries' });
+  // Tennis singles: every entry is a fixed side.
+  await chooseSport(page, 'Tennis');
+  await fillNames(page, 'players', EIGHT.slice(0, 7).join('\n'));
+  const matches = page.getByTestId('group-matches-per-side');
+  await expect(matches).toContainText('Matches per player');
+  await expect(matches).toContainText('2–3');
+  const more = page.getByRole('button', { name: 'More about: Groups of different sizes' });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/^In a larger group/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByLabel(/^Groups/).fill('3');
+  await expect(matches).toContainText('1–2');
+
+  await chooseSport(page, 'Padel');
+  await entries.getByText('Individual').click();
+  await fillNames(page, 'players', [...EIGHT, 'Ines'].join('\n'));
+  await page.getByLabel(/^Groups/).fill('2');
+  const rests = page.getByTestId('group-rests');
+  await expect(rests).toContainText('Rests per round');
+  await expect(rests).toContainText('1');
+  await expect(
+    page.getByRole('button', { name: 'More about: Rounds in the groups' }),
+  ).toBeVisible();
+});

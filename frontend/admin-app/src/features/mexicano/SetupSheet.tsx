@@ -2,18 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, NavLink, Slider, Stack, Text, Title } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../../i18n';
-import { FormActions, InfoHeading, ResponsiveSheet } from '../../ui';
+import { FormActions, InfoHeading, Notice, ResponsiveSheet } from '../../ui';
 import { ExampleEvening, simulates } from './ExampleEvening';
 import { MEXICANO_DEFAULTS, type MexicanoOptions } from './MexicanoOptions';
 import {
   availableSituations,
   changesFor,
+  formatValue,
   KNOB_DEFAULTS,
   restPlan,
+  SCORING_KEYS,
+  settingLabel,
   situationText,
   sliders,
   suggestedValues,
   tradeOff,
+  type Change,
   type Knobs,
   type SetupContext,
   type SetupValues,
@@ -135,7 +139,7 @@ function Steps({ onApply, value, context, fixedTeams, savedScores }: Props) {
       )}
 
       {step.at === 'review' && (
-        <SuggestedChanges
+        <Review
           changes={changesFor(
             step.id === 'usual' ? MEXICANO_DEFAULTS : valuesOf(step.id, step.knobs),
             value,
@@ -154,6 +158,48 @@ function Steps({ onApply, value, context, fixedTeams, savedScores }: Props) {
         />
       )}
     </Stack>
+  );
+}
+
+function Review({
+  changes,
+  reset,
+  savedScores,
+  onBack,
+  onApply,
+}: {
+  changes: Change[];
+  reset: boolean;
+  /** The settings of a running event: saved scores are not counted again. */
+  savedScores: boolean;
+  onBack: () => void;
+  onApply: (values: SetupValues) => void;
+}) {
+  return (
+    <SuggestedChanges
+      rows={changes.map((change) => ({
+        key: change.key,
+        label: settingLabel(change.key),
+        now: formatValue(change.current),
+        next: formatValue(change.suggested),
+        changedByUser: change.changedByUser,
+      }))}
+      reset={reset}
+      note={(ticked) =>
+        savedScores &&
+        changes.some((c) => ticked.has(c.key) && SCORING_KEYS.has(c.key)) && (
+          <Notice tone="info">{tx('Saved scores do not change.')}</Notice>
+        )
+      }
+      onBack={onBack}
+      onApply={(keys) =>
+        onApply(
+          Object.fromEntries(
+            changes.filter((c) => keys.includes(c.key)).map((c) => [c.key, c.suggested]),
+          ) as SetupValues,
+        )
+      }
+    />
   );
 }
 

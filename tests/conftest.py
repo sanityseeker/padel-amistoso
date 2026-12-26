@@ -84,6 +84,9 @@ def _clean_state(tmp_path):
     crud_mod._notify_rate_limiter.clear()
     crud_mod._email_send_rate_limiter.clear()
     explain_mod._rate_limiter.clear()
+    explain_mod._league_rate_limiter.clear()
+    explain_mod._table_rate_limiter.clear()
+    explain_mod._elo_rate_limiter.clear()
     ps_routes_mod._RATE_LIMITER.clear()
     ps_routes_mod._RECOVER_RATE_LIMITER.clear()
 
