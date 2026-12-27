@@ -42,6 +42,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../../i18n';
+import type { TournamentPrefix } from './query';
 import { ApiError, TOKEN_KEY, api, write } from '../../api';
 import { ErrorState, Loading } from '../../components';
 import type {
@@ -235,7 +236,7 @@ function WithdrawnStatus({ tid, id, ctx }: { tid: string; id: string; ctx: Withd
 
 export interface RosterContext {
   /** `mex` allows removing a player; `mex` and `gp` allow adding one. */
-  prefix: 'mex' | 'gp' | 'po';
+  prefix: TournamentPrefix;
   phase: string;
   groups: string[];
 }

@@ -7,6 +7,7 @@ import type {
   LeagueResolution,
   LeagueRound,
   Match,
+  Tournament,
 } from './types';
 export const TOKEN_KEY = 'padel-auth-token';
 
@@ -45,15 +46,16 @@ export function write<T>(path: string, body?: unknown, method = 'POST'): Promise
   return api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
+// A Record, so that a new tournament type without a name fails the type check.
+const TYPE_NAMES: Record<Tournament['type'], string> = {
+  mexicano: 'Mexicano',
+  group_playoff: 'Group + Play-off',
+  playoff: 'Direct Play-off',
+  pozo: 'Pozo (ladder)',
+};
 /** Format name. A Dynamic League has the API type `mexicano` plus a `league` flag. */
 export const formatType = (type: string, league = false) =>
-  t(
-    league
-      ? 'Dynamic League'
-      : ({ mexicano: 'Mexicano', group_playoff: 'Group + Play-off', playoff: 'Direct Play-off' }[
-          type
-        ] ?? type),
-  );
+  t(league ? 'Dynamic League' : (TYPE_NAMES[type as Tournament['type']] ?? type));
 /** Name of the rounds before the play-offs of a Mexicano or a Dynamic League. */
 export const roundsTitle = (league: boolean) => t(league ? 'League rounds' : 'Mexicano rounds');
 export const formatPhase = (phase: string) =>
@@ -61,6 +63,7 @@ export const formatPhase = (phase: string) =>
     {
       groups: 'Group stage',
       mexicano: 'In progress',
+      rounds: 'In progress',
       playoffs: 'Play-offs',
       finished: 'Finished',
       setup: 'Ready to start',

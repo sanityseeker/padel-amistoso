@@ -4,13 +4,15 @@ import type { PlayerMatch } from '../../player/types';
 import type { Ctx } from '../../admin/tournament/scoring';
 import { publicApi } from '../../events/api';
 import { ApiError } from '../../api';
+import { prefixOf, type TournamentPrefix } from '../../admin/tournament/query';
+import type { Tournament } from '../../types';
 
 // What the spectator page reads. Every call is anonymous (publicApi: no credentials, no admin or
 // player token), so a private tournament is reachable only by its id or alias, never listed here.
 export interface TvMeta extends EventDetails {
   id: string;
   name: string;
-  type: 'mexicano' | 'group_playoff' | 'playoff';
+  type: Tournament['type'];
   league?: boolean;
   alias: string | null;
   sport: string;
@@ -103,8 +105,7 @@ export async function resolveSlug(slug: string): Promise<string> {
   }
 }
 
-export const prefixFor = (kind: TvMeta['type']) =>
-  kind === 'mexicano' ? 'mex' : kind === 'group_playoff' ? 'gp' : 'po';
+export const prefixFor = (kind: TvMeta['type']): TournamentPrefix => prefixOf(kind);
 
 export const sortTbdLast = (matches: Match[]) =>
   [...matches].sort((a, b) => Number(isTbd(a)) - Number(isTbd(b)));
@@ -113,9 +114,13 @@ export const isTbd = (m: Pick<Match, 'team1' | 'team2'>) =>
 
 /** The scoring context of a match shown in one section. */
 export function ctxOf(kind: TvMeta['type'], playoffs: boolean, league = false): Ctx {
-  if (kind === 'group_playoff') return playoffs ? 'gp-playoff' : 'gp-group';
-  if (kind === 'playoff') return 'po-playoff';
-  return playoffs ? 'mex-playoff' : league ? 'mex-league' : 'mex';
+  const contexts: Record<TvMeta['type'], Ctx> = {
+    group_playoff: playoffs ? 'gp-playoff' : 'gp-group',
+    playoff: 'po-playoff',
+    mexicano: playoffs ? 'mex-playoff' : league ? 'mex-league' : 'mex',
+    pozo: playoffs ? 'pozo-playoff' : 'pozo',
+  };
+  return contexts[kind];
 }
 
 export const asPlayerMatch = (m: Match) => m as PlayerMatch;

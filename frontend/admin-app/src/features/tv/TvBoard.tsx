@@ -19,7 +19,7 @@ import { t as tx, useLocale } from '../../i18n';
 import { formatRoundLabel, queueRoundLabel } from '../../roundLabel';
 import type { Match, Standing, TournamentStatus } from '../../types';
 import type { PlayerMatch } from '../../player/types';
-import type { Ctx } from '../../admin/tournament/scoring';
+import { canScoreSets, type Ctx } from '../../admin/tournament/scoring';
 import { MatchActions } from '../player/MatchActions';
 import { usesCourts, type ScoringData } from '../player/eventData';
 import {
@@ -50,6 +50,8 @@ const ENDPOINT: Record<Ctx, string> = {
   'mex-league': 'mex/record',
   'mex-playoff': 'mex/record-playoff',
   'po-playoff': 'po/record',
+  pozo: 'pozo/record',
+  'pozo-playoff': 'pozo/record-playoff',
 };
 
 // ---- Column legend --------------------------------------------------------------------------------------
@@ -972,7 +974,7 @@ export function TvBoard({
     expand: (ids) => ids.flatMap((x) => [x, ...(roster[x] || [])]),
     endpoint: ENDPOINT[ctx],
     context: ctx,
-    setsAvailable: ctx !== 'mex',
+    setsAvailable: canScoreSets(ctx),
     shape: ctx === 'mex-league' ? leagueShape(status.league_config) : undefined,
     historyIds: new Set<string>(),
   });

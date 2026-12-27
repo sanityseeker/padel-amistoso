@@ -2,7 +2,7 @@ import { t as tx } from '../../i18n';
 import { formatRoundLabel } from '../../roundLabel';
 import type { LobbyDetail } from '../../types';
 
-export type TournamentKind = 'group_playoff' | 'mexicano' | 'playoff';
+export type TournamentKind = 'group_playoff' | 'mexicano' | 'playoff' | 'pozo';
 export type EntryMode = 'individual' | 'team';
 export type Sport = 'padel' | 'tennis';
 /** The formats offered in the form. `league` (Dynamic League) is the `mexicano` API type with
@@ -32,6 +32,7 @@ export interface EntryRules {
 //   Group + Play-off   padel: Team = fixed teams, Individual = dynamic pairs;  tennis: always team_mode.
 //   Mexicano           padel: Team = fixed teams;  tennis: Individual = 1 v 1 (team_mode), Team = 2 v 2.
 //   Play-offs          padel: always teams;  tennis: Individual = singles, Team = pairs.
+//   Pozo               padel: as Mexicano;  tennis: as Mexicano (it is never converted from a lobby).
 export function entryRules(
   kind: TournamentKind,
   sport: Sport,
@@ -41,7 +42,7 @@ export function entryRules(
   const team = entry === 'team';
   if (kind === 'group_playoff')
     return { choice: true, builder: team, teamMode: sport === 'tennis' ? true : team };
-  if (kind === 'mexicano') {
+  if (kind === 'mexicano' || kind === 'pozo') {
     if (sport === 'tennis')
       // The builder is for composing fixed teams; tennis "Team" is dynamic pairing of individuals.
       // A lobby conversion is the exception: it forms the teams from the registrants.
@@ -63,8 +64,9 @@ export function entryFromTeamMode(
   teamMode: boolean,
 ): EntryMode | null {
   if (sport === 'tennis' && kind === 'group_playoff') return null;
-  // Tennis Mexicano: "Individual" plays 1 v 1, which the server stores as `team_mode`.
-  const team = sport === 'tennis' && kind === 'mexicano' ? !teamMode : teamMode;
+  // Tennis Mexicano and Pozo: "Individual" plays 1 v 1, which the server stores as `team_mode`.
+  const team =
+    sport === 'tennis' && (kind === 'mexicano' || kind === 'pozo') ? !teamMode : teamMode;
   return team ? 'team' : 'individual';
 }
 
@@ -223,6 +225,26 @@ export function matchesPerSide(sizes: number[]): string {
 /** Players who rest in one round of rotating-partner groups: those left over after fours. */
 export const restsPerRound = (sizes: number[]) => sizes.reduce((sum, size) => sum + (size % 4), 0);
 
+/** Who plays a Pozo round, counted in entries (players, or teams in team mode). A court holds 4
+ *  players or 2 teams, and a ladder needs 2 courts. */
+export function pozoSize(entries: number, courts: number, teamMode: boolean) {
+  const perCourt = teamMode ? 2 : 4;
+  const used = Math.min(courts, Math.floor(entries / perCourt));
+  return {
+    min: 2 * perCourt,
+    ready: used >= 2,
+    play: used * perCourt,
+    rest: entries - used * perCourt,
+  };
+}
+
+/** The rounds that change partners, up to `last`: 1+every, 1+2*every, ... */
+export function partnerRounds(every: number, last: number): number[] {
+  const out: number[] = [];
+  for (let round = 1 + every; every > 0 && round <= last; round += every) out.push(round);
+  return out;
+}
+
 export const nextPowerOfTwo = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
 
 export type BracketFormat = 'single' | 'double' | 'espejo';
@@ -318,6 +340,7 @@ const KIND_LABELS: Record<TournamentKind | 'lobby', string> = {
   group_playoff: 'GP',
   mexicano: 'Mexicano',
   playoff: 'Playoffs',
+  pozo: 'Pozo',
   lobby: 'Lobby',
 };
 

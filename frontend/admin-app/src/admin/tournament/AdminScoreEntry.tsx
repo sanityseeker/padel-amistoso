@@ -103,7 +103,8 @@ export function AdminScoreEntry(
       onNext={resolve ? undefined : onNext}
       onClear={!resolve && canClear ? () => review.clear(match) : undefined}
       extra={
-        resolve
+        // A Pozo ladder match has one format.
+        resolve || ctx === 'pozo'
           ? undefined
           : ({ replacement, setMode }) => (
               <MatchFormat

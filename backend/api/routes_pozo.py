@@ -330,7 +330,7 @@ def _check_expected_round(t: PozoTournament, expected: int) -> None:
 def _draw_clock_start(tid: str) -> float | None:
     """When the total time starts at the first draw.
 
-    ``None`` with a round timer: its first start starts the total time.
+    ``None`` with a round timer: its first start starts the total time, or the draw of round 2.
     """
     return None if load_timer(tid) is not None else time.time()
 
@@ -352,6 +352,9 @@ async def pozo_next_round(tid: str, req: PozoRoundRequest, user=Depends(get_curr
             matches = t.generate_next_round(now=_draw_clock_start(tid))
         except (RuntimeError, ValueError) as e:
             raise HTTPException(400, str(e))
+        # A timer that is set up but never started must not stop the total time for good.
+        if t.current_round > 1:
+            t.start_clock(time.time())
         reset_timer(tid)
         await save_tournament(tid)
     notify_matches_ready(tid, data, matches)

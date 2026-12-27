@@ -303,7 +303,9 @@ function Tv({ slug }: { slug: string }) {
           <Group gap="xs" justify="center">
             {phase && !finished && (
               <StatusBadge tone="info" size="xl" fz="var(--fs-tv-md)" h="auto" py={4}>
-                {phase === 'mexicano' ? formatType(phase, meta?.league) : tx(PHASE[phase] ?? phase)}
+                {phase === 'mexicano' || phase === 'rounds'
+                  ? formatType(meta?.type ?? phase, meta?.league)
+                  : tx(PHASE[phase] ?? phase)}
               </StatusBadge>
             )}
             {finished && (

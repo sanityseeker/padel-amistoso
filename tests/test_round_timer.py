@@ -195,15 +195,19 @@ def test_switching_the_timer_off_before_the_first_start_starts_it(
     assert _started_at(tid) == clock.now
 
 
-def test_a_later_draw_does_not_start_it_while_the_timer_is_set_up(
+def test_round_two_starts_it_when_nobody_started_the_timer(
     client: TestClient, auth_headers: dict, clock: _Clock
 ) -> None:
     tid = _pozo(client, auth_headers)
     _play(client, auth_headers, tid)
-    _post_round(client, auth_headers, tid, "next-round")
     assert _started_at(tid) is None
+    clock.now += 900
+    _post_round(client, auth_headers, tid, "next-round")
+    drawn = clock.now
+    assert _started_at(tid) == drawn
+    clock.now += 100
     _do(client, auth_headers, tid, "start")
-    assert _started_at(tid) == clock.now
+    assert _started_at(tid) == drawn
 
 
 # ── The old round does not go on counting ────────────────────────────────────

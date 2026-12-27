@@ -51,6 +51,7 @@ import { useItemActions } from '../../switcher/actions';
 import { useViewState } from '../../switcher/viewState';
 import { useRegisterWorkspace } from '../../switcher/workspace';
 import { workspaceQuery } from '../../../admin/tournament/query';
+import type { Ctx } from '../../../admin/tournament/scoring';
 import { PlayerCodes } from '../../../admin/tournament/PlayerCodes';
 import { TournamentNotes } from '../../../admin/settings/NotesPanel';
 import { AnnouncementsPanel } from '../../../admin/tournament/AnnouncementsPanel';
@@ -618,8 +619,9 @@ function Workspace({ id }: { id: string }) {
       status.current_round_info ??
       null)
     : null;
-  // Round history is listed with the Mexicano formatting but cannot be edited from a finished event.
-  const ctx = history ? 'mex' : query.data.ctx;
+  // Round history is listed with the round formatting but cannot be edited from a finished event.
+  const roundsCtx: Ctx = prefix === 'pozo' ? 'pozo' : 'mex';
+  const ctx = history ? roundsCtx : query.data.ctx;
   const matches = loadedMatches;
   const visible = visibleMatches(matches, scope);
   const reviews = pageReviews;
@@ -922,7 +924,7 @@ function Workspace({ id }: { id: string }) {
       )}
       <MatchList
         matches={earlierShown}
-        ctx={earlierGroups ? 'gp-group' : 'mex'}
+        ctx={earlierGroups ? 'gp-group' : roundsCtx}
         courts={status.assign_courts !== false}
         settings={settings}
         canEdit={false}
@@ -1325,7 +1327,8 @@ function Workspace({ id }: { id: string }) {
                 list: status.withdrawals ?? [],
                 unavailable: status.withdraw_unavailable_ids ?? [],
                 phase: status.phase,
-                canWithdraw: prefix !== 'mex' || status.phase === 'playoffs',
+                // Formats with rounds withdraw from the play-offs only.
+                canWithdraw: (prefix !== 'mex' && prefix !== 'pozo') || status.phase === 'playoffs',
               }}
               roster={{ prefix, phase: status.phase, groups: loaded?.groupStage ? groupNames : [] }}
             />
@@ -1469,7 +1472,7 @@ function Workspace({ id }: { id: string }) {
         />
       )}
       {dialog?.kind === 'playoffs' &&
-        prefix !== 'po' &&
+        (prefix === 'gp' || prefix === 'mex') &&
         status.phase !== 'playoffs' &&
         status.phase !== 'finished' && (
           <PlayoffsDialog

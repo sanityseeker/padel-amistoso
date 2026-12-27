@@ -48,6 +48,7 @@ import { ConvertPlayers } from './ConvertPlayers';
 import classes from './Create.module.css';
 import { GroupDraw } from './GroupDraw';
 import { NameListField } from './NameListField';
+import { POZO_DEFAULTS, PozoOptionFields, PozoSummary } from '../pozo/PozoOptions';
 import {
   CourtPreferencesFields,
   cleanPreferences,
@@ -80,6 +81,7 @@ import {
   groupSizes,
   matchesPerSide,
   newTeam,
+  pozoSize,
   restsPerRound,
   teamLabel,
   teamMembers,
@@ -221,8 +223,10 @@ export function TournamentForm({
   const [leagueConfig, setLeagueConfig] = useState<LeagueConfig>(
     old?.league_config ?? LEAGUE_DEFAULTS,
   );
-  // A league has no courts at all.
-  const useCourts = assignCourts && !league;
+  const [pozo, setPozo] = useState(POZO_DEFAULTS);
+  const isPozo = kind === 'pozo';
+  // A league has no courts at all; the courts of a Pozo are its ladder.
+  const useCourts = isPozo || (assignCourts && !league);
   const [groups, setGroups] = useState<number | string>(old?.num_groups ?? 2);
   const [groupLabels, setGroupLabels] = useState<string[]>(old?.group_names ?? []);
   const [draw, setDraw] = useState<{ sig: string; groups: Draw[] } | null>(null);
@@ -321,7 +325,7 @@ export function TournamentForm({
         club_id: scopeClub,
         profile_ids: linkedProfiles,
       }),
-    enabled: seedingMode === 'elo' && linkedProfiles.length > 0,
+    enabled: !isPozo && seedingMode === 'elo' && linkedProfiles.length > 0,
     placeholderData: (previous) => previous,
     staleTime: 60_000,
   });
@@ -360,6 +364,16 @@ export function TournamentForm({
   const drawSig = JSON.stringify([entries, groupNames, entryStrengths]);
   const activeDraw = draw && draw.sig === drawSig ? draw.groups : null;
   const minPlayers = rules.teamMode ? 2 : 4;
+  const size = pozoSize(entries.length, courtNames.length, rules.teamMode);
+  // A Pozo refusal is shown at its field as well as after a submit.
+  const pozoCourtsShort =
+    isPozo && courtNames.length < 2 ? tx('A Pozo needs at least 2 courts.') : '';
+  const pozoEntriesShort =
+    isPozo && entries.length < size.min
+      ? rules.builder
+        ? tx('Add at least {n} teams.', { n: size.min })
+        : tx('Add at least {n} players.', { n: size.min })
+      : '';
   const poChoice = effectiveChoice(playoff, entries.length);
   // Preferred courts: per group (Group+Playoff) or per Espejo bracket (direct play-offs).
   const courtScopes =
@@ -373,6 +387,8 @@ export function TournamentForm({
 
   const create = useAdminMutation({
     request: async () => {
+      if (pozoCourtsShort) throw new Error(pozoCourtsShort);
+      if (pozoEntriesShort) throw new Error(pozoEntriesShort);
       if (entries.length < (kind === 'mexicano' ? minPlayers : 2))
         throw new Error(
           kind === 'mexicano' && !rules.teamMode
@@ -407,8 +423,16 @@ export function TournamentForm({
       const teamBody = rules.builder
         ? { teams: builtTeams.map(teamMembers), team_names: builtTeams.map((t) => clean(t.name)) }
         : {};
-      const specific =
-        kind === 'mexicano'
+      const specific = isPozo
+        ? {
+            num_rounds: pozo.rolling ? 0 : Number(pozo.rounds),
+            // Fixed teams and 1 v 1 have no partners to change.
+            shuffle_every: rules.teamMode ? 0 : Number(pozo.shuffleEvery),
+            unit: pozo.unit,
+            round_timer_minutes: pozo.minutes === '' ? null : Number(pozo.minutes),
+            time_limit_minutes: pozo.totalMinutes === '' ? null : Number(pozo.totalMinutes),
+          }
+        : kind === 'mexicano'
           ? {
               num_rounds: rolling ? 0 : Number(rounds),
               total_points_per_match: Number(points),
@@ -440,11 +464,16 @@ export function TournamentForm({
       const common = {
         sport,
         court_names: useCourts ? courtNames : [],
-        assign_courts: useCourts,
         public: isPublic,
         team_mode: rules.teamMode,
-        seeding: seedingMode,
-        player_strengths: strengths ?? undefined,
+        // A Pozo draws its first round at random and always uses its courts.
+        ...(isPozo
+          ? {}
+          : {
+              assign_courts: useCourts,
+              seeding: seedingMode,
+              player_strengths: strengths ?? undefined,
+            }),
         ...eventDetailsBody(details),
         ...teamBody,
         ...specific,
@@ -529,6 +558,10 @@ export function TournamentForm({
   });
 
   const summary = useMemo(() => {
+    if (kind === 'pozo')
+      return [
+        { label: tx('Rounds'), value: pozo.rolling ? tx('Rolling') : Number(pozo.rounds) || 0 },
+      ];
     if (kind === 'mexicano')
       return [
         {
@@ -571,6 +604,8 @@ export function TournamentForm({
     poChoice.format,
     poChoice.winners,
     poChoice.thirdPlace,
+    pozo.rolling,
+    pozo.rounds,
   ]);
 
   // Read-only next to the Groups field: how many entries each group gets with this count.
@@ -596,6 +631,14 @@ export function TournamentForm({
     <Text size="xs" c="red">
       {tx('Add at least {n} players.', { n: minPlayers })}
     </Text>
+  );
+  const pozoSummary = isPozo && (
+    <PozoSummary
+      value={pozo}
+      size={size}
+      // Counted in people: a fixed team is two of them.
+      perEntry={rules.builder ? 2 : 1}
+    />
   );
   const submit = (
     <Button
@@ -713,7 +756,7 @@ export function TournamentForm({
                 count={entries.length}
                 sport={sport}
                 clubId={club}
-                seeding={seeding}
+                seeding={isPozo ? undefined : seeding}
                 hint={
                   rules.teamMode
                     ? tx('One name per line. Each line plays as one side.')
@@ -722,6 +765,11 @@ export function TournamentForm({
                       )
                 }
               />
+            )}
+            {entries.length > 0 && pozoEntriesShort && (
+              <Text size="sm" c="red" mt="xs" role="status">
+                {pozoEntriesShort}
+              </Text>
             )}
           </Fieldset>
           <Fieldset legend={league ? tx('Rounds and scoring') : tx('Courts and scoring')}>
@@ -733,7 +781,7 @@ export function TournamentForm({
                   )}
                 </Text>
               )}
-              {!league && (
+              {!league && !isPozo && (
                 <Switch
                   label={tx('Assign courts')}
                   description={tx('Off: matches are not given a court.')}
@@ -752,8 +800,23 @@ export function TournamentForm({
                   itemPlaceholder={(n) => tx('Court {n}', { n })}
                   removeLabel={(n) => tx('Remove court {n}', { n })}
                   addLabel={tx('Add court')}
+                  numbered={isPozo}
                 />
               )}
+              {isPozo && (
+                <Stack gap={4}>
+                  <Text size="sm">{tx('The first court is the top court.')}</Text>
+                  {pozoCourtsShort && (
+                    <Text size="sm" c="red" role="status">
+                      {pozoCourtsShort}
+                    </Text>
+                  )}
+                </Stack>
+              )}
+              {isPozo && (
+                <PozoOptionFields value={pozo} onChange={setPozo} fixedSides={rules.teamMode} />
+              )}
+              {isPozo && phone && pozoSummary}
               {useCourts && (
                 <CourtPreferencesFields
                   enabled={perScopeCourts}
@@ -969,6 +1032,7 @@ export function TournamentForm({
                 <SimpleGrid cols={4} spacing="sm">
                   {tiles}
                 </SimpleGrid>
+                {pozoSummary}
                 {minWarning}
               </Paper>
             )}
@@ -980,6 +1044,7 @@ export function TournamentForm({
             <Stack gap="md">
               <Text variant="eyebrow">{tx('Summary')}</Text>
               {tiles}
+              {pozoSummary}
               {minWarning}
               {submit}
             </Stack>

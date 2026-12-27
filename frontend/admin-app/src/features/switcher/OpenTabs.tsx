@@ -26,6 +26,7 @@ import {
 } from '@tabler/icons-react';
 import { Link, useLocation } from 'react-router-dom';
 import { t as tx, useLocale } from '../../i18n';
+import type { Tournament } from '../../types';
 import { sportColor } from '../../theme';
 import { SportMark } from '../../ui';
 import { useItemActions } from './actions';
@@ -73,10 +74,11 @@ export function ReviewBadge({ count }: { count: number }) {
   );
 }
 
-const STEPS: Record<string, string[]> = {
+const STEPS: Record<Tournament['type'], string[]> = {
   mexicano: ['Mexicano', 'Finished'],
   group_playoff: ['Group stage', 'Play-offs', 'Finished'],
   playoff: ['Play-offs', 'Finished'],
+  pozo: ['Pozo (ladder)', 'Finished'],
 };
 
 /** Hover card: phase, matches done, courts, the slot shortcut and the three quick links. */

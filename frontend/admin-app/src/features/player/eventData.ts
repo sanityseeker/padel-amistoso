@@ -2,15 +2,22 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api';
 import { playerApi } from '../../player/api';
 import type { Entry, PlayerMatch, TvPlayerSettings } from '../../player/types';
-import type { LeagueConfig, LeagueRound, Standing, TournamentStatus } from '../../types';
+import type {
+  LeagueConfig,
+  LeagueRound,
+  Standing,
+  Tournament,
+  TournamentStatus,
+} from '../../types';
 import type { MatchShape } from '../../admin/tournament/scoring';
+import { prefixOf } from '../../admin/tournament/query';
 import { leagueShape } from '../tournaments/league/model';
 
 /** The two facts the score actions read from a player's entry. */
 export type ScoringEntry = Pick<Entry, 'entity_id' | 'player_id'>;
 
 export const prefixOfType = (type: string | null) =>
-  type === 'mexicano' ? 'mex' : type === 'group_playoff' ? 'gp' : 'po';
+  prefixOf((type ?? undefined) as Tournament['type'] | undefined);
 
 interface StatusPayload {
   phase: string;

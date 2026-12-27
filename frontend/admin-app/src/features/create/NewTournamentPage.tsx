@@ -32,6 +32,11 @@ const FORMATS: { value: FormatChoice; label: string; hint: string }[] = [
     hint: 'One round per week or so, with full matches in sets. The standings decide the opponents.',
   },
   { value: 'playoff', label: 'Play-offs', hint: 'A knockout bracket from the first match.' },
+  {
+    value: 'pozo',
+    label: 'Pozo (ladder)',
+    hint: 'Short matches on a ladder of courts. Winners move up, losers move down.',
+  },
   { value: 'lobby', label: 'Lobby', hint: 'A sign-up page; convert it into a tournament later.' },
 ];
 
@@ -63,8 +68,11 @@ export function NewTournamentPage() {
     gcTime: 0,
   });
   // A demo sandbox cannot run sign-up lobbies (the server refuses them), so the tile is not offered.
-  const formats = from || demo ? FORMATS.filter((f) => f.value !== 'lobby') : FORMATS;
-  const current = from && kind === 'lobby' ? 'group_playoff' : kind;
+  // A lobby cannot become a lobby, and the server cannot convert one into a Pozo yet.
+  const offered = (value: FormatChoice) =>
+    !(value === 'lobby' && (from || demo)) && !(value === 'pozo' && from);
+  const formats = FORMATS.filter((f) => offered(f.value));
+  const current = offered(kind) ? kind : 'group_playoff';
   const infoLabel = tx('About this format');
   const infoButton = useMemo(
     () => (
@@ -105,7 +113,11 @@ export function NewTournamentPage() {
           }}
           aria-label={tx('Format')}
         >
-          <SimpleGrid cols={{ base: 1, xs: 2, lg: formats.length }} spacing="sm">
+          {/* Six tiles in one row are too narrow to read. */}
+          <SimpleGrid
+            cols={{ base: 1, xs: 2, lg: formats.length > 5 ? 3 : formats.length }}
+            spacing="sm"
+          >
             {formats.map((f) => (
               <Radio.Card
                 key={f.value}

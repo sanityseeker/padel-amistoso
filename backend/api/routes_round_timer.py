@@ -141,8 +141,8 @@ async def set_round_timer(
 ) -> RoundTimerResponse:
     """Start, pause, reset or switch off the countdown (editors only).
 
-    The total time of the Pozo starts with the first start, or when the timer is
-    switched off before that: no later action would start it.
+    The total time of the Pozo starts with the first start. Switching the timer off
+    before that starts it too, and so does the draw of round 2.
     """
     _require_editor_access(tid, user)
     async with get_tournament_lock(tid):

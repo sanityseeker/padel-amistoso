@@ -6,6 +6,7 @@ import {
   Input,
   SegmentedControl,
   Stack,
+  Text,
   Textarea,
   TextInput,
 } from '@mantine/core';
@@ -38,6 +39,7 @@ export function NameListField({
   minRows = 3,
   required = true,
   hideLabel = false,
+  numbered = false,
 }: {
   label: string;
   description?: string;
@@ -53,6 +55,8 @@ export function NameListField({
   required?: boolean;
   /** The surrounding block already names the list (a settings Section title); keep only the switch. */
   hideLabel?: boolean;
+  /** Each row shows its position: the order of the names matters. */
+  numbered?: boolean;
 }) {
   useLocale();
   const [view, setView] = useState<'text' | 'form'>('form');
@@ -123,6 +127,7 @@ export function NameListField({
                 flex={1}
                 aria-label={itemLabel(i + 1)}
                 placeholder={itemPlaceholder(i + 1)}
+                leftSection={numbered ? <Text size="sm">{i + 1}.</Text> : undefined}
                 value={row.value}
                 onChange={(e) => {
                   const v = e.currentTarget.value;

@@ -13,7 +13,7 @@ export interface User {
 export interface Tournament extends EventDetails {
   id: string;
   name: string;
-  type: 'mexicano' | 'group_playoff' | 'playoff';
+  type: 'mexicano' | 'group_playoff' | 'playoff' | 'pozo';
   /** A Dynamic League; its `type` is `mexicano`. */
   league?: boolean;
   sport: 'padel' | 'tennis';

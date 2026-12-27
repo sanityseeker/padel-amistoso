@@ -13,7 +13,16 @@ import type { TournamentPrefix } from './query';
 
 // Scoring contexts.
 // `mex-league`: Mexicano League rounds, scored in sets only (`/mex/record-tennis`).
-export type Ctx = 'gp-group' | 'gp-playoff' | 'mex' | 'mex-league' | 'mex-playoff' | 'po-playoff';
+// `pozo`: ladder rounds, one score only.
+export type Ctx =
+  | 'gp-group'
+  | 'gp-playoff'
+  | 'mex'
+  | 'mex-league'
+  | 'mex-playoff'
+  | 'po-playoff'
+  | 'pozo'
+  | 'pozo-playoff';
 
 export interface TournamentPageData {
   type: Tournament['type'];
@@ -57,9 +66,11 @@ const ENDPOINTS: Record<Ctx, { points: string; sets: string | null }> = {
   'mex-league': { points: 'mex/record', sets: 'mex/record-tennis' },
   'mex-playoff': { points: 'mex/record-playoff', sets: 'mex/record-playoff-tennis' },
   'po-playoff': { points: 'po/record', sets: 'po/record-tennis' },
+  pozo: { points: 'pozo/record', sets: null },
+  'pozo-playoff': { points: 'pozo/record-playoff', sets: 'pozo/record-playoff-tennis' },
 };
 
-export const canScoreSets = (ctx: Ctx) => ctx !== 'mex';
+export const canScoreSets = (ctx: Ctx) => ENDPOINTS[ctx].sets !== null;
 /** League matches take sets only; there is no points entry. */
 export const setsOnly = (ctx: Ctx) => ctx === 'mex-league';
 
