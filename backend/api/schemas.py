@@ -1110,6 +1110,8 @@ class RegistrationCreate(EventDetailsIn):
     season_id: str | None = Field(default=None, max_length=64)
     # Most players who can sign up by themselves; None = no limit.
     max_players: int | None = Field(default=None, ge=2, le=1000)
+    # Players can name a partner; a pair needs both to agree.
+    partner_signup: bool = False
 
 
 class RegistrationUpdate(EventDetailsIn):
@@ -1135,6 +1137,7 @@ class RegistrationUpdate(EventDetailsIn):
     clear_answers_for_keys: list[str] = []
     # Absent keeps the limit, null removes it.
     max_players: int | None = Field(default=None, ge=2, le=1000)
+    partner_signup: bool | None = None
 
 
 class RegistrantIn(BaseModel):
@@ -1352,6 +1355,7 @@ class RegistrationPublicOut(EventDetailsOut):
     registrant_count: int = 0
     max_players: int | None = None
     full: bool = False
+    partner_signup: bool = False
     registrants: list[RegistrantPublicOut] = []
     community_id: str = "open"
     community_name: str | None = None
@@ -1378,6 +1382,7 @@ class RegistrationAdminOut(EventDetailsOut):
     alias: str | None = None
     auto_send_email: bool = False
     email_requirement: EmailRequirement = "optional"
+    partner_signup: bool = False
     club_id: str | None = None
     converted_to_tid: str | None = None
     converted_to_tids: list[str] = Field(default_factory=list)

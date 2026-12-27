@@ -109,6 +109,8 @@ async def repeat_registration(
                 "club_id": source.get("club_id"),
                 "season_id": _open_season(conn, source.get("season_id")),
                 "max_players": source.get("max_players"),
+                # The switch only; pairs belong to the old lobby's players.
+                "partner_signup": source.get("partner_signup"),
                 "payment_settings": payment_raw,
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 **event.model_dump(),

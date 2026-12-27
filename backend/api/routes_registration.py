@@ -689,8 +689,8 @@ async def create_registration(
                 conn.execute(
                     """INSERT INTO registrations
                        (id, name, owner, open, join_code, questions, description, message, listed, sport, auto_send_email, email_requirement, community_id, club_id, created_at,
-                        starts_at, ends_at, timezone, location, max_players)
-                       VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        starts_at, ends_at, timezone, location, max_players, partner_signup)
+                       VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         rid,
                         req.name,
@@ -711,6 +711,7 @@ async def create_registration(
                         event.timezone,
                         event.location,
                         req.max_players,
+                        1 if req.partner_signup else 0,
                     ),
                 )
         except sqlite3.IntegrityError as exc:
@@ -777,6 +778,7 @@ def list_registrations(
         r["unseen_answer_changes"] = unseen_answer_counts.get(r["id"], 0)
         r["open"] = bool(r.get("open", 0))
         r["listed"] = bool(r.get("listed", 0))
+        r["partner_signup"] = bool(r.get("partner_signup", 0))
         r["archived"] = bool(r.get("archived", 0))
         r["email_requirement"] = _email_requirement(r)
         r["full"] = is_full(r.get("max_players"), r["registrant_count"])
@@ -912,6 +914,7 @@ def get_registration(rid: str, user: User = Depends(get_current_user)) -> Regist
         created_at=reg["created_at"],
         max_players=reg.get("max_players"),
         full=is_full(reg.get("max_players"), len(registrants)),
+        partner_signup=bool(reg.get("partner_signup")),
         **EventDetails.from_row(reg).model_dump(),
         registrants=[
             RegistrantAdminOut(
@@ -1098,6 +1101,9 @@ async def update_registration(rid: str, req: RegistrationUpdate, user: User = De
         updates.append("participant_filter = ?")
         params.append(json.dumps([c.model_dump() for c in req.participant_filter]))
 
+    if req.partner_signup is not None:
+        updates.append("partner_signup = ?")
+        params.append(1 if req.partner_signup else 0)
     if "max_players" in req.model_fields_set:
         updates.append("max_players = ?")
         params.append(req.max_players)
@@ -1407,6 +1413,7 @@ def get_registration_public(rid: str) -> RegistrationPublicOut:
         registrant_count=len(registrants),
         max_players=reg.get("max_players"),
         full=is_full(reg.get("max_players"), len(registrants)),
+        partner_signup=bool(reg.get("partner_signup")),
         **EventDetails.from_row(reg).model_dump(),
         registrants=[RegistrantPublicOut(player_id=p["player_id"], player_name=p["player_name"]) for p in registrants],
         community_id=community_id,

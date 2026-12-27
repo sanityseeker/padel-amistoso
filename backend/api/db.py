@@ -182,6 +182,10 @@ CREATE TABLE IF NOT EXISTS registrants (
     answers         TEXT,
     email           TEXT    NOT NULL DEFAULT '',
     registered_at   TEXT    NOT NULL,
+    -- This player's own partner choice. A pair is two confirmed rows that point at each other.
+    partner_id      TEXT,
+    partner_name    TEXT,
+    partner_status  TEXT,
     PRIMARY KEY (registration_id, player_id)
 );
 
@@ -624,6 +628,8 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE registrations ADD COLUMN admin_notes TEXT")
             if "payment_settings" not in reg_cols:
                 conn.execute("ALTER TABLE registrations ADD COLUMN payment_settings TEXT")
+            if "partner_signup" not in reg_cols:
+                conn.execute("ALTER TABLE registrations ADD COLUMN partner_signup INTEGER NOT NULL DEFAULT 0")
             if "converted_to_tids" not in reg_cols:
                 conn.execute("ALTER TABLE registrations ADD COLUMN converted_to_tids TEXT NOT NULL DEFAULT '[]'")
                 # Back-fill from the legacy single converted_to_tid column
@@ -705,6 +711,9 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE registrants ADD COLUMN email TEXT NOT NULL DEFAULT ''")
             if "profile_id" not in rnt_cols:
                 conn.execute("ALTER TABLE registrants ADD COLUMN profile_id TEXT")
+            for col in ("partner_id", "partner_name", "partner_status"):
+                if col not in rnt_cols:
+                    conn.execute(f"ALTER TABLE registrants ADD COLUMN {col} TEXT")
         # Migrate: add contact column to player_profiles if missing
         pp_cols = {r[1] for r in conn.execute("PRAGMA table_info(player_profiles)").fetchall()}
         if pp_cols and "contact" not in pp_cols:
