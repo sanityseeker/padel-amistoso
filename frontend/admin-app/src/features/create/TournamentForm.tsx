@@ -29,11 +29,10 @@ import {
   ActionBarSpacer,
   EventDetailsFields,
   eventDetailsBody,
-  eventDetailsError,
   eventDetailsValue,
   InfoHeading,
-  MutationError,
   StatTile,
+  SubmitError,
 } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import {
@@ -385,8 +384,6 @@ export function TournamentForm({
       if (rules.builder && builtTeams.some((team) => !teamMembers(team).length))
         throw new Error('Each team needs at least one player.');
       if (useCourts && !courtNames.length) throw new Error('Add at least one court.');
-      const detailsError = eventDetailsError(details);
-      if (detailsError) throw new Error(detailsError);
       if (kind === 'group_playoff' && !rules.teamMode) {
         const smallest = activeDraw
           ? Math.min(...activeDraw.map((g) => g.players.length))
@@ -622,7 +619,7 @@ export function TournamentForm({
     >
       <div className={classes.layout}>
         <Stack gap="lg">
-          <MutationError error={create.error} />
+          <SubmitError key={create.submittedAt} error={create.error} />
           <Fieldset legend={tx('Basics')}>
             <Stack>
               <SimpleGrid cols={{ base: 1, sm: 2 }}>

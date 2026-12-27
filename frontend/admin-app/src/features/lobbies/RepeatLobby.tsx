@@ -7,7 +7,6 @@ import type { Lobby } from '../../types';
 import {
   EventDetailsFields,
   eventDetailsBody,
-  eventDetailsError,
   FormActions,
   InfoHeading,
   MutationError,
@@ -41,7 +40,7 @@ export function RepeatLobby({ lobby, onClose }: { lobby: Lobby; onClose: () => v
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!eventDetailsError(details)) repeat.mutate();
+          repeat.mutate();
         }}
       >
         <Stack gap="sm">

@@ -10,6 +10,7 @@ import { playerApi } from '../../../player/api';
 import { forgetEntriesNamed } from '../../../player/entryTokens';
 import { usePlayerSession } from '../../../player/session';
 import { ORGANIZER_PUSH_KEY, PUSH_PREFIX, releaseBrowserSubscription } from '../../../pwa/push';
+import { FormActions } from '../../../ui/FormActions';
 import { InfoHeading } from '../../../ui/InfoHeading';
 import { MutationError } from '../../../ui/MutationError';
 import { Notice } from '../../../ui/Notice';
@@ -180,14 +181,16 @@ function DeleteForm({ names, onClose }: { names: string[]; onClose: () => void }
           onChange={(e) => setPassphrase(e.currentTarget.value)}
         />
         <MutationError error={remove.error} />
-        <Button
-          type="submit"
-          color="red"
-          loading={remove.isPending}
-          disabled={!passphrase.trim() || (needsConsent && !accepted)}
-        >
-          {tx('Delete for ever')}
-        </Button>
+        <FormActions onCancel={onClose}>
+          <Button
+            type="submit"
+            color="red"
+            loading={remove.isPending}
+            disabled={!passphrase.trim() || (needsConsent && !accepted)}
+          >
+            {tx('Delete for ever')}
+          </Button>
+        </FormActions>
       </Stack>
     </form>
   );

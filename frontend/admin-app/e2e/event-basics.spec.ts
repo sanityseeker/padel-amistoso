@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { adminHeaders, fillNames, loginAdmin } from './helpers';
 
 // Date, place, player limit and "Repeat event". The browser is in New York and the events are played
@@ -303,6 +303,135 @@ test('repeat a tournament without a date: the date stays empty', async ({ page, 
   await expect(page.getByLabel('Tournament name')).toHaveValue(name);
   await expect(page.getByLabel('Starts')).toHaveValue('');
   await expect(page.getByLabel('Ends', { exact: true })).toHaveValue('');
+});
+
+// A refused submit must be in sight on a phone: the forms are much longer than the screen.
+test.describe('a refused submit on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  // In the viewport and not under the header, the action bar or the tab bar.
+  const uncovered = (target: Locator) =>
+    expect
+      .poll(() =>
+        target.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return [box.top + 1, box.bottom - 1].every((y) =>
+            el.contains(document.elementFromPoint(box.left + box.width / 2, y)),
+          );
+        }),
+      )
+      .toBe(true);
+
+  const posts = (page: Page, path: string) => {
+    const sent: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith(path)) sent.push(r.url());
+    });
+    return sent;
+  };
+
+  async function refusedDates(page: Page, submit: Locator, scope: Page | Locator = page) {
+    const starts = scope.getByLabel('Starts');
+    const ends = scope.getByLabel('Ends', { exact: true });
+    await starts.fill(`${YEAR}-09-05T10:30`);
+    await ends.fill(`${YEAR}-09-05T09:30`);
+    await submit.scrollIntoViewIfNeeded();
+    await submit.click();
+    await expect(ends).toBeFocused();
+    await expect(ends).toBeInViewport({ ratio: 1 });
+    await uncovered(ends);
+    await expect(scope.getByText('The end must be after the start.')).toBeVisible();
+    return ends;
+  }
+
+  for (const [form, url, button, endpoint, landing] of [
+    ['lobby', 'lobby', 'Create lobby', '/api/registrations', /\/admin\/lobby\/[^/]+$/],
+    [
+      'tournament',
+      'mexicano',
+      'Create tournament',
+      '/api/tournaments/mexicano',
+      /\/admin\/t\/[^/]+$/,
+    ],
+  ] as const) {
+    test(`${form} form: an end before the start`, async ({ page }) => {
+      await loginAdmin(page);
+      await page.goto(`/admin/new?type=${url}`);
+      if (form === 'tournament') await fillNames(page, 'players', 'Ana\nBeto\nCarla\nDiego');
+      const sent = posts(page, endpoint);
+      const submit = page.getByRole('button', { name: button, exact: true });
+      const ends = await refusedDates(page, submit);
+      expect(sent).toEqual([]);
+      // The browser holds the translated message too.
+      expect(await ends.evaluate((el: HTMLInputElement) => el.validationMessage)).toBe(
+        'The end must be after the start.',
+      );
+      // Also from under the header and under the action bar, where it counts as on screen.
+      for (const top of [20, 760]) {
+        await ends.evaluate((el: HTMLInputElement, top) => {
+          el.blur();
+          window.scrollBy(0, el.getBoundingClientRect().top - top);
+          el.form!.requestSubmit();
+        }, top);
+        await expect(ends).toBeFocused();
+        await uncovered(ends);
+      }
+      await ends.fill(`${YEAR}-09-05T12:00`);
+      await submit.click();
+      await expect(page).toHaveURL(landing);
+      expect(sent).toHaveLength(1);
+    });
+  }
+
+  test('repeat sheet: an end before the start', async ({ page, request }) => {
+    const { id } = await lobby(request);
+    await loginAdmin(page);
+    await page.goto(`/admin/lobby/${id}`);
+    await page.getByRole('button', { name: 'More actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Repeat event' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Repeat event' });
+    const sent = posts(page, `/api/registrations/${id}/repeat`);
+    const submit = sheet.getByRole('button', { name: 'Create lobby' });
+    const ends = await refusedDates(page, submit, sheet);
+    expect(sent).toEqual([]);
+    await ends.fill(`${YEAR}-09-05T12:00`);
+    await submit.click();
+    await expect(page).not.toHaveURL(new RegExp(`/admin/lobby/${id}$`));
+    expect(sent).toHaveLength(1);
+  });
+
+  async function refusedTwice(page: Page, submit: Locator, text: string) {
+    const alert = page.getByRole('alert').filter({ hasText: text });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      // A new alert each time, so a screen reader reads the same message again.
+      if (attempt) await alert.evaluate((el) => el.setAttribute('data-old', ''));
+      await submit.click();
+      await expect(alert).toBeInViewport({ ratio: 1 });
+      await uncovered(alert);
+      await expect(alert).not.toHaveAttribute('data-old');
+    }
+  }
+
+  test('tournament form: too few players is shown at every attempt', async ({ page }) => {
+    await loginAdmin(page);
+    await page.goto('/admin/new?type=mexicano');
+    await fillNames(page, 'players', 'Ana\nBeto');
+    const submit = page.getByRole('button', { name: 'Create tournament', exact: true });
+    await refusedTwice(page, submit, 'Add enough players');
+  });
+
+  test('lobby form: a server refusal is shown at every attempt', async ({ page }) => {
+    await loginAdmin(page);
+    await page.route('**/api/registrations', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 400, json: { detail: 'Refused by the server.' } })
+        : route.continue(),
+    );
+    await page.goto('/admin/new?type=lobby');
+    const submit = page.getByRole('button', { name: 'Create lobby' });
+    await refusedTwice(page, submit, 'Refused by the server.');
+  });
 });
 
 test('date, place and limit fit a phone', async ({ page, request }) => {

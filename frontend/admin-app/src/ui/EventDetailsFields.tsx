@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { browserTimeZone, toWallInput, type EventDetails } from '../eventTime';
 import { t as tx, useLocale } from '../i18n';
@@ -38,6 +39,13 @@ export function eventDetailsBody(value: EventDetailsValue) {
   };
 }
 
+// A jump to the refused "Ends" field must end clear of the header, and of the bars below the page.
+const ENDS_SCROLL_MARGIN = {
+  scrollMarginTop: 'calc(var(--app-shell-header-offset, 0px) + 3rem)',
+  scrollMarginBottom:
+    'calc(var(--app-tabs-height, 0px) + var(--app-action-bar-clearance, 0px) + 3rem)',
+};
+
 export function EventDetailsFields({
   value,
   onChange,
@@ -49,6 +57,10 @@ export function EventDetailsFields({
   const set = (change: Partial<EventDetailsValue>) => onChange({ ...value, ...change });
   const error = eventDetailsError(value);
   const foreignZone = value.timezone && value.timezone !== browserTimeZone();
+  // Native validity: a form with these fields does not submit, and the browser goes to the field.
+  const message = error ? tx(error) : '';
+  const endsRef = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => endsRef.current?.setCustomValidity(message), [message]);
   return (
     <Stack gap="xs">
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
@@ -59,10 +71,12 @@ export function EventDetailsFields({
           onChange={(e) => set({ starts: e.currentTarget.value })}
         />
         <TextInput
+          ref={endsRef}
+          styles={{ input: ENDS_SCROLL_MARGIN }}
           type="datetime-local"
           label={tx('Ends')}
           value={value.ends}
-          error={error ? tx(error) : undefined}
+          error={message || undefined}
           onChange={(e) => set({ ends: e.currentTarget.value })}
         />
       </SimpleGrid>

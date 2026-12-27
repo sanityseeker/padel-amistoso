@@ -24,9 +24,8 @@ import {
   ActionBarSpacer,
   EventDetailsFields,
   eventDetailsBody,
-  eventDetailsError,
   eventDetailsValue,
-  MutationError,
+  SubmitError,
 } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import { defaultTitle } from '../create/rules';
@@ -86,11 +85,11 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!eventDetailsError(details)) create.mutate();
+        create.mutate();
       }}
     >
       <Stack gap="lg" maw={760}>
-        <MutationError error={create.error} />
+        <SubmitError key={create.submittedAt} error={create.error} />
         <Fieldset legend={tx('Basics')}>
           <Stack>
             <SimpleGrid cols={{ base: 1, sm: 2 }}>

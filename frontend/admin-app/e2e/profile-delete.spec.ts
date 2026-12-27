@@ -25,6 +25,23 @@ async function setup(request: APIRequestContext, label: string) {
   };
 }
 
+async function finish(request: APIRequestContext, id: string, headers: Record<string, string>) {
+  const matches = (await (await request.get(`/api/tournaments/${id}/mex/matches`)).json())
+    .current_matches as { id: string; score_to?: number; effective_points_target?: number }[];
+  for (const match of matches) {
+    const total = match.effective_points_target ?? 24;
+    const scored = await request.post(`/api/tournaments/${id}/mex/record`, {
+      headers,
+      data: { match_id: match.id, score1: total - 8, score2: 8 },
+    });
+    expect(scored.ok(), await scored.text()).toBeTruthy();
+  }
+  for (const step of ['end', 'finish']) {
+    const done = await request.post(`/api/tournaments/${id}/mex/${step}`, { headers });
+    expect(done.ok(), await done.text()).toBeTruthy();
+  }
+}
+
 async function openMe(page: Page, token: string) {
   const space = page.waitForResponse(
     (r) => r.url().includes('/api/player-profile/space') && r.ok(),
@@ -53,20 +70,7 @@ test('a wrong passphrase keeps the session; the right one deletes the profile', 
   request,
 }) => {
   const { id, headers, token, passphrase } = await setup(request, 'Delete done');
-  const matches = (await (await request.get(`/api/tournaments/${id}/mex/matches`)).json())
-    .current_matches as { id: string; score_to?: number; effective_points_target?: number }[];
-  for (const match of matches) {
-    const total = match.effective_points_target ?? 24;
-    const scored = await request.post(`/api/tournaments/${id}/mex/record`, {
-      headers,
-      data: { match_id: match.id, score1: total - 8, score2: 8 },
-    });
-    expect(scored.ok(), await scored.text()).toBeTruthy();
-  }
-  for (const step of ['end', 'finish']) {
-    const done = await request.post(`/api/tournaments/${id}/mex/${step}`, { headers });
-    expect(done.ok(), await done.text()).toBeTruthy();
-  }
+  await finish(request, id, headers);
   const dialog = await openMe(page, token);
   const submit = dialog.getByRole('button', { name: 'Delete for ever' });
   await expect(submit).toBeDisabled();
@@ -88,4 +92,20 @@ test('a wrong passphrase keeps the session; the right one deletes the profile', 
   await page.goto(`/tv/${id}`);
   await expect(page.getByText(/Anon [A-Z0-9]{4}/).first()).toBeVisible();
   await expect(page.getByText('Ana', { exact: true })).toHaveCount(0);
+});
+
+test('Cancel closes the delete sheet and keeps the profile', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { id, headers, token, passphrase } = await setup(request, 'Delete cancel');
+  await finish(request, id, headers);
+  let deletions = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/player-profile/delete')) deletions++;
+  });
+  const dialog = await openMe(page, token);
+  await dialog.locator('input[type="password"]').fill(passphrase);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(deletions).toBe(0);
+  expect(await page.evaluate(() => localStorage.getItem('padel-player-profile'))).toBeTruthy();
 });
