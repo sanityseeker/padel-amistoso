@@ -1520,7 +1520,7 @@ class TestRegistrationAPI:
         # names-only player list is public; no secrets/answers/emails leak
         [public_entry] = pub.json()["registrants"]
         assert public_entry["player_name"] == "Alice"
-        assert set(public_entry.keys()) == {"player_id", "player_name"}
+        assert set(public_entry.keys()) == {"player_id", "player_name", "paired"}
 
         # admin endpoint still returns full registrant data
         admin = client.get(f"/api/registrations/{rid}", headers=auth_headers)
@@ -1688,7 +1688,7 @@ class TestRegistrationAPI:
         pub = client.get(f"/api/registrations/{rid}/public")
         assert pub.status_code == 200
         [public_entry] = pub.json()["registrants"]
-        assert set(public_entry.keys()) == {"player_id", "player_name"}
+        assert set(public_entry.keys()) == {"player_id", "player_name", "paired"}
 
         # admin endpoint still returns full answers
         admin = client.get(f"/api/registrations/{rid}", headers=auth_headers)
