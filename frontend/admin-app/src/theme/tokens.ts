@@ -56,8 +56,6 @@ export const sharedTokens: Record<string, string> = {
   '--fs-tv-lg': 'clamp(1.125rem, 0.4vw + 0.8rem, 1.875rem)',
   '--fs-tv-xl': 'clamp(1.25rem, 0.6vw + 0.85rem, 2.5rem)',
   '--fs-tv-display': 'clamp(1.75rem, 1vw + 1.1rem, 3.5rem)',
-  // The round countdown, read from across a hall.
-  '--fs-tv-clock': 'clamp(3rem, 9vw, 10rem)',
   '--button-height-tv': 'clamp(44px, 2.2vw, 64px)',
   '--button-padding-x-tv': 'clamp(1rem, 0.8vw, 1.75rem)',
   '--button-fz-tv': 'var(--fs-tv-md)',

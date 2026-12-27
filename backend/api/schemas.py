@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import datetime
-from enum import StrEnum
 from typing import Annotated, Any, Literal, get_args
 
 from email_validator import EmailNotValidError, validate_email as _validate_email
@@ -2108,38 +2107,3 @@ class UndoWithdrawalResponse(BaseModel):
     ok: bool = True
     phase: str
     elo_recalculated: bool = False
-
-
-# ---------------------------------------------------------------------------
-# Round timer
-# ---------------------------------------------------------------------------
-
-
-class RoundTimer(BaseModel):
-    """Stored countdown of one round (``tournaments.round_timer``)."""
-
-    minutes: int
-    round_key: str
-    ends_at: float | None = None  # running (server clock)
-    remaining_seconds: float | None = None  # paused
-
-
-class RoundTimerAction(StrEnum):
-    START = "start"
-    PAUSE = "pause"
-    RESET = "reset"
-    OFF = "off"
-
-
-class RoundTimerRequest(BaseModel):
-    action: RoundTimerAction
-    minutes: int | None = Field(default=None, ge=1, le=180)
-
-
-class RoundTimerResponse(BaseModel):
-    """What the screens show. Time is sent as seconds left, never as a time of day."""
-
-    available: bool
-    state: Literal["off", "ready", "running", "paused", "finished"]
-    minutes: int | None = None
-    remaining_seconds: float | None = None

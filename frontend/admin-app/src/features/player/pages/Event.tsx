@@ -29,7 +29,6 @@ import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
 import { useRevealMatch } from '../../outbox/reveal';
 import { useOutboxItems } from '../../outbox/useOutbox';
-import { HubRoundTimer } from '../../roundtimer/ViewerTimer';
 import { LeagueRoundCard } from '../LeagueRoundCard';
 import { MatchContacts, useMatchContacts } from '../MatchContacts';
 import { Notice } from '../../../ui/Notice';
@@ -412,7 +411,6 @@ function EventView({ kind, id }: { kind: string; id: string }) {
         <Stack gap="md">
           {head}
           {banner && notice(banner, 'event-banner')}
-          {data && <HubRoundTimer tid={id} status={data.status} league={!!entry.league} />}
         </Stack>
         {data && (
           <Announcements

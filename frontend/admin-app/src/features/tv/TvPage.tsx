@@ -40,7 +40,6 @@ import { HubInvite, TvPlayerBar } from './TvPlayerBar';
 import { TvPaymentButton } from './TvPayment';
 import { loadLive, resolveSlug, type TvMeta } from './model';
 import { useTvPlayer } from './useTvPlayer';
-import { TvRoundTimer } from '../roundtimer/ViewerTimer';
 import classes from './Tv.module.css';
 
 const CYCLE_MS = 15_000;
@@ -335,9 +334,6 @@ function Tv({ slug }: { slug: string }) {
             </Tooltip>
           </Group>
         </Stack>
-
-        {/* Outside the board, so it stays while the sections cycle. */}
-        {data && tid && <TvRoundTimer tid={tid} status={data.status} league={!!meta.league} />}
 
         {data && tid && <HubInvite tid={tid} player={player} />}
         {data && tid && <TvPaymentButton tid={tid} session={player.session} />}

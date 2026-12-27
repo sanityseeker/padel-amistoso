@@ -51,8 +51,6 @@ paths:
   - The TV route hides the app header and keeps the Ko-fi + GitHub footer.
   - Players' own-score actions reuse `features/player/MatchActions` and `ScoreSheet` with
     the tournament token (`useTvPlayer`, stored under the older `padel-player-<tid>` key).
-  - The round countdown (`features/roundtimer`) sits above the board, so it stays while sections cycle.
-    `LiveUpdates` refetches it on every message, in every refresh mode.
   - Display settings are stored in the tournament's `tv_settings` JSON (`TvSettings` /
     `TvSettingsRequest` in `backend/api/schemas.py`). The organizer controls are in
     `admin/settings/ScoringSection.tsx`.

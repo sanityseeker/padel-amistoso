@@ -1003,12 +1003,7 @@
             "es": "Anota el resultado de cada partido. Después toca [[Save]].",
             "ru": "Введите счёт каждого матча. Затем нажмите [[Save]]."
           },
-          "shot": "o-matches",
-          "note": {
-            "en": "For rounds on time, open [[Round timer]] in the workspace menu.",
-            "es": "Para rondas con tiempo, abre [[Round timer]] en el menú.",
-            "ru": "Если раунды идут на время, откройте [[Round timer]] в меню."
-          }
+          "shot": "o-matches"
         },
         {
           "text": {

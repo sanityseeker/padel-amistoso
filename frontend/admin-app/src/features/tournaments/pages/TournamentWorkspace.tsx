@@ -30,7 +30,6 @@ import {
   IconCheck,
   IconSettings,
   IconActivity,
-  IconClock,
   IconLayoutSidebarRightCollapse,
   IconLayoutSidebarRightExpand,
 } from '@tabler/icons-react';
@@ -75,12 +74,6 @@ import {
 import { useRecordScore, useReviewActions } from '../../../admin/tournament/useScoreActions';
 import { useRevealMatch } from '../../outbox/reveal';
 import { useOutboxItems } from '../../outbox/useOutbox';
-import {
-  lastMinutes,
-  RoundTimerPanel,
-  useRoundTimerAction,
-} from '../../roundtimer/RoundTimerPanel';
-import { timerPossible, useRoundTimer } from '../../roundtimer/useRoundTimer';
 import type { LeagueRound, Match } from '../../../types';
 import {
   CloseRoundDialog,
@@ -257,11 +250,6 @@ function Workspace({ id }: { id: string }) {
   const standingsRef = useRef<HTMLDivElement | null>(null);
   const record = useRecordScore(id, page?.ctx ?? 'mex');
   const unsent = useOutboxItems('admin');
-  const roundTimer = useRoundTimer(
-    id,
-    canEdit && timerPossible(page?.status, !!page?.tournament?.league),
-  );
-  const setRoundTimer = useRoundTimerAction(id);
   // "Next to score" passes over matches whose score waits to be sent.
   const hasUnsent = (matchId: string) => unsent.some((i) => i.tid === id && i.matchId === matchId);
   const saved = useRef(false);
@@ -718,17 +706,6 @@ function Workspace({ id }: { id: string }) {
       onClick: () => itemActions.close(itemRef),
     },
   ];
-  // First in the menu: new organizers did not find it after the tab actions.
-  if (roundTimer?.state === 'off')
-    menu.unshift({
-      key: 'round-timer',
-      label: tx('Round timer'),
-      icon: <IconClock size={16} />,
-      onClick: () => {
-        setTab(firstView);
-        setRoundTimer.mutate({ action: 'reset', minutes: lastMinutes() });
-      },
-    });
   if (canEdit && prefix === 'mex' && status.phase === 'mexicano') {
     if (status.mexicano_ended)
       menu.push(
@@ -1059,7 +1036,6 @@ function Workspace({ id }: { id: string }) {
           )}
         </>,
       )}
-      {roundTimer && roundTimer.state !== 'off' && <RoundTimerPanel tid={id} timer={roundTimer} />}
       {loaded?.groupStage && groupNames.length > 1 && (
         <ScrollArea type="never" scrollbars="x">
           <SegmentedControl
