@@ -1,3 +1,76 @@
+## v3.18.0 (2026-12-27)
+
+### Feat
+
+- add the Pozo (ladder) format, event details, partner sign-up and alerts
+- offer padel's Pozo entries for tennis doubles
+- export the results of a Pozo
+- sound the start, last minute and end of a Pozo round
+- repeat a Pozo and convert a lobby into one
+- add the Pozo end dialog and play-offs
+- add the Pozo TV ladder and player screens
+- add the organizer ladder screen and round timer for Pozo
+- add Pozo to the create form and name it everywhere
+- add Pozo to player history, alerts and late or leaving players
+- bring back the round timer for Pozo only
+- add the Pozo routes and score actions
+- rate Pozo ladder matches by the points played
+- add the Pozo tournament engine
+- add the ladder rules of the Pozo format
+- fill in confirmed pairs as teams at conversion
+- show and edit partners on the organizer's lobby page
+- name, confirm and remove a partner on the sign-up page
+- add player and organizer routes for partners
+- name a partner at sign-up and keep pairs through lobby changes
+- send partner messages by push or email, rate limited
+- keep partner choices and pairs of a lobby
+- add the partner sign-up switch to lobbies
+- show a round countdown to the organizer, the TV and the event page
+- store and serve a round timer per tournament
+- keep unsent scores on the device and send them later
+- make score submissions safe to retry
+- delete my profile on the Player Hub Me page
+- let a player delete their own Player Hub profile (API)
+- organizer alert settings and device switch in the app
+- push alerts for organizers (storage, API, player actions)
+- translate event date, limit and repeat, and add them to the guide
+- repeat a lobby or a tournament from the app
+- show and edit event date, place and player limit in the app
+- link previews for sign-up, tournament and club pages
+- repeat a lobby or a tournament
+- calendar file and day-before reminder for events
+- store date, time, place and a player limit for events
+- find your setup for every Dynamic League and hide an unused open community
+
+### Fix
+
+- tell Pozo fixed teams from 1 v 1 in the repeat settings
+- keep the Pozo screens readable and refuse play-offs after a finish
+- rank the loser of a Pozo final above the 3rd-place match
+- keep finished events closed and the Pozo timer on one row
+- refuse a Pozo final whose teams changed and name the ladder rounds once
+- start a Pozo final in one tap and give the result its winners
+- name the courts and place the score boxes on the Pozo screens
+- keep the shared contacts on the Pozo player card
+- show why a submit is refused on a phone, add Cancel to profile deletion
+- do not reload the page when a chunk fails offline
+- put the round timer first in the workspace menu
+- group the sign-up fields and match the date labels
+- explain a repeated tournament and suggest its next date
+- do not suggest a player who has a partner on the sign-up page
+- let "Open event" bring a hidden match on screen
+- make the unsent score banner tell the truth and not repeat the match card
+- start the round timer with the minutes that are in the field
+- word the pair count without plurals and keep every email text translatable
+- keep one login per player when a lobby becomes a Mexicano with teams
+- keep the login and the pages when the network fails
+- an event that is still to come blocks profile deletion; pass AMISTOSO_TIMEZONE through Docker
+
+### Refactor
+
+- move the play-off half of Mexicano into a shared mixin
+- remove the round timer
+
 ## v3.17.0 (2026-12-26)
 
 ### Feat
