@@ -452,3 +452,128 @@ class TestRegistrationRoutes:
         assert res.json()["detail"] == "This sign-up is full."
         assert outbox["email"] == []
         assert _admin_partners(client, auth_headers, rid) == {"Ana": ("Bea", "pending"), "Cleo": None}
+
+
+def _name(client: TestClient, rid: str, player: dict, partner: str):
+    return client.put(
+        f"/api/registrations/{rid}/player-partner", json={"token": player["token"], "partner_name": partner}
+    )
+
+
+def _status(client: TestClient, rid: str, player: dict):
+    return client.post(f"/api/registrations/{rid}/player-partner/status", json={"token": player["token"]})
+
+
+class TestPlayerRoutes:
+    def test_request_confirm_remove(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        ana, bea = _join(client, rid, "Ana"), _join(client, rid, "Bea")
+        assert _name(client, rid, ana, "Bea").json()["partner"]["status"] == "pending"
+        assert _status(client, rid, bea).json()["requests"] == [{"player_id": ana["player_id"], "player_name": "Ana"}]
+        res = client.post(
+            f"/api/registrations/{rid}/player-partner/answer",
+            json={"token": bea["token"], "player_id": ana["player_id"], "accept": True},
+        )
+        assert res.json()["partner"] == {"name": "Ana", "status": "confirmed", "registered": True}
+        assert _name(client, rid, ana, "Cleo").status_code == 409
+        res = client.post(f"/api/registrations/{rid}/player-partner/remove", json={"token": ana["token"]})
+        assert res.json() == {"partner": None, "requests": []}
+        assert _status(client, rid, bea).json()["partner"]["status"] == "left"
+
+    def test_only_the_tokens_own_player_answers(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        ana, bea, cleo = (_join(client, rid, n) for n in ("Ana", "Bea", "Cleo"))
+        _name(client, rid, ana, "Bea")
+        res = client.post(
+            f"/api/registrations/{rid}/player-partner/answer",
+            json={"token": cleo["token"], "player_id": ana["player_id"], "accept": True},
+        )
+        assert res.status_code == 404
+        assert _status(client, rid, ana).json()["partner"]["status"] == "pending"
+        assert _status(client, rid, bea).json()["requests"]
+
+    def test_token_of_another_lobby_and_passphrase_are_refused(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        other = _lobby(client, auth_headers)
+        ana = _join(client, other, "Ana")
+        assert _status(client, rid, ana).status_code == 401
+        assert _status(client, other, {"token": ana["passphrase"]}).status_code == 401
+        assert _name(client, rid, ana, "Bea").status_code == 401
+
+    def test_alias_works(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        ana = _join(client, rid, "Ana")
+        client.put(f"/api/registrations/{rid}/alias", json={"alias": "pairs"}, headers=auth_headers)
+        assert _name(client, "pairs", ana, "Bea").status_code == 200
+
+    def test_closed_lobby_is_read_only(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        ana = _join(client, rid, "Ana", partner_name="Bea")
+        for change in ({"open": False}, {"open": True, "archived": True}):
+            client.patch(f"/api/registrations/{rid}", json=change, headers=auth_headers)
+            assert _status(client, rid, ana).status_code == 200
+            res = _name(client, rid, ana, "Cleo")
+            assert (res.status_code, res.json()["detail"]) == (400, "Registration is closed")
+
+    def test_placed_player_cannot_change(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        players = [_join(client, rid, n) for n in ("Ana", "Bea", "Cleo", "Dina", "Eva")]
+        res = client.post(
+            f"/api/registrations/{rid}/convert",
+            json={"tournament_type": "group_playoff", "player_names": ["Ana", "Bea", "Dina", "Eva"], "num_groups": 1},
+            headers=auth_headers,
+        )
+        assert res.status_code == 200, res.text
+        res = _name(client, rid, players[0], "Cleo")
+        assert res.json()["detail"] == "You have already been assigned to a tournament"
+        assert _name(client, rid, players[2], "Ana").status_code == 200
+
+    def test_switch_off(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers, partner_signup=False)
+        ana = _join(client, rid, "Ana")
+        for res in (_status(client, rid, ana), _name(client, rid, ana, "Bea")):
+            assert (res.status_code, res.json()["detail"]) == (400, "Partner sign-up is off")
+
+    def test_public_page_shows_no_partner_data(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        _join(client, rid, "Ana", partner_name="Nobody Yet")
+        _join(client, rid, "Bea", partner_name="Ana")
+        res = client.get(f"/api/registrations/{rid}/public")
+        assert [set(r) for r in res.json()["registrants"]] == [{"player_id", "player_name"}] * 2
+        assert "Nobody Yet" not in res.text
+        assert "pending" not in res.text
+
+
+class TestOrganizerRoute:
+    def _put(self, client: TestClient, headers: dict, rid: str, player: dict, partner_id: str | None):
+        return client.put(
+            f"/api/registrations/{rid}/registrant/{player['player_id']}/partner",
+            json={"partner_id": partner_id},
+            headers=headers,
+        )
+
+    def test_pair_and_unpair_without_messages(
+        self, client: TestClient, auth_headers: dict, outbox: dict[str, list]
+    ) -> None:
+        rid = _lobby(client, auth_headers)
+        ana = _join(client, rid, "Ana", email="ana@example.com")
+        bea = _join(client, rid, "Bea", email="bea@example.com")
+        client.patch(f"/api/registrations/{rid}", json={"open": False}, headers=auth_headers)
+        assert self._put(client, auth_headers, rid, ana, bea["player_id"]).status_code == 200
+        assert _admin_partners(client, auth_headers, rid)["Bea"] == ("Ana", "confirmed")
+        assert self._put(client, auth_headers, rid, bea, None).status_code == 200
+        assert _admin_partners(client, auth_headers, rid) == {"Ana": None, "Bea": None}
+        assert outbox["email"] == []
+
+    def test_refusals(self, client: TestClient, auth_headers: dict, alice_headers: dict, bob_headers: dict) -> None:
+        rid = _lobby(client, alice_headers)
+        ana, bea = _join(client, rid, "Ana"), _join(client, rid, "Bea")
+        assert self._put(client, bob_headers, rid, ana, bea["player_id"]).status_code == 403
+        assert self._put(client, {}, rid, ana, bea["player_id"]).status_code == 401
+        assert self._put(client, alice_headers, rid, ana, ana["player_id"]).status_code == 400
+        assert self._put(client, alice_headers, rid, ana, "nobody").status_code == 404
+        assert self._put(client, alice_headers, rid, {"player_id": "nobody"}, bea["player_id"]).status_code == 404
+        client.post(f"/api/registrations/{rid}/collaborators", json={"username": "bob"}, headers=alice_headers)
+        assert self._put(client, bob_headers, rid, ana, bea["player_id"]).status_code == 200
+        client.patch(f"/api/registrations/{rid}", json={"partner_signup": False}, headers=alice_headers)
+        assert self._put(client, alice_headers, rid, ana, None).status_code == 400
