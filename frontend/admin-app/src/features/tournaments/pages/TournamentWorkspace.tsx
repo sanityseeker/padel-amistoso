@@ -73,6 +73,7 @@ import {
   type ScorePayload,
 } from '../../../admin/tournament/scoring';
 import { useRecordScore, useReviewActions } from '../../../admin/tournament/useScoreActions';
+import { useRevealMatch } from '../../outbox/reveal';
 import { useOutboxItems } from '../../outbox/useOutbox';
 import {
   lastMinutes,
@@ -522,6 +523,21 @@ function Workspace({ id }: { id: string }) {
     if (target && scoreLock?.(target)) return;
     setEditing({ id: matchId, purpose: 'record', from: 'list' });
   };
+  useRevealMatch(!!page && (!canEdit || !payments.isPending), (matchId) => {
+    if (!loadedMatches.some((m) => m.id === matchId)) return;
+    setStage('now');
+    // One patch: a second one in the same tick would drop the first.
+    view.patch(
+      {
+        view: firstView,
+        filter: 'all',
+        group: undefined,
+        round: undefined,
+        selectedMatchId: matchId,
+      },
+      { replace: true },
+    );
+  });
   useRegisterWorkspace(
     {
       tid: id,

@@ -9,6 +9,7 @@ import { useFollowedTournament } from '../../shell/followTournament';
 import { InfoHeading } from '../../ui/InfoHeading';
 import { Notice } from '../../ui/Notice';
 import { TV_SESSION_EVENT } from '../tv/useTvPlayer';
+import { revealState } from './reveal';
 import { flush, onOutboxResult } from './send';
 import { busyOf, update, type OutboxItem, type Role } from './store';
 import { unsentScore } from './text';
@@ -37,6 +38,8 @@ function UnsentBanner({ role, items }: { role: Role; items: OutboxItem[] }) {
   const open = toggled ?? decide > 0;
   // A send run takes these states only.
   const sendable = items.some((item) => item.state === 'pending' || item.state === 'rejected');
+  // The explanation is about sending: not for scores that only wait for a decision.
+  const queued = items.some((item) => item.state === 'pending' || item.state === 'login');
   const title = [
     decide === 1 && tx('1 score needs your decision'),
     decide > 1 && tx('Scores that need your decision: {n}', { n: decide }),
@@ -50,11 +53,17 @@ function UnsentBanner({ role, items }: { role: Role; items: OutboxItem[] }) {
       <Notice tone="warning" data-testid="unsent-banner">
         <Stack gap="sm">
           <Group justify="space-between" gap="xs">
-            <InfoHeading title={title} topic={tx('Unsent scores')}>
-              {tx(
-                'The score is sent while this page is open. On iPhone, open the app again when you have a connection.',
-              )}
-            </InfoHeading>
+            {queued ? (
+              <InfoHeading title={title} topic={tx('Unsent scores')}>
+                {tx(
+                  'The score is sent while this page is open. On iPhone, open the app again when you have a connection.',
+                )}
+              </InfoHeading>
+            ) : (
+              <Text size="sm" fw={600}>
+                {title}
+              </Text>
+            )}
             <Group gap="xs">
               <Button
                 size="compact-md"
@@ -93,6 +102,7 @@ function UnsentBanner({ role, items }: { role: Role; items: OutboxItem[] }) {
                     component={Link}
                     size="sm"
                     py={6}
+                    state={revealState(item.matchId)}
                     to={
                       role === 'admin'
                         ? `/admin/t/${item.tid}`

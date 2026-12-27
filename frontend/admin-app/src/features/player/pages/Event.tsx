@@ -27,6 +27,7 @@ import type { PathRound, PlayerMatch } from '../../../player/types';
 import { useEventData, usesCourts } from '../eventData';
 import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
+import { useRevealMatch } from '../../outbox/reveal';
 import { useOutboxItems } from '../../outbox/useOutbox';
 import { HubRoundTimer } from '../../roundtimer/ViewerTimer';
 import { LeagueRoundCard } from '../LeagueRoundCard';
@@ -109,6 +110,11 @@ function EventView({ kind, id }: { kind: string; id: string }) {
     event.token,
     upcoming.map((m) => m.id),
   );
+
+  // Of the sections with score actions, only Later folds.
+  useRevealMatch(!!schedule, (matchId) => {
+    if (schedule?.next.some((m) => m.id === matchId)) openSection('later');
+  });
 
   if (!entry && liveLoading) return <Loading />;
   if (!entry)

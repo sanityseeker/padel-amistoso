@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import {
   adminHeaders,
   createTournament,
@@ -354,6 +354,8 @@ test('a conflict asks for a decision and offers no dead button', async ({
   await expect(banner(page)).toContainText('1 score needs your decision');
   await expect(banner(page)).not.toContainText('not sent yet');
   await expect(sendNow(page)).toHaveCount(0);
+  // Nothing is left to send, so there is nothing to explain about sending.
+  await expect(banner(page).getByRole('button', { name: /^More about/ })).toHaveCount(0);
   // The way to the decision shows without a tap on "Show".
   await banner(page).getByRole('link', { name: 'Open event' }).click();
   await expect(unsent(page)).toContainText('Recorded: 10-14');
@@ -374,6 +376,41 @@ test('a conflict asks for a decision and offers no dead button', async ({
   await expect.poll(serverScore(request, second.id)).toEqual([12, 12]);
   await expect(banner(page)).not.toContainText('not sent yet');
   await expect(sendNow(page)).toHaveCount(0);
+});
+
+/** "Open event" of the only item in the banner. */
+async function openEvent(page: Page) {
+  const show = banner(page).getByRole('button', { name: 'Show' });
+  await show.click();
+  await banner(page).getByRole('link', { name: 'Open event' }).click();
+}
+
+test('"Open event" on the open event brings a hidden match back', async ({ page, request }) => {
+  const { id, match } = await workspace(page, request, 'Outbox reveal');
+  const recorded = await request.post(`/api/tournaments/${id}/mex/record`, {
+    headers: await adminHeaders(request),
+    data: { match_id: match.id, score1: 10, score2: 14 },
+  });
+  expect(recorded.ok()).toBeTruthy();
+  await page.reload();
+  await page.route(RECORD, (route) => route.abort());
+  const filter = (name: string) => page.locator('label', { hasText: new RegExp(`^${name}$`) });
+  await filter('All matches').click();
+  await page.getByRole('button', { name: /^Edit score:/ }).click();
+  await page.getByTestId('score-1').fill('15');
+  await page.getByRole('button', { name: 'Save score' }).click();
+  await expect(unsent(page)).toBeVisible();
+  // "To play" is the plain address of the event, and it hides a finished match.
+  await filter('To play').click();
+  await expect(unsent(page)).toHaveCount(0);
+  await expect(banner(page).getByRole('button', { name: /^More about/ })).toBeVisible();
+  await openEvent(page);
+  await expect(unsent(page)).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
+  // The same from another tab.
+  await playersTab(page);
+  await openEvent(page);
+  await expect(unsent(page)).toBeVisible();
 });
 
 // ---- Players ------------------------------------------------------------------------------------
@@ -402,10 +439,18 @@ async function playersOf(request: APIRequestContext, name: string) {
 /** Signs in to the Player Hub as the first player of the match and opens the event page. */
 async function eventPage(page: Page, request: APIRequestContext, name: string) {
   const setup = await playersOf(request, name);
+  await signIn(page, request, setup.me);
+  await page.goto(`/player/matches/tournament/${setup.id}`);
+  await expect(page.getByRole('button', { name: 'Enter score' })).toBeVisible();
+  return setup;
+}
+
+/** Makes a Player Hub profile for a player and signs in with it. */
+async function signIn(page: Page, request: APIRequestContext, player: Secret) {
   const created = await request.post('/api/player-profile', {
     data: {
-      participant_passphrase: setup.me.passphrase,
-      name: setup.me.name,
+      participant_passphrase: player.passphrase,
+      name: player.name,
       email: `outbox-${stamp()}@example.com`,
     },
   });
@@ -416,13 +461,10 @@ async function eventPage(page: Page, request: APIRequestContext, name: string) {
   );
   await page.goto(`/player#token=${encodeURIComponent(session.access_token)}`);
   await hubLoaded;
-  await page.goto(`/player/matches/tournament/${setup.id}`);
-  await expect(page.getByRole('button', { name: 'Enter score' })).toBeVisible();
-  return setup;
 }
 
-async function playerScore(page: Page, a: number, b: number) {
-  await page.getByRole('button', { name: 'Enter score' }).click();
+async function playerScore(page: Page, a: number, b: number, within: Page | Locator = page) {
+  await within.getByRole('button', { name: 'Enter score' }).first().click();
   const sheet = page.getByRole('dialog', { name: 'Submit your score' });
   await sheet.getByLabel(/^First side/).fill(String(a));
   await sheet.getByLabel(/^Second side/).fill(String(b));
@@ -559,6 +601,35 @@ test('a final score in between stays on the event page with the way out', async 
   await unsent(page).getByRole('button', { name: 'Keep the recorded score' }).click();
   await expect(unsent(page)).toHaveCount(0);
   expect(await serverScore(request, id)()).toEqual([9, 15]);
+});
+
+test('"Open event" opens the folded section that holds the match', async ({ page, request }) => {
+  // Four matches on two courts: a player whose match waits for a court finds it under "Later".
+  const players = Array.from({ length: 16 }, (_, i) => `Player ${i + 1}`);
+  const { id } = await createTournament(request, 'gp', `Outbox later ${stamp()}`, {
+    player_names: players,
+  });
+  await patchTvSettings(request, id, { allow_player_scoring: true });
+  const headers = await adminHeaders(request);
+  const secrets = (
+    await (await request.get(`/api/tournaments/${id}/player-secrets`, { headers })).json()
+  ).players as Record<string, Secret>;
+  const groups = (await (await request.get(`/api/tournaments/${id}/gp/groups`)).json()) as {
+    matches: Record<string, (Match & { on_court: boolean })[]>;
+  };
+  const queued = Object.values(groups.matches)
+    .flat()
+    .find((m) => !m.on_court)!;
+  await signIn(page, request, secrets[queued.team1_ids[0]!]!);
+  await page.route('**/gp/record-group', (route) => route.abort());
+  await page.goto(`/player/matches/tournament/${id}`);
+  const later = page.getByTestId('event-later');
+  await playerScore(page, 6, 3, later);
+  await expect(unsent(page)).toBeVisible();
+  await later.getByRole('button', { name: 'Later' }).click();
+  await openEvent(page);
+  await expect(unsent(page)).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
 });
 
 test('a Wi-Fi login page is not taken for success', async ({ page, request }) => {
