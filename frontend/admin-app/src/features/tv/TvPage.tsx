@@ -178,9 +178,11 @@ function Tv({ slug }: { slug: string }) {
   const closeCard = useCallback(() => setCard(null), []);
   const countdown = useCountdown(live.dataUpdatedAt, mode);
 
-  if (resolved.error || metaQuery.error) {
-    const error = (resolved.error ?? metaQuery.error) as Error;
-    if (error instanceof ApiError && error.status === 404) {
+  const failed = (resolved.error ?? metaQuery.error) as Error | null;
+  const gone = failed instanceof ApiError && failed.status === 404;
+  // A failed refetch keeps the board; only a missing tournament replaces it.
+  if (failed && (gone || !meta)) {
+    if (gone) {
       const to = new URLSearchParams({
         m: tx(
           'Tournament data not found. The link may be wrong or the tournament may have been deleted.',
@@ -191,7 +193,7 @@ function Tv({ slug }: { slug: string }) {
     }
     return (
       <Box p="md" maw={720} mx="auto">
-        <ErrorState error={error} retry={() => void metaQuery.refetch()} />
+        <ErrorState error={failed} retry={() => void metaQuery.refetch()} />
       </Box>
     );
   }

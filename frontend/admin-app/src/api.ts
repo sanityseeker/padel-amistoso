@@ -1,4 +1,5 @@
 import { t, localeTag } from './i18n';
+import { request } from './network';
 import type {
   LeagueConfig,
   LeagueDraftResponse,
@@ -23,7 +24,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (options.body) headers.set('Content-Type', 'application/json');
-  const response = await fetch(`/api${path}`, { ...options, headers });
+  const response = await request(`/api${path}`, { ...options, headers });
   const body = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     const detail = (body as { detail?: unknown } | null)?.detail;
@@ -76,7 +77,7 @@ export async function upload<T>(path: string, form: FormData, method = 'PUT'): P
   const headers = new Headers();
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(`/api${path}`, { method, body: form, headers });
+  const response = await request(`/api${path}`, { method, body: form, headers });
   const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new Event('auth-expired'));

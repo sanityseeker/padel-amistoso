@@ -4,7 +4,8 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { DEMO_PASSPHRASE_KEY, useAuth } from '../auth';
 import { CopyField } from '../ui';
 import { t as tx, useLocale, localeTag } from '../i18n';
-import { Loading } from '../components';
+import { ErrorState, Loading } from '../components';
+import { NetworkError } from '../network';
 import { useOpenItemsSync } from '../features/switcher/useOpenItemsSync';
 import { AdminLogin } from './AdminLogin';
 import { Notice } from '../ui/Notice';
@@ -73,16 +74,27 @@ function DemoBanner({
 // the URL is kept, so a deep link (/admin/t/<id>) resumes right after sign-in. Navigation
 // (dock, tabs, switcher) belongs to the app shell; this renders the page body only.
 export function AdminGate() {
-  const { user, loading, hasToken, validate } = useAuth();
+  const { user, loading, hasToken, unreachable, validate } = useAuth();
   const { search } = useLocation();
   useEffect(() => {
     if (hasToken && !user) validate();
   }, [hasToken, user, validate]);
+  useEffect(() => {
+    if (!unreachable || user) return;
+    window.addEventListener('online', validate);
+    return () => window.removeEventListener('online', validate);
+  }, [unreachable, user, validate]);
   // Emailed links land on /admin?invite_token=...; the account pages read and strip the token.
   const params = new URLSearchParams(search);
   if (params.has('reset_token')) return <Navigate to={`/admin/account/reset${search}`} replace />;
   if (params.has('invite_token')) return <Navigate to={`/admin/account/invite${search}`} replace />;
   if (loading) return <Loading />;
+  if (!user && unreachable)
+    return (
+      <Box maw={720} mx="auto" p="md">
+        <ErrorState error={new NetworkError()} retry={validate} />
+      </Box>
+    );
   if (!user) return <AdminLogin />;
   return (
     <>

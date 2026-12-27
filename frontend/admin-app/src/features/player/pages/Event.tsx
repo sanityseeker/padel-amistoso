@@ -256,7 +256,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
     </HubSection>
   );
   // Exactly one banner, most important first.
-  const readOnly = !entry.auto_login_token || !!event.tokenError;
+  const readOnly = !entry.auto_login_token || (!!event.tokenError && !event.token);
   const banner = !data
     ? null
     : data.finished && !data.withdrawn

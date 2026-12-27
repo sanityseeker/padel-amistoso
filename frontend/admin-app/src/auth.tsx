@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, TOKEN_KEY, write } from './api';
+import { api, ApiError, TOKEN_KEY, write } from './api';
+import { NetworkError } from './network';
 import { hasAdminToken } from './shell/env';
 import type { User } from './types';
 interface Auth {
@@ -20,6 +21,8 @@ interface Auth {
   username: string;
   /** A stored token is being checked (only happens on /admin routes). */
   loading: boolean;
+  /** The stored token could not be checked (no connection). It is kept. */
+  unreachable: boolean;
   /** Validate the stored token with /auth/me. Called by the admin gate, never at boot. */
   validate: () => void;
   login: (username: string, password: string) => Promise<void>;
@@ -44,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [hasToken, setHasToken] = useState(hasAdminToken);
   const [checked, setChecked] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
   const [username, setUsername] = useState(storedUsername);
   const client = useQueryClient();
   // Only admin data is dropped: a Player Hub session in the same runtime keeps its cache.
@@ -58,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setHasToken(false);
     setUsername('');
     setChecked(true);
+    setUnreachable(false);
     clearAdminData();
   }, [clearAdminData]);
   // The token is validated lazily by the admin gate. A stored token that an admin
@@ -73,10 +78,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setHasToken(true);
     api<User>('/auth/me')
       .then((profile) => {
+        // A 200 that is no profile (a Wi-Fi login page) proves nothing about the token.
+        if (!profile?.username) throw new NetworkError();
         setUser(profile);
         setUsername(profile.username);
+        setUnreachable(false);
       })
-      .catch(logout)
+      // Only the server can say that the login is over. Anything else keeps it.
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) logout();
+        else setUnreachable(true);
+      })
       .finally(() => setChecked(true));
   }, [logout]);
   useEffect(() => {
@@ -90,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setHasToken(Boolean(event.newValue));
       setUsername(storedUsername());
       setChecked(!event.newValue);
+      setUnreachable(false);
     };
     window.addEventListener('auth-expired', expired);
     window.addEventListener('storage', changed);
@@ -154,8 +167,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const loading = hasToken && !user && !checked;
   const value = useMemo(
-    () => ({ user, hasToken, username, loading, validate, login, startDemo, setProfile, logout }),
-    [user, hasToken, username, loading, validate, login, startDemo, setProfile, logout],
+    () => ({
+      user,
+      hasToken,
+      username,
+      loading,
+      unreachable,
+      validate,
+      login,
+      startDemo,
+      setProfile,
+      logout,
+    }),
+    [
+      user,
+      hasToken,
+      username,
+      loading,
+      unreachable,
+      validate,
+      login,
+      startDemo,
+      setProfile,
+      logout,
+    ],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
