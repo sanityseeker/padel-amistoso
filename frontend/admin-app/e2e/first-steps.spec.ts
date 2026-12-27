@@ -131,7 +131,7 @@ test('the empty hub offers the demo site when one is configured', async ({ page 
 });
 
 test.describe('demo instance', () => {
-  test.use({ baseURL: 'http://127.0.0.1:8012' });
+  test.use({ baseURL: `http://127.0.0.1:${Number(process.env.AMISTOSO_E2E_PORT ?? 8011) + 1}` });
 
   test('an empty sandbox shows the steps and can fill in example names', async ({ page }) => {
     await page.goto('/admin');
