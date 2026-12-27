@@ -1,0 +1,97 @@
+// What `/pozo/status` adds to a tournament status, and the pure rules of the organizer screens.
+import { useEffect, useState } from 'react';
+import { t as tx } from '../../i18n';
+import type { Match, Score, Standing, TournamentStatus } from '../../types';
+
+export type Move = 'up' | 'down' | 'stay' | 'new' | 'back';
+
+export interface PlayerRound {
+  position: number;
+  from_position: number | null;
+  /** `null` in round 1. */
+  move: Move | null;
+  partner_id: string | null;
+  new_partner: boolean;
+}
+
+export interface PathStep {
+  round: number;
+  /** `null`: rested. */
+  position: number | null;
+  result: 'win' | 'loss' | 'rest' | null;
+  partner: string | null;
+  score: Score | null;
+  walkover: boolean;
+}
+
+export interface LadderRow extends Standing {
+  /** The court the last result leads to; `null` while resting. */
+  position: number | null;
+  path: PathStep[];
+}
+
+export interface PozoStatus extends TournamentStatus {
+  current_round: number;
+  num_rounds: number;
+  rounds_ended: boolean;
+  can_undo_round: boolean;
+  time_limit_minutes: number | null;
+  started_at: number | null;
+  time_left_seconds: number | null;
+  end_due: boolean;
+  unit: 'games' | 'points';
+  team_mode: boolean;
+  shuffle_every: number;
+  round_shuffled: boolean;
+  next_round_shuffled: boolean;
+  next_shuffle_round: number | null;
+  round_players: Record<string, PlayerRound>;
+  resting: string[];
+  return_position: number | null;
+  leaderboard: LadderRow[];
+}
+
+export const asPozo = (status: TournamentStatus) => status as PozoStatus;
+
+/** A ladder match of `/pozo/matches`: 1 = top court. */
+export type LadderMatch = Match & { position?: number };
+
+export const MAX_ROUNDS = 100;
+
+/** Names of the entries (players or teams) of a status, those who left included. */
+export function entryNames(status: PozoStatus): Map<string, string> {
+  return new Map(status.leaderboard.map((r) => [r.player_id, r.player]));
+}
+
+/** Who rests in a round: the server's list for the current one, the paths for an earlier one. */
+export function restingIn(status: PozoStatus, round: number): string[] {
+  if (round === status.current_round) return status.resting;
+  return status.leaderboard
+    .filter((r) => r.path.some((step) => step.round === round && step.result === 'rest'))
+    .map((r) => r.player_id);
+}
+
+/**
+ * Seconds of the total time that are left, counted on this device from the moment the status was
+ * fetched. `null` without a limit or before the start.
+ */
+export function useTimeLeft(seconds: number | null | undefined, fetchedAt: number | undefined) {
+  const deadline = seconds == null || !fetchedAt ? null : fetchedAt + seconds * 1000;
+  const left = () =>
+    deadline == null ? null : Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  const [value, setValue] = useState(left);
+  useEffect(() => {
+    setValue(left());
+    if (deadline == null) return;
+    const interval = window.setInterval(() => setValue(left()), 1000);
+    return () => window.clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deadline]);
+  return value;
+}
+
+/** A server message in the reader's language; the one with a number is put together here. */
+export function serverMessage(message: string): string {
+  const open = /^(\d+) matches still to play$/.exec(message);
+  return open ? tx('{n} matches still to play', { n: Number(open[1]) }) : tx(message);
+}

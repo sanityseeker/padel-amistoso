@@ -26,6 +26,8 @@ export type Ctx =
 
 export interface TournamentPageData {
   type: Tournament['type'];
+  /** When the server sent this, on the device's clock (countdowns start from it). */
+  fetchedAt?: number;
   prefix: TournamentPrefix;
   /** The caller's rights on this tournament (booleans from the server, never the owner's name). */
   access: { canEdit: boolean; isOwnerOrAdmin: boolean };
@@ -143,6 +145,7 @@ export type ScoreError =
   | { code: 'shape'; n: number }
   | { code: 'extra' }
   | { code: 'sum'; target: number }
+  | { code: 'level' }
   | { code: 'empty' };
 
 /** League match format: strict set shapes (6-4, 7-5, 7-6 for 6-game sets) in a best-of-1 or best-of-3 match. */
@@ -197,8 +200,10 @@ function validateMatchShape(
   return Math.max(won1, won2) < need ? { code: 'winner' } : null;
 }
 
-export function validatePoints(boxes: SetRow, target: number): ScoreError | null {
+/** `noLevel`: a Pozo ladder match cannot end level. */
+export function validatePoints(boxes: SetRow, target: number, noLevel = false): ScoreError | null {
   if (boxes[0] === '' || boxes[1] === '') return { code: 'empty' };
+  if (noLevel && Number(boxes[0]) === Number(boxes[1])) return { code: 'level' };
   if (target > 0 && Number(boxes[0]) + Number(boxes[1]) !== target) return { code: 'sum', target };
   return null;
 }
@@ -262,6 +267,7 @@ export function optimisticMatch(match: Match, payload: ScorePayload): Match {
     status: 'completed',
     score,
     sets: payload.kind === 'sets' ? payload.sets : null,
+    walkover: false,
     scored_by: null,
     score_confirmed: true,
     disputed: false,

@@ -281,6 +281,7 @@ async def pozo_status(tid: str, user: User | None = Depends(get_current_user_opt
         "shuffle_every": t.shuffle_every,
         "round_shuffled": info.shuffled,
         "next_round_shuffled": info.next_round_shuffled,
+        "next_shuffle_round": t.upcoming_shuffle_round(),
         "round_players": {} if hidden else {pid: p.model_dump() for pid, p in info.players.items()},
         "resting": [] if hidden else info.resting,
         "return_position": None if hidden else info.return_position,

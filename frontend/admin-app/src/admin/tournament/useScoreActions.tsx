@@ -2,6 +2,7 @@ import { Button, Group, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { t as tx } from '../../i18n';
+import { offerRedraw } from '../../features/pozo/redraw';
 import { write } from '../../api';
 import { useAuth } from '../../auth';
 import { expectedOf, submitScore } from '../../features/outbox/send';
@@ -114,7 +115,12 @@ export function useRecordScore(tid: string, ctx: Ctx) {
       const undo = async () => {
         notifications.hide(id);
         try {
-          if (hadScore && before) await send(match.id, before);
+          // Only Pozo lets a walkover be replaced; its marker must not come back as a score.
+          if (match.walkover && match.score)
+            await write(`/tournaments/${tid}/pozo/matches/${match.id}/walkover`, {
+              winner: match.score[0] > match.score[1] ? 1 : 2,
+            });
+          else if (hadScore && before) await send(match.id, before);
           else await write(`/tournaments/${tid}/matches/${match.id}/clear`);
           notifications.show({ message: tx('Score restored'), color: 'gray' });
         } catch (e) {
@@ -151,22 +157,26 @@ export function useReviewActions(tid: string) {
   const base = `/tournaments/${tid}/matches`;
   const run = useMutation({
     networkMode: 'always',
-    mutationFn: ({ path, body }: { path: string; body?: unknown }) => write(path, body),
-    onSuccess: () => notifications.show({ message: tx('Done'), color: 'green' }),
+    mutationFn: ({ path, body }: { path: string; body?: unknown; matchId: string }) =>
+      write<{ next_round_can_be_redrawn?: boolean }>(path, body),
+    onSuccess: (reply, { matchId }) => {
+      if (reply?.next_round_can_be_redrawn) offerRedraw(tid, matchId);
+      notifications.show({ message: tx('Done'), color: 'green' });
+    },
     onError: fail,
     onSettled: refresh,
   });
   return {
     pending: run.isPending,
     resolve: async (m: Match, body: ResolveDisputeBody): Promise<void> => {
-      await run.mutateAsync({ path: `${base}/${m.id}/resolve-dispute`, body });
+      await run.mutateAsync({ path: `${base}/${m.id}/resolve-dispute`, body, matchId: m.id });
     },
-    approve: (m: Match) => run.mutate({ path: `${base}/${m.id}/approve-review` }),
-    reject: (m: Match) => run.mutate({ path: `${base}/${m.id}/reject-review` }),
-    clear: (m: Match) => run.mutate({ path: `${base}/${m.id}/clear` }),
+    approve: (m: Match) => run.mutate({ path: `${base}/${m.id}/approve-review`, matchId: m.id }),
+    reject: (m: Match) => run.mutate({ path: `${base}/${m.id}/reject-review`, matchId: m.id }),
+    clear: (m: Match) => run.mutate({ path: `${base}/${m.id}/clear`, matchId: m.id }),
     record: (m: Match, ctx: Ctx, payload: ScorePayload) => {
       const { path, body } = recordRequest(tid, ctx, m.id, payload);
-      run.mutate({ path, body });
+      run.mutate({ path, body, matchId: m.id });
     },
   };
 }

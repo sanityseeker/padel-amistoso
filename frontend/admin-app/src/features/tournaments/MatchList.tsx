@@ -25,7 +25,11 @@ export function MatchListFrame({ children, testId }: { children: ReactNode; test
   );
 }
 
-type QuickProps = { totalPoints: number; onSave: (match: Match, payload: ScorePayload) => void };
+export type QuickProps = {
+  totalPoints: number;
+  onSave: (match: Match, payload: ScorePayload) => void;
+  noLevel?: boolean;
+};
 
 // Admin match centre. A row whose editor is open shows `renderEditor(match)` in place of its action.
 // Rows are memoized: a live refresh keeps unchanged match objects (React Query's structural sharing),

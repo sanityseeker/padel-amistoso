@@ -88,13 +88,19 @@ export function AdminScoreEntry(
     total: pointsTarget(match, ctx, totalPoints),
     decider: matchDecider(match, settings),
     shape: setsOnly(ctx) ? shape : undefined,
+    noLevel: ctx === 'pozo',
   };
   return (
     <ScoreEntry
       names={[match.team1.join(' & '), match.team2.join(' & ')]}
       meta={[formatRoundLabel(match.round_label), match.court].filter(Boolean).join(' · ')}
       rules={rules}
-      initial={resolve ? null : (unsent?.payload ?? scorePayloadOf(match.score, match.sets))}
+      // The score of a walkover is only a marker: a correction starts empty.
+      initial={
+        resolve || match.walkover
+          ? null
+          : (unsent?.payload ?? scorePayloadOf(match.score, match.sets))
+      }
       initialMode={!resolve && unsent ? unsent.payload.kind : initialMode(props)}
       surface={surface}
       submitLabel={resolve ? tx('Resolve dispute') : tx('Save score')}

@@ -99,6 +99,14 @@ def is_shuffle_round(shuffled: Sequence[bool], shuffle_every: int) -> bool:
     return number > 1 and shuffle_every > 0 and number - last >= shuffle_every
 
 
+def next_shuffle_round(shuffled: Sequence[bool], shuffle_every: int) -> int | None:
+    """Number of the first round not drawn yet that changes partners; ``None`` with interval 0."""
+    if shuffle_every <= 0:
+        return None
+    last = next((i + 1 for i in range(len(shuffled) - 1, -1, -1) if shuffled[i]), 1)
+    return max(len(shuffled) + 1, last + shuffle_every)
+
+
 def rest_counts(rounds: Sequence[LadderRound]) -> dict[str, int]:
     """Rounds rested by each entry that has rested."""
     counts: dict[str, int] = {}

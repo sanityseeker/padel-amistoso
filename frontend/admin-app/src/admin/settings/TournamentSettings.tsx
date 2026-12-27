@@ -9,6 +9,8 @@ import { PairingBalance, WalkoverWinSwitch } from '../../features/mexicano/Mexic
 import { DialogEscapeLock } from '../../features/mexicano/FindSetup';
 import { Notice, Section, SectionHelp } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
+import { LadderSettings } from '../../features/pozo/LadderSettings';
+import { asPozo } from '../../features/pozo/model';
 import type { TournamentPrefix } from '../tournament/query';
 import { AliasEditor } from './AliasEditor';
 import { Collaborators } from './Collaborators';
@@ -86,9 +88,11 @@ export function TournamentSettings({
       label:
         status.mode === 'league'
           ? tx('Pairing')
-          : prefix === 'mex'
-            ? tx('Courts and pairing')
-            : tx('Courts'),
+          : prefix === 'pozo' && status.phase === 'rounds'
+            ? tx('Courts and rounds')
+            : prefix === 'mex'
+              ? tx('Courts and pairing')
+              : tx('Courts'),
     },
     { value: 'communicate', label: tx('Notifications') },
     { value: 'payments', label: tx('Payments') },
@@ -239,6 +243,9 @@ export function TournamentSettings({
             </Tabs.Panel>
             <Tabs.Panel flex={1} miw={0} value="courts">
               <Stack gap="md">
+                {prefix === 'pozo' && status.phase === 'rounds' && (
+                  <LadderSettings tid={id} status={asPozo(status)} />
+                )}
                 {/* A league has no courts (PATCH /mex/courts is refused). */}
                 {status.mode !== 'league' && (
                   <CourtsSection tid={id} prefix={prefix} status={status} />

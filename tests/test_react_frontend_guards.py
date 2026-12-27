@@ -187,3 +187,34 @@ def test_outbox_conflict_texts_match_the_server_and_the_catalogs() -> None:
         assert f'"{text}"' in helpers
         for locale in ("es", "ru"):
             assert text in json.loads((SRC / "locales" / f"{locale}.json").read_text())
+
+
+def test_pozo_server_messages_are_translated() -> None:
+    # A refusal of the engine or the routes is shown to the organizer by its exact English text.
+    import ast
+    import json
+
+    root = SRC.parents[2]
+    files = [
+        *sorted((root / "backend" / "tournaments" / "pozo").glob("*.py")),
+        root / "backend" / "tournaments" / "rounds_playoffs.py",
+        root / "backend" / "api" / "routes_pozo.py",
+        root / "backend" / "api" / "routes_round_timer.py",
+    ]
+    raised = {"ValueError", "RuntimeError", "MatchClearBlocked", "WithdrawalBlocked", "HTTPException"}
+    texts: set[str] = set()
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) in raised:
+                texts |= {a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)}
+    assert "A match cannot end level. Play a golden point." in texts
+    # Built with f-strings in the engine; the open matches are counted by the client (`serverMessage`).
+    texts |= {
+        "1 match still to play",
+        "{n} matches still to play",
+        "End Pozo first before starting play-offs",
+        "Use remove player during the Pozo rounds",
+    }
+    for locale in ("es", "ru"):
+        catalog = json.loads((SRC / "locales" / f"{locale}.json").read_text())
+        assert sorted(texts - catalog.keys()) == []

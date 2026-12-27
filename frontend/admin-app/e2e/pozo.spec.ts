@@ -1,0 +1,465 @@
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { adminHeaders, chooseLanguage, expectFooter, openTournament } from './helpers';
+
+// The organizer's ladder: a Pozo run from a phone, courtside.
+
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1280, height: 900 };
+const NAMES = ['Ana', 'Beto', 'Carla', 'Diego', 'Elena', 'Fabio', 'Gala', 'Hugo', 'Ines'];
+const stamp = () => `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+interface Match {
+  id: string;
+  position: number;
+  round_number: number;
+  team1: string[];
+  team2: string[];
+  team1_ids: string[];
+  team2_ids: string[];
+  score: [number, number] | null;
+}
+
+async function createPozo(request: APIRequestContext, label: string, extra: object = {}) {
+  const headers = await adminHeaders(request);
+  const name = `${label} ${stamp()}`;
+  const created = await request.post('/api/tournaments/pozo', {
+    headers,
+    data: {
+      name,
+      player_names: NAMES.slice(0, 8),
+      court_names: ['Court 1', 'Court 2'],
+      num_rounds: 3,
+      ...extra,
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  return { id: (await created.json()).id as string, name, headers };
+}
+
+const status = async (request: APIRequestContext, id: string) =>
+  (await request.get(`/api/tournaments/${id}/pozo/status`)).json();
+const currentMatches = async (request: APIRequestContext, id: string) =>
+  (await (await request.get(`/api/tournaments/${id}/pozo/matches`)).json())
+    .current_matches as Match[];
+const post = async (request: APIRequestContext, id: string, path: string, data: object = {}) => {
+  const r = await request.post(`/api/tournaments/${id}/pozo/${path}`, {
+    headers: await adminHeaders(request),
+    data,
+  });
+  expect(r.ok(), `${path}: ${await r.text()}`).toBeTruthy();
+};
+const draw = (request: APIRequestContext, id: string, current: number) =>
+  post(request, id, 'next-round', { expected_round: current });
+async function scoreAll(request: APIRequestContext, id: string, score: [number, number] = [4, 2]) {
+  for (const m of await currentMatches(request, id))
+    await post(request, id, 'record', { match_id: m.id, score1: score[0], score2: score[1] });
+}
+
+const court = (page: Page, position: number) =>
+  page.locator(`[data-testid="match-row"][data-position="${position}"]`);
+const actionBar = (page: Page) => page.getByTestId('action-bar');
+const next = (page: Page, name: string) =>
+  actionBar(page).getByRole('button', { name, exact: true });
+const toast = (page: Page, text: string | RegExp) =>
+  page.getByRole('alert').filter({ hasText: text }).last();
+const dialog = (page: Page) => page.getByRole('dialog');
+const noSideScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+async function score(page: Page, position: number, a: number, b: number) {
+  await court(page, position)
+    .getByRole('button', { name: /^(Record|Edit) score/ })
+    .click();
+  await dialog(page).getByTestId('score-1').fill(String(a));
+  await dialog(page).getByTestId('score-2').fill(String(b));
+  await dialog(page).getByRole('button', { name: 'Save score', exact: true }).click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+async function quickScore(page: Page, position: number, a: number, b: number) {
+  await court(page, position).getByTestId('quick-score-1').fill(String(a));
+  await court(page, position).getByTestId('quick-score-2').fill(String(b));
+  await court(page, position).getByTestId('quick-score-save').click();
+}
+
+async function menu(page: Page, item: string | RegExp) {
+  await page.getByRole('button', { name: 'Workspace menu' }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+const showRound = (page: Page, round: number) =>
+  page.getByRole('radiogroup', { name: 'Round' }).getByText(`R${round}`, { exact: true }).click();
+
+test('a whole Pozo from a phone: draw, scores, undo, redraw, walkover, late player, finish', async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Phone ladder', {
+    player_names: NAMES,
+    round_timer_minutes: 10,
+  });
+  await openTournament(page, id, name);
+
+  await expect(page.getByText('The first round draws the players at random.')).toBeVisible();
+  await next(page, 'Start first round').click();
+  await expect(court(page, 1)).toContainText('Top court');
+  await expect(court(page, 2)).toContainText('Court 2');
+  await expect(page.getByTestId('resting')).toContainText('(next: court 2)');
+  await expect(court(page, 1)).toBeInViewport();
+
+  // The timer starts from here and leaves the courts on the first screen.
+  const timer = page.getByTestId('round-timer');
+  await expect(timer).toHaveAttribute('data-state', 'ready');
+  await timer.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(timer).toHaveAttribute('data-state', 'running');
+  await expect(court(page, 1)).toBeInViewport({ ratio: 1 });
+
+  await expect(next(page, 'Next round')).toBeDisabled();
+  await expect(page.getByTestId('next-step-reason')).toHaveText('2 matches still to play');
+  // A level score is refused at the field.
+  await court(page, 1)
+    .getByRole('button', { name: /^Record score/ })
+    .click();
+  await dialog(page).getByTestId('score-1').fill('3');
+  await expect(dialog(page).getByTestId('score-2')).toHaveValue('');
+  await dialog(page).getByTestId('score-2').fill('3');
+  await dialog(page).getByRole('button', { name: 'Save score', exact: true }).click();
+  await expect(dialog(page).getByRole('alert')).toHaveText(
+    'A match cannot end level. Play a golden point.',
+  );
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+
+  await score(page, 1, 4, 2);
+  await expect(page.getByTestId('next-step-reason')).toHaveText('1 match still to play');
+  await score(page, 2, 5, 1);
+
+  await next(page, 'Next round').click();
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(2);
+  await toast(page, 'Round 2 drawn').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(1);
+  await next(page, 'Next round').click();
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(2);
+  await expect(page.getByText('New partners this round')).toBeVisible();
+  await expect(
+    court(page, 1)
+      .getByText(/moved up|stayed/)
+      .first(),
+  ).toBeAttached();
+
+  // The other side won court 1 of round 1: round 2 can be drawn again from that result.
+  await showRound(page, 1);
+  await expect(page.getByTestId('round-timer')).toHaveCount(0);
+  const losers = (await court(page, 1).getByTestId('court-team-2').innerText()).split(/\n/)[0]!;
+  await score(page, 1, 2, 4);
+  await page.getByRole('button', { name: 'Draw round 2 again' }).click();
+  await expect(page.getByTestId('redraw-offer')).toHaveCount(0);
+  await showRound(page, 2);
+  await expect(court(page, 1)).toContainText(losers.trim());
+
+  // One side did not finish.
+  await court(page, 2)
+    .getByRole('button', { name: /^Match options/ })
+    .click();
+  await page
+    .getByRole('menuitem', { name: /^Win for/ })
+    .first()
+    .click();
+  await expect(court(page, 2)).toContainText('W/O');
+
+  // A late player waits with the resting ones.
+  await page.getByRole('tab', { name: 'Players' }).click();
+  await page.getByRole('button', { name: 'Add player' }).click();
+  await dialog(page).getByLabel('Player name').fill('Zoe Late');
+  await dialog(page).getByRole('button', { name: 'Add player' }).click();
+  await dialog(page).getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('tab', { name: 'Courts' }).click();
+  await expect(page.getByTestId('resting')).toContainText('Zoe Late');
+
+  await score(page, 1, 6, 3);
+  await next(page, 'Next round').click();
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(3);
+  await expect(court(page, 1)).not.toContainText('W/O');
+  await score(page, 1, 4, 1);
+  await score(page, 2, 4, 3);
+
+  // The last round: the main button ends the rounds, one more round waits in the menu.
+  await next(page, 'End rounds').click();
+  await expect(next(page, 'Finish tournament')).toBeVisible();
+  await menu(page, 'Undo end of rounds');
+  await expect(next(page, 'End rounds')).toBeVisible();
+  await menu(page, 'One more round');
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(4);
+  expect((await status(request, id)).num_rounds).toBe(4);
+  // Undo of that draw takes the extra round back too.
+  await toast(page, 'Round 4 drawn').getByRole('button', { name: 'Undo' }).click();
+  await expect
+    .poll(async () => {
+      const s = await status(request, id);
+      return [s.current_round, s.num_rounds];
+    })
+    .toEqual([3, 3]);
+  await next(page, 'End rounds').click();
+
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  const rows = page.getByTestId('ladder-row');
+  await expect(rows).toHaveCount(10);
+  // Partners share a place.
+  await expect(rows.nth(0).locator('td').first()).toHaveText('1');
+  await expect(rows.nth(1).locator('td').first()).toHaveText('1');
+  await expect(rows.nth(0).getByTestId('court-path')).toContainText('›');
+  expect(await noSideScroll(page)).toBe(true);
+  await page.getByRole('tab', { name: 'Courts' }).click();
+
+  await next(page, 'Finish tournament').click();
+  await dialog(page).getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(async () => (await status(request, id)).phase).toBe('finished');
+  await expect(page.getByTestId('phase-note')).toContainText('finished from the standings');
+  await expectFooter(page);
+  expect(errors).toEqual([]);
+});
+
+test('the interval of two rounds is announced one round ahead', async ({ page, request }) => {
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Interval', { shuffle_every: 2, num_rounds: 5 });
+  await openTournament(page, id, name);
+  await next(page, 'Start first round').click();
+  const announced = page.getByText('New partners in the next round');
+  const now = page.getByText('New partners this round');
+  await expect(page.getByTestId('next-shuffle')).toHaveText('Partners change again in round 3');
+  await scoreAll(request, id);
+  await next(page, 'Next round').click();
+  await expect(announced).toBeVisible();
+  await expect(now).toHaveCount(0);
+  await scoreAll(request, id);
+  await next(page, 'Next round').click();
+  await expect(now).toBeVisible();
+  await expect(page.getByTestId('next-shuffle')).toHaveText('Partners change again in round 5');
+  // The menu takes back a round that has no result.
+  await menu(page, 'Undo round 3');
+  await expect(announced).toBeVisible();
+});
+
+test('when the total time is up the main button ends the rounds', async ({ page, request }) => {
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Time up', {
+    num_rounds: 0,
+    time_limit_minutes: 15,
+  });
+  await draw(request, id, 0);
+  await scoreAll(request, id);
+  await page.clock.install();
+  await openTournament(page, id, name);
+  await expect(page.getByTestId('time-left')).toHaveText('Time left: 15 min');
+  await expect(next(page, 'Next round')).toBeEnabled();
+  await page.clock.fastForward('16:00');
+  await expect(page.getByTestId('time-left')).toHaveText('The total time is up');
+  await expect(next(page, 'End rounds')).toBeVisible();
+  await menu(page, 'One more round');
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(2);
+});
+
+test('desktop: quick entry on the court cards', async ({ page, request }) => {
+  await page.setViewportSize(DESKTOP);
+  const { id, name } = await createPozo(request, 'Desktop');
+  await openTournament(page, id, name);
+  await page.getByRole('button', { name: 'Start first round' }).click();
+  await court(page, 1).getByTestId('quick-score-1').fill('4');
+  // The other side is never filled in: a ladder match has no fixed total.
+  await expect(court(page, 1).getByTestId('quick-score-2')).toHaveValue('');
+  await court(page, 1).getByTestId('quick-score-2').fill('4');
+  await expect(court(page, 1).getByRole('alert')).toHaveText(
+    'A match cannot end level. Play a golden point.',
+  );
+  await expect(court(page, 1).getByTestId('quick-score-save')).toBeDisabled();
+  await court(page, 1).getByTestId('quick-score-2').fill('2');
+  await court(page, 1).getByTestId('quick-score-save').click();
+  await expect(court(page, 1)).toHaveAttribute('data-status', 'completed');
+  // Undo of a first score makes the match unplayed again.
+  await toast(page, 'Saved 4-2').getByRole('button', { name: 'Undo' }).click();
+  await expect(court(page, 1).getByTestId('quick-score')).toBeVisible();
+  await quickScore(page, 1, 4, 2);
+  await quickScore(page, 2, 2, 4);
+  await page.getByRole('button', { name: 'Next round', exact: true }).click();
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(2);
+
+  // Correcting inside the card.
+  await showRound(page, 1);
+  await court(page, 2)
+    .getByRole('button', { name: /^Edit score/ })
+    .click();
+  await court(page, 2).getByTestId('score-1').fill('1');
+  await court(page, 2).getByRole('button', { name: 'Save score' }).click();
+  await expect(court(page, 2).getByTestId('court-team-1')).toContainText('1');
+  await expect(page.getByTestId('redraw-offer')).toHaveCount(0);
+});
+
+test('two organizers: a stale round is refused and the fresh one shown', async ({
+  page,
+  browser,
+  request,
+}) => {
+  const { id, name } = await createPozo(request, 'Two organizers');
+  await draw(request, id, 0);
+  await scoreAll(request, id);
+  const other = await browser.newContext({ viewport: PHONE });
+  const second = await other.newPage();
+  // Without live updates the second screen stays on the old round.
+  await second.route('**/api/**/events', (route) => route.abort());
+  await openTournament(second, id, name);
+  await expect(next(second, 'Next round')).toBeEnabled();
+
+  await page.setViewportSize(PHONE);
+  await openTournament(page, id, name);
+  await next(page, 'Next round').click();
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(2);
+
+  await next(second, 'Next round').click();
+  await expect(toast(second, 'The round changed; look at it again')).toBeVisible();
+  await expect(second.getByTestId('workspace-header')).toContainText('Round 2 of 3');
+  expect((await status(request, id)).current_round).toBe(2);
+  await other.close();
+});
+
+test('a score kept offline is sent later, also after the next round was drawn', async ({
+  page,
+  context,
+  request,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  const { id, name } = await createPozo(request, 'Offline');
+  await draw(request, id, 0);
+  await openTournament(page, id, name);
+  await context.setOffline(true);
+  await quickScore(page, 1, 4, 2);
+  await expect(court(page, 1).getByTestId('unsent-score')).toContainText('Not sent yet: 4-2');
+  await context.setOffline(false);
+  await expect.poll(async () => (await currentMatches(request, id))[0]!.score).toEqual([4, 2]);
+  await quickScore(page, 2, 4, 2);
+  await page.getByRole('button', { name: 'Next round', exact: true }).click();
+  await expect.poll(async () => (await status(request, id)).current_round).toBe(2);
+
+  // A correction of round 1 entered offline: it arrives after round 2 exists.
+  await showRound(page, 1);
+  await court(page, 1)
+    .getByRole('button', { name: /^Edit score/ })
+    .click();
+  await context.setOffline(true);
+  await court(page, 1).getByTestId('score-1').fill('1');
+  await court(page, 1).getByRole('button', { name: 'Save score' }).click();
+  await expect(court(page, 1).getByTestId('unsent-score')).toContainText('1-2');
+  await expect(page.getByTestId('redraw-offer')).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(page.getByTestId('redraw-offer')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Draw round 2 again' })).toBeVisible();
+});
+
+test('fixed teams join and leave as a team', async ({ page, request }) => {
+  await page.setViewportSize(PHONE);
+  const teams = Array.from({ length: 5 }, (_, i) => [`A${i}`, `B${i}`]);
+  const { id, name } = await createPozo(request, 'Teams', {
+    player_names: teams.flat(),
+    teams,
+    team_mode: true,
+    shuffle_every: 0,
+  });
+  await openTournament(page, id, name);
+  await page.getByRole('tab', { name: 'Players' }).click();
+  await page.getByRole('button', { name: 'Add team' }).click();
+  await dialog(page).getByLabel('Team name').fill('Late pair');
+  await dialog(page).getByLabel('Player 1').fill('Lia');
+  await dialog(page).getByLabel('Player 2').fill('Max');
+  await dialog(page).getByRole('button', { name: 'Add team' }).click();
+  await expect(dialog(page)).toContainText('Lia');
+  await expect(dialog(page)).toContainText('Max');
+  await dialog(page).getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByTestId('code-row')).toHaveCount(12);
+  await page.getByRole('button', { name: 'Player options: Lia' }).click();
+  await page.getByRole('menuitem', { name: 'Remove team from event' }).click();
+  await expect(dialog(page)).toContainText('Remove Late pair?');
+  await dialog(page).getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByTestId('code-row')).toHaveCount(10);
+
+  // A team in an open match cannot leave: the server's reason is shown.
+  await draw(request, id, 0);
+  const playing = (await currentMatches(request, id))[0]!.team1[0]!;
+  const member = `A${NAMESAKE(playing)}`;
+  await page.reload();
+  await page.getByRole('tab', { name: 'Players' }).click();
+  await page.getByRole('button', { name: `Player options: ${member}` }).click();
+  await page.getByRole('menuitem', { name: 'Remove team from event' }).click();
+  await dialog(page).getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(dialog(page)).toContainText("Enter the result of this player's match first");
+});
+
+/** The number of a team named "A3 & B3". */
+const NAMESAKE = (team: string) => /\d+/.exec(team)![0];
+
+test('settings: courts change order, rounds and interval apply from the next round', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Settings', { round_timer_minutes: 10 });
+  await draw(request, id, 0);
+  await openTournament(page, id, name);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Tournament settings' });
+  await settings.getByRole('tab', { name: 'Courts and rounds' }).click();
+  await settings.getByRole('textbox', { name: 'Rounds', exact: true }).fill('6');
+  await settings.getByLabel(/^New partners every/).fill('3');
+  await settings.getByLabel('Minutes per match').fill('12');
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const s = await status(request, id);
+      return [s.num_rounds, s.shuffle_every];
+    })
+    .toEqual([6, 3]);
+  await expect
+    .poll(
+      async () => (await (await request.get(`/api/tournaments/${id}/round-timer`)).json()).minutes,
+    )
+    .toBe(12);
+  await settings.getByRole('button', { name: 'Move court 2 up' }).click();
+  await settings.getByRole('button', { name: 'Save courts' }).click();
+  await expect
+    .poll(async () => (await status(request, id)).courts.map((c: { name: string }) => c.name))
+    .toEqual(['Court 2', 'Court 1']);
+});
+
+test('ten courts and long names fit a 320 px screen in Russian', async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 320, height: 700 });
+  const players = Array.from({ length: 42 }, (_, i) => `Maximiliano-Alejandro Fernández ${i + 1}`);
+  const courts = Array.from(
+    { length: 10 },
+    (_, i) => `Pista central cubierta del polideportivo ${i + 1}`,
+  );
+  const { id, name } = await createPozo(request, 'Long names', {
+    player_names: players,
+    court_names: courts,
+    round_timer_minutes: 15,
+    time_limit_minutes: 120,
+  });
+  await draw(request, id, 0);
+  await openTournament(page, id, name);
+  await chooseLanguage(page, 'Русский');
+  await expect(page.getByTestId('match-row')).toHaveCount(10);
+  await expect(page.getByTestId('resting')).toContainText('Отдыхают');
+  expect(await noSideScroll(page)).toBe(true);
+  await scoreAll(request, id);
+  await draw(request, id, 1);
+  await expect(page.getByText('В этом раунде новые партнёры')).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+  for (const tab of ['Таблица', 'Игроки']) {
+    await page.getByRole('tab', { name: tab }).click();
+    await expect(page.getByRole('tabpanel')).toBeVisible();
+    expect(await noSideScroll(page), tab).toBe(true);
+  }
+  expect(errors).toEqual([]);
+});

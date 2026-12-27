@@ -26,6 +26,7 @@ from .ladder import (
     check_new_ladder,
     draw_round,
     is_shuffle_round,
+    next_shuffle_round,
     places,
 )
 from .views import Move, PathStep, PlayerRound, RecordOutcome, RoundInfo
@@ -264,6 +265,15 @@ class PozoTournament(RoundsPlayoffMixin):
         if self.team_mode or self._phase != PozoPhase.ROUNDS or self._rounds_ended or self._rounds_used_up():
             return False
         return is_shuffle_round(self.shuffled, self.shuffle_every)
+
+    def upcoming_shuffle_round(self) -> int | None:
+        """The next round that will change partners, for the screens; ``None`` when none will."""
+        if self.team_mode or self._phase != PozoPhase.ROUNDS or self._rounds_ended:
+            return None
+        number = next_shuffle_round(self.shuffled, self.shuffle_every)
+        if number is None or 0 < self.num_rounds < number:
+            return None
+        return number
 
     # ------------------------------------------------------------------ #
     # Time

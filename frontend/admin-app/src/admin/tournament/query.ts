@@ -67,6 +67,7 @@ export function workspaceQuery(id: string, enabled = true) {
     queryFn: async (): Promise<TournamentPageData> => {
       const r = await api<WorkspaceResponse>(`/tournaments/${id}/workspace`);
       return {
+        fetchedAt: Date.now(),
         type: r.type,
         prefix: r.prefix,
         access: { canEdit: r.access.can_edit, isOwnerOrAdmin: r.access.is_owner_or_admin },

@@ -74,24 +74,26 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
     act.mutate({ action: 'start', minutes: editable ? valid() : undefined });
   };
   return (
-    <Paper p="sm" data-testid="round-timer" data-state={timer.state}>
-      <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap">
-          <Text fw={600}>{tx('Round timer')}</Text>
-          <CloseButton
-            aria-label={tx('Hide timer')}
-            onClick={() => act.mutate({ action: 'off' })}
-          />
-        </Group>
-        <Group justify="space-between" align="flex-end" gap="sm">
-          <Stack gap={0}>
-            <RoundClock timer={timer} fz="2.5rem" lh={1.1} />
-            {timer.state === 'paused' && <Text size="sm">{tx('Paused')}</Text>}
-          </Stack>
+    // One row where it fits: the courts below must stay on the first screen of a phone.
+    <Paper
+      p="xs"
+      withBorder
+      data-testid="round-timer"
+      data-state={timer.state}
+      role="group"
+      aria-label={tx('Round timer')}
+    >
+      <Group justify="space-between" align="center" gap="xs">
+        <Stack gap={0}>
+          <RoundClock timer={timer} fz="2rem" lh={1.1} />
+          {timer.state === 'paused' && <Text size="sm">{tx('Paused')}</Text>}
+        </Stack>
+        <Group gap={6} wrap="nowrap" ml="auto">
           {editable && (
             <NumberInput
-              label={tx('Minutes')}
-              w="6rem"
+              aria-label={tx('Minutes')}
+              w="4.5rem"
+              size="md"
               min={1}
               max={180}
               allowDecimal={false}
@@ -108,33 +110,35 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
               }}
             />
           )}
-          <Group gap="xs">
-            {timer.state === 'running' ? (
-              <Button size="touch" variant="light" onClick={() => act.mutate({ action: 'pause' })}>
-                {tx('Pause')}
-              </Button>
-            ) : (
-              <Button size="touch" disabled={invalid} onClick={start}>
-                {timer.state === 'paused' ? tx('Continue') : tx('Start')}
-              </Button>
-            )}
-            <Button
-              size="touch"
-              variant={sure ? 'light' : 'default'}
-              color={sure ? 'red' : undefined}
-              onClick={() => {
-                // A running round is only reset on the second tap.
-                if (timer.state === 'running' && !sure) return setSure(true);
-                setSure(false);
-                if (invalid) setTyped(null);
-                act.mutate({ action: 'reset', minutes: editable ? valid() : undefined });
-              }}
-            >
-              {sure ? tx('Confirm: reset') : tx('Reset')}
+          {timer.state === 'running' ? (
+            <Button size="touch" variant="light" onClick={() => act.mutate({ action: 'pause' })}>
+              {tx('Pause')}
             </Button>
-          </Group>
+          ) : (
+            <Button size="touch" disabled={invalid} onClick={start}>
+              {timer.state === 'paused' ? tx('Continue') : tx('Start')}
+            </Button>
+          )}
+          <Button
+            size="touch"
+            variant={sure ? 'light' : 'default'}
+            color={sure ? 'red' : undefined}
+            onClick={() => {
+              // A running round is only reset on the second tap.
+              if (timer.state === 'running' && !sure) return setSure(true);
+              setSure(false);
+              if (invalid) setTyped(null);
+              act.mutate({ action: 'reset', minutes: editable ? valid() : undefined });
+            }}
+          >
+            {sure ? tx('Confirm: reset') : tx('Reset')}
+          </Button>
+          <CloseButton
+            aria-label={tx('Hide timer')}
+            onClick={() => act.mutate({ action: 'off' })}
+          />
         </Group>
-      </Stack>
+      </Group>
     </Paper>
   );
 }

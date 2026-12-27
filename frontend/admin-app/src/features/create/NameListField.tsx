@@ -10,7 +10,7 @@ import {
   Textarea,
   TextInput,
 } from '@mantine/core';
-import { IconPlus, IconX } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowUp, IconPlus, IconX } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../../i18n';
 
 const split = (value: string) =>
@@ -40,6 +40,7 @@ export function NameListField({
   required = true,
   hideLabel = false,
   numbered = false,
+  moveLabels,
 }: {
   label: string;
   description?: string;
@@ -57,6 +58,8 @@ export function NameListField({
   hideLabel?: boolean;
   /** Each row shows its position: the order of the names matters. */
   numbered?: boolean;
+  /** Buttons that move a row up or down, with their accessible names. */
+  moveLabels?: { up: (n: number) => string; down: (n: number) => string };
 }) {
   useLocale();
   const [view, setView] = useState<'text' | 'form'>('form');
@@ -87,6 +90,11 @@ export function NameListField({
         .filter(Boolean)
         .join('\n'),
     );
+  };
+  const move = (from: number, to: number) => {
+    const list = [...rows];
+    list.splice(to, 0, ...list.splice(from, 1));
+    commit(list);
   };
   const switchTo = (v: string) => {
     if (v === 'form') setRows(make(split(value)));
@@ -134,6 +142,30 @@ export function NameListField({
                   commit(rows.map((r) => (r.id === row.id ? { ...r, value: v } : r)));
                 }}
               />
+              {moveLabels && (
+                <>
+                  <ActionIcon
+                    size="input-sm"
+                    variant="subtle"
+                    color="gray"
+                    aria-label={moveLabels.up(i + 1)}
+                    disabled={i === 0}
+                    onClick={() => move(i, i - 1)}
+                  >
+                    <IconArrowUp size={16} />
+                  </ActionIcon>
+                  <ActionIcon
+                    size="input-sm"
+                    variant="subtle"
+                    color="gray"
+                    aria-label={moveLabels.down(i + 1)}
+                    disabled={i === rows.length - 1}
+                    onClick={() => move(i, i + 1)}
+                  >
+                    <IconArrowDown size={16} />
+                  </ActionIcon>
+                </>
+              )}
               <ActionIcon
                 size="input-sm"
                 variant="subtle"

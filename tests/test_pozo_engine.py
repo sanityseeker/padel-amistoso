@@ -706,3 +706,37 @@ def test_withdrawal_of_a_fixed_team_member_in_the_play_offs() -> None:
     assert [m.walkover for m in created] == [True]
     assert [p.id for p in created[0].winner_team] == [bottom]
     _reload(t)
+
+
+def _shuffled_rounds_as_announced(t: PozoTournament, rounds: int) -> list[tuple[int | None, bool]]:
+    """Before each draw: the announced round, and whether the draw that follows changes partners."""
+    seen = []
+    for _ in range(rounds):
+        _play(t)
+        announced = t.upcoming_shuffle_round()
+        t.generate_next_round()
+        seen.append((announced, t.shuffled[-1]))
+    return seen
+
+
+def test_the_announced_shuffle_round_is_the_one_that_is_drawn() -> None:
+    t = _event(num_rounds=0, shuffle_every=3)
+    t.generate_next_round()
+    assert t.upcoming_shuffle_round() == 4
+    seen = _shuffled_rounds_as_announced(t, 9)
+    for number, (announced, shuffled) in enumerate(seen, start=2):
+        assert shuffled == (announced == number)
+
+
+def test_no_shuffle_is_announced_when_none_can_happen() -> None:
+    never = _event(shuffle_every=0)
+    fixed = _fixed_teams()
+    beyond = _event(num_rounds=3, shuffle_every=3)
+    for t in (never, fixed, beyond):
+        t.generate_next_round()
+        assert t.upcoming_shuffle_round() is None
+    ended = _event(shuffle_every=1)
+    ended.generate_next_round()
+    _play(ended)
+    ended.end_rounds()
+    assert ended.upcoming_shuffle_round() is None

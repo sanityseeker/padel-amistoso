@@ -84,7 +84,7 @@ for (const [device, viewport] of [
   });
 }
 
-// The ladder screen comes later; the generic parts of the workspace must hold up in every phase.
+// The ladder has its own spec; the generic parts of the workspace must hold up in every phase.
 test('pozo: the workspace shows a running event without errors', async ({ page, request }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -101,7 +101,7 @@ test('pozo: the workspace shows a running event without errors', async ({ page, 
   await expect(cards).toHaveCount(2);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Tournament settings' });
-  for (const tab of ['Scoring', 'TV screen', 'Courts']) {
+  for (const tab of ['Scoring', 'TV screen', 'Courts and rounds']) {
     await settings.getByRole('tab', { name: tab, exact: true }).click();
     await expect(settings.getByRole('tabpanel')).toBeVisible();
   }

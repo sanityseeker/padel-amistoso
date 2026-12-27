@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActionIcon, Button, Group, NumberInput } from '@mantine/core';
+import { ActionIcon, Button, Group, NumberInput, Text } from '@mantine/core';
 import { IconAdjustmentsHorizontal, IconCheck } from '@tabler/icons-react';
 import { scoreInputClass } from '../../ui';
 import { t as tx, useLocale } from '../../i18n';
@@ -14,12 +14,15 @@ export function QuickScore({
   total,
   onSave,
   onMore,
+  noLevel,
 }: {
   names: [string, string];
   /** Points must add up to this (0 = no rule). */
   total: number;
   onSave: (payload: ScorePayload) => void;
   onMore: () => void;
+  /** A level score is refused, and said so under the boxes. */
+  noLevel?: boolean;
 }) {
   useLocale();
   const [boxes, setBoxes] = useState<SetRow>(['', '']);
@@ -32,7 +35,8 @@ export function QuickScore({
     setBoxes(next);
     setInvalid(false);
   };
-  const error = validatePoints(boxes, total);
+  const error = validatePoints(boxes, total, noLevel);
+  const level = error?.code === 'level';
   const save = () => {
     if (error) {
       setInvalid(true);
@@ -42,7 +46,7 @@ export function QuickScore({
     onSave({ kind: 'points', score: [Number(boxes[0]), Number(boxes[1])] });
   };
   return (
-    <Group gap={6} wrap="nowrap" data-testid="quick-score">
+    <Group gap={6} wrap={noLevel ? 'wrap' : 'nowrap'} data-testid="quick-score">
       {([0, 1] as const).map((side) => (
         <NumberInput
           key={side}
@@ -64,7 +68,7 @@ export function QuickScore({
           aria-label={tx('Score: {name}', { name: names[side] })}
           data-testid={`quick-score-${side + 1}`}
           data-score-action={side === 0 ? '' : undefined}
-          error={invalid && (boxes[side] === '' || (total > 0 && !!error))}
+          error={level || (invalid && (boxes[side] === '' || (total > 0 && !!error)))}
           value={boxes[side]}
           onChange={(v) => set(side, v === '' ? '' : String(v))}
           onFocus={(e) => e.currentTarget.select()}
@@ -99,6 +103,11 @@ export function QuickScore({
       >
         <IconAdjustmentsHorizontal size={18} />
       </ActionIcon>
+      {level && (
+        <Text size="sm" c="var(--mantine-color-error)" w="100%" role="alert">
+          {tx('A match cannot end level. Play a golden point.')}
+        </Text>
+      )}
     </Group>
   );
 }
