@@ -39,6 +39,7 @@ from ..email import (
 from . import payments_store as store
 from . import player_secret_store as _pss
 from .db import get_db
+from .organizer_alerts import notify_payment_reported
 from .player_delivery import (
     DeliveryCounts,
     PlayerDelivery,
@@ -609,6 +610,12 @@ def _report(
         and store.effective_row(kind, entity_id, reporter.player_id) is None
     ):
         raise HTTPException(400, "No fee configured")
+    # Only players whose row changes to "reported" are announced to the organizers: a second click is silent.
+    open_ids = [
+        pid
+        for pid in dict.fromkeys([reporter.player_id, *(req.also_for if req else [])])
+        if (row := store.effective_row(kind, entity_id, pid)) is None or row.status == "unpaid"
+    ]
     if req and req.also_for:
         try:
             store.report_payment_for_players(
@@ -631,6 +638,8 @@ def _report(
             reference=req.reference if req else None,
             method=req.method if req else None,
         )
+    rows = [store.effective_row(kind, entity_id, pid) for pid in open_ids]
+    notify_payment_reported(kind, entity_id, [r.player_name or "" for r in rows if r and r.status == "reported"])
 
 
 def _own_tournament_payment(tid: str, ctx: TournamentPlayerContext) -> PaymentInfoOut | None:

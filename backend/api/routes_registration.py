@@ -89,6 +89,7 @@ from .schemas import (
     SetAliasRequest,
     SetCommunityRequest,
 )
+from .organizer_alerts import notify_signup, notify_signup_cancelled
 from .sse import notify_global
 from .state import allocate_tournament_id, _tournaments
 
@@ -1415,6 +1416,7 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
     # Organizers' open hubs pick up the new answers through the live stream.
     if answers_logged:
         notify_global()
+    notify_signup(reg, req.player_name)
 
     # Eagerly give any emailed player a durable Hub identity (background). Skip
     # when this registrant was already linked to an existing profile above.
@@ -2080,7 +2082,7 @@ async def player_cancel_registration(rid: str, req: RegistrantLoginIn, request: 
 
     with get_db() as conn:
         cancelled = conn.execute(
-            "SELECT player_id FROM registrants WHERE registration_id = ? AND passphrase = ?",
+            "SELECT player_id, player_name FROM registrants WHERE registration_id = ? AND passphrase = ?",
             (reg_id, req.passphrase),
         ).fetchone()
         cur = conn.execute(
@@ -2091,6 +2093,7 @@ async def player_cancel_registration(rid: str, req: RegistrantLoginIn, request: 
             raise HTTPException(401, "Passphrase not found")
     if cancelled is not None:
         _payments.on_participant_removed("registration", reg_id, cancelled["player_id"], actor="player")
+        notify_signup_cancelled(reg, cancelled["player_name"])
     return {"ok": True}
 
 

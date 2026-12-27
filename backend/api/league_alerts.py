@@ -1,9 +1,9 @@
 """Organizer alerts for Mexicano League availability flags.
 
-There is no organizer push channel, so a player's "can't play" flag reaches
-the organizers in two ways: the workspace (``/mex/status`` lists the flags
-and the affected matches; the SSE version bump refreshes it) and an email to
-the tournament owner and every co-editor.  Email uses the shared transport
+A player's "can't play" flag reaches the organizers in three ways: the
+workspace (``/mex/status`` lists the flags and the affected matches; the SSE
+version bump refreshes it), a push alert (``organizer_alerts``, with its own
+switch) and, always, this email to the tournament owner and every co-editor.  Email uses the shared transport
 (Resend first, SMTP backup) and never fails the request that triggered it.
 """
 
@@ -11,20 +11,17 @@ from __future__ import annotations
 
 import logging
 
-from ..auth.store import user_store
 from ..email import is_valid_email, render_league_unavailable_email, send_email_background
-from .db import get_co_editors
+from .organizer_alerts import tournament_organizers
 
 logger = logging.getLogger(__name__)
 
 
 def organizer_emails(tid: str, data: dict) -> list[str]:
     """Email addresses of the owner and the co-editors of *tid* (deduplicated, valid only)."""
-    usernames = [data.get("owner") or "", *get_co_editors(tid)]
     seen: dict[str, None] = {}
-    for username in usernames:
-        user = user_store.get(username) if username else None
-        email = (user.email or "").strip() if user is not None and not user.disabled else ""
+    for user in tournament_organizers(tid, data):
+        email = (user.email or "").strip()
         if email and is_valid_email(email):
             seen.setdefault(email.lower(), None)
     return list(seen)

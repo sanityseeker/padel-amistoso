@@ -45,6 +45,7 @@ from .routes_crud import router as crud_router
 from .routes_explain import router as explain_router
 from .routes_gp import router as gp_router
 from .routes_mex import router as mex_router
+from .routes_organizer_alerts import router as organizer_alerts_router
 from .routes_player_auth import router as player_auth_router
 from .routes_player_space import router as player_space_router
 from .routes_playoff import router as playoff_router
@@ -90,6 +91,9 @@ async def _lifespan(_app: FastAPI):
     from .payment_reminders import start_payment_reminder_scheduler  # noqa: PLC0415
 
     start_payment_reminder_scheduler()
+    from .organizer_alerts import start_organizer_alert_scheduler  # noqa: PLC0415
+
+    start_organizer_alert_scheduler()
     if config.DEMO_INSTANCE:
         from .demo_cleanup import start_demo_purge_scheduler  # noqa: PLC0415
 
@@ -98,6 +102,7 @@ async def _lifespan(_app: FastAPI):
     # ── Shutdown cleanup ──
     from .backup import shutdown_backup_scheduler  # noqa: PLC0415
     from .demo_cleanup import shutdown_demo_purge_scheduler  # noqa: PLC0415
+    from .organizer_alerts import shutdown_organizer_alert_scheduler  # noqa: PLC0415
     from .payment_reminders import shutdown_payment_reminder_scheduler  # noqa: PLC0415
     from .push import shutdown_push  # noqa: PLC0415
     from .sse import shutdown as shutdown_sse  # noqa: PLC0415
@@ -106,6 +111,8 @@ async def _lifespan(_app: FastAPI):
     shutdown_payment_reminder_scheduler()
     shutdown_demo_purge_scheduler()
     shutdown_sse()
+    # Before shutdown_push: it sends the pending summaries.
+    shutdown_organizer_alert_scheduler()
     shutdown_push()
 
 
@@ -447,6 +454,7 @@ app.include_router(crud_router)
 app.include_router(explain_router)
 app.include_router(gp_router)
 app.include_router(mex_router)
+app.include_router(organizer_alerts_router)
 app.include_router(player_auth_router)
 app.include_router(player_cards_router)
 app.include_router(player_space_router)

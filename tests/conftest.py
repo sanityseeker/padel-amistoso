@@ -37,6 +37,7 @@ def _clean_state(tmp_path):
     import backend.email as email_mod
     import backend.api.helpers as helpers_mod
     import backend.api.push as push_mod
+    import backend.api.organizer_alerts as organizer_alerts_mod
 
     # Redirect the database to an isolated temp file so tests don't depend on
     # an already-existing padel.db file (e.g. in CI with a fresh checkout).
@@ -89,6 +90,8 @@ def _clean_state(tmp_path):
     explain_mod._elo_rate_limiter.clear()
     ps_routes_mod._RATE_LIMITER.clear()
     ps_routes_mod._RECOVER_RATE_LIMITER.clear()
+
+    organizer_alerts_mod._bundles.clear()
 
     # Disable outbound email globally for tests and stub SMTP transport so
     # test runs never depend on local SMTP env or network availability.
