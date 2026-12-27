@@ -1527,6 +1527,9 @@ class RepeatSettings(MexicanoOptions):
     team_mode: bool = False
     timezone: str | None = None
     location: str | None = None
+    # The old date: the form suggests a later one from it and never posts it back as it is.
+    starts_at: str | None = None
+    ends_at: str | None = None
     # Group+Playoff
     num_groups: int = 2
     group_names: list[str] = Field(default_factory=list)

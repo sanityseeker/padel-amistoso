@@ -150,7 +150,7 @@ Mexicano has many settings for scoring and pairing. See [Mexicano advanced setti
 
 **Date and place:** a tournament can have a start, an end (optional) and a place. Set them in the create form, or later in Tournament settings → **General**. A tournament made from a lobby takes the lobby's date and place, and then keeps its own copy. Every date shows in the time zone of the event, which is the time zone of the organizer's browser.
 
-**Repeat event:** the menu of a tournament opens the create form with the same settings. The players, teams and date stay empty. After the create, the app also copies the TV, message and payment settings and the co-editors.
+**Repeat event:** the menu of a tournament opens the create form with the same settings. The players and teams stay empty. The form suggests the same time a week later, the next one that is ahead. The date stays empty when the old tournament had none. After the create, the app also copies the TV, message and payment settings and the co-editors.
 
 ### Registration lobbies
 

@@ -63,6 +63,7 @@ import {
   type PlayoffChoice,
 } from './PlayoffOptions';
 import { PlayoffPreview } from './PlayoffPreview';
+import { nameFor, nextWeek } from './repeat';
 import { ScopeFields } from './ScopeFields';
 import { TeamBuilder } from './TeamBuilder';
 import {
@@ -117,6 +118,9 @@ export interface RepeatSettings extends MexicanoServerOptions {
   team_mode: boolean;
   timezone: string | null;
   location: string | null;
+  /** The old date: only the base for the suggested one. */
+  starts_at: string | null;
+  ends_at: string | null;
   num_groups: number;
   group_names: string[];
   group_courts: Record<string, string[]>;
@@ -170,8 +174,8 @@ export function TournamentForm({
     ...old.bracket_courts,
   };
   const [name, setName] = useState(old?.name ?? '');
-  // The old date is never copied: only its place and zone.
-  const [details, setDetails] = useState(() => eventDetailsValue(lobby ?? old));
+  // The old date is never copied: a repeat suggests a later one.
+  const [details, setDetails] = useState(() => (old ? nextWeek(old) : eventDetailsValue(lobby)));
   const [sport, setSport] = useState<Sport>((lobby?.sport as Sport) ?? old?.sport ?? 'padel');
   const [entry, setEntry] = useState<EntryMode | null>(() =>
     old ? entryFromTeamMode(kind, old.sport, old.team_mode) : null,
@@ -261,16 +265,18 @@ export function TournamentForm({
   const mode: EntryMode = entry ?? (pairSelected ? 'team' : defaultEntry(kind, sport));
   const rules = entryRules(kind, sport, mode, !!lobby);
   // The name starts as club + sport + format (+ Individual / Teams where it is a choice) + date and
-  // follows those choices until it is edited.
-  const suggested = defaultTitle(
-    kind,
-    sport,
-    clubs.data?.find((c) => c.id === club)?.name,
-    rules.choice ? mode : null,
-    league,
-    wallDate(details.starts),
-  );
-  const lastSuggested = useRef('');
+  // follows those choices until it is edited. A repeat keeps the old name, with its date moved on.
+  const suggested = old
+    ? nameFor(old, details.starts)
+    : defaultTitle(
+        kind,
+        sport,
+        clubs.data?.find((c) => c.id === club)?.name,
+        rules.choice ? mode : null,
+        league,
+        wallDate(details.starts),
+      );
+  const lastSuggested = useRef(old?.name ?? '');
   useEffect(() => {
     if (lobby) return;
     const previous = lastSuggested.current;

@@ -88,7 +88,12 @@ export function NewTournamentPage() {
           description={
             from && lobby.data
               ? tx('Players come from «{name}».', { name: lobby.data.name })
-              : undefined
+              : // A lobby tile takes nothing over from the tournament.
+                repeat && settings.data && current !== 'lobby'
+                ? tx('Settings come from «{name}». Players are not copied.', {
+                    name: settings.data.name,
+                  })
+                : undefined
           }
         />
         <Radio.Group

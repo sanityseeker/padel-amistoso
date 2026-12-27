@@ -1247,6 +1247,7 @@
   "Summary": "Resumen",
   "Add at least {n} players.": "Añade al menos {n} jugadores.",
   "Players come from «{name}».": "Los jugadores vienen de «{name}».",
+  "Settings come from «{name}». Players are not copied.": "Los ajustes vienen de «{name}». No se copian los jugadores.",
   "Past matches": "Partidos pasados",
   "Score breakdowns": "Desglose de puntos",
   "Standings and leaderboard": "Clasificación",

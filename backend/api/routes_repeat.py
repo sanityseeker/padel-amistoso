@@ -152,6 +152,8 @@ def get_repeat_settings(tid: str, user: User = Depends(get_current_user)) -> Rep
         "team_mode": getattr(t, "team_mode", False),
         "timezone": event.timezone,
         "location": event.location,
+        "starts_at": event.starts_at,
+        "ends_at": event.ends_at,
     }
     if data["type"] == TournamentType.GROUP_PLAYOFF:
         groups = [group.name for group in getattr(t, "groups", [])]

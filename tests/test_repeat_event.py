@@ -239,12 +239,14 @@ class TestTournament:
             else:
                 assert first[key] == value, key
         assert (first["location"], first["timezone"]) == ("Sports centre", "Europe/Madrid")
+        # The old date goes to the form, which suggests a later one from it.
+        assert (first["starts_at"], first["ends_at"]) == ("2030-07-10T16:00:00Z", None)
         assert not any(name in json.dumps(first) for name in _PLAYERS)
 
         new_path, request = _as_request(first, _PLAYERS)
         request["starts_at"] = "2030-07-17T18:00"
         second = _settings(client, auth_headers, _create(client, auth_headers, new_path, request))
-        assert second == first
+        assert second == {**first, "starts_at": "2030-07-17T16:00:00Z"}
 
     def test_engine_with_a_missing_attribute(self, client, auth_headers) -> None:
         tid = _create(client, auth_headers, "mexicano", {"name": "Old", "player_names": _PLAYERS})
@@ -252,6 +254,7 @@ class TestTournament:
         del _tournaments[tid]["tournament"].__dict__["repeat_decay"]
         # An engine pickled before the setting existed keeps the behaviour it had.
         settings = _settings(client, auth_headers, tid)
+        assert (settings["starts_at"], settings["ends_at"]) == (None, None)
         assert (settings["win_bonus"], settings["repeat_decay"]) == (0, 0.0)
 
     def test_only_editors(self, client, auth_headers, alice_headers) -> None:

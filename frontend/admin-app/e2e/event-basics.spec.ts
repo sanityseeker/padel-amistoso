@@ -148,7 +148,12 @@ test('repeat a lobby: the same settings a week later, without players', async ({
   const sheet = page.getByRole('dialog', { name: 'Repeat event' });
   // A week later, still 18:00 in Madrid.
   await expect(sheet.getByLabel('Starts')).toHaveValue(`${YEAR}-06-19T18:00`);
+  // One row before the first field: the short sentence, with the explanation behind its button.
   await expect(sheet.getByText('Players and payments are not copied.')).toBeVisible();
+  await expect(sheet.getByText('What is copied', { exact: true })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'More about: What is copied' }).click();
+  await expect(page.getByText(/A join code is replaced by a new one\./)).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(sheet.getByText('Times are in the Europe/Madrid time zone.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Create lobby' }).click();
   await expect(page).not.toHaveURL(new RegExp(`/admin/lobby/${id}$`));
@@ -194,7 +199,12 @@ test('repeat a tournament: the settings are filled in and the players are empty'
   await expect(page).toHaveURL(new RegExp(`/admin/new\\?repeat=${id}&type=mexicano`));
   await expect(page.getByLabel('Tournament name')).toHaveValue(name);
   await expect(page.getByLabel('Location')).toHaveValue(MADRID.location);
-  await expect(page.getByLabel('Starts')).toHaveValue('');
+  await expect(
+    page.getByText(`Settings come from «${name}». Players are not copied.`),
+  ).toBeVisible();
+  // A week later, as for a lobby.
+  await expect(page.getByLabel('Starts')).toHaveValue(`${YEAR}-06-19T18:00`);
+  await expect(page.getByLabel('Ends (optional)')).toHaveValue(`${YEAR}-06-19T20:00`);
   await expect(page.getByLabel(/^Rounds/)).toHaveValue('3');
   await expect(page.getByLabel(/^Points per match/)).toHaveValue('24');
   await expect(page.getByLabel('Court 2', { exact: true })).toHaveValue('Beta');
@@ -208,13 +218,84 @@ test('repeat a tournament: the settings are filled in and the players are empty'
     court_names: ['Alpha', 'Beta'],
     win_bonus: 5,
     timezone: 'Europe/Madrid',
-    starts_at: null,
+    starts_at: `${YEAR}-06-19T18:00`,
+    ends_at: `${YEAR}-06-19T20:00`,
   });
   expect((await copied).ok()).toBeTruthy();
   await expect(page).toHaveURL(/\/admin\/t\/[^/]+$/);
   const tid = page.url().split('/').pop()!;
   const tv = await (await request.get(`/api/tournaments/${tid}/tv-settings`)).json();
   expect(tv.refresh_interval).toBe(60);
+});
+
+async function tournament(request: APIRequestContext, data: Record<string, unknown>) {
+  const res = await request.post('/api/tournaments/mexicano', {
+    headers: await adminHeaders(request),
+    data: { player_names: ['Ana', 'Beto', 'Carla', 'Diego'], num_rounds: 3, ...data },
+  });
+  expect(res.ok()).toBeTruthy();
+  return (await res.json()).id as string;
+}
+
+test('repeat an old tournament: a date ahead, and the name follows it until typed', async ({
+  page,
+  request,
+}) => {
+  const mark = stamp();
+  const id = await tournament(request, {
+    name: `Night ${mark} · 12 Jun 2020`,
+    starts_at: '2020-06-12T18:00',
+    timezone: 'Europe/Madrid',
+  });
+  await loginAdmin(page);
+  await page.goto(`/admin/new?repeat=${id}&type=mexicano`);
+  const starts = page.getByLabel('Starts');
+  // The same weekday and time, the first one that is ahead.
+  await expect(starts).toHaveValue(/T18:00$/);
+  const day = (await starts.inputValue()).slice(0, 10);
+  const ahead = (Date.parse(day) - Date.now()) / 86_400_000;
+  expect(ahead).toBeGreaterThan(-1);
+  expect(ahead).toBeLessThanOrEqual(7);
+  expect(((Date.parse(day) - Date.parse('2020-06-12')) / 86_400_000) % 7).toBe(0);
+  await expect(page.getByLabel('Ends (optional)')).toHaveValue('');
+
+  // As the app writes a date into a name.
+  const written = (value: string) =>
+    page.evaluate((iso) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y!, m! - 1, d).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+    }, value);
+  const name = page.getByLabel('Tournament name');
+  await expect(name).toHaveValue(`Night ${mark} · ${await written(day)}`);
+  await starts.fill(`${YEAR}-03-05T18:00`);
+  await expect(name).toHaveValue(`Night ${mark} · 5 Mar ${YEAR}`);
+  await name.fill('My own name');
+  await starts.fill(`${YEAR}-03-12T18:00`);
+  await expect(name).toHaveValue('My own name');
+
+  // The line stays for another format, and goes for a lobby, which takes nothing over.
+  const line = page.getByText(/^Settings come from «/);
+  await page.getByRole('radio', { name: 'Play-offs', exact: true }).click();
+  await expect(line).toHaveText(
+    `Settings come from «Night ${mark} · 12 Jun 2020». Players are not copied.`,
+  );
+  await page.getByRole('radio', { name: 'Lobby', exact: true }).click();
+  await expect(page.getByLabel('Event name')).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
+
+test('repeat a tournament without a date: the date stays empty', async ({ page, request }) => {
+  const name = `Undated ${stamp()}`;
+  const id = await tournament(request, { name });
+  await loginAdmin(page);
+  await page.goto(`/admin/new?repeat=${id}&type=mexicano`);
+  await expect(page.getByLabel('Tournament name')).toHaveValue(name);
+  await expect(page.getByLabel('Starts')).toHaveValue('');
+  await expect(page.getByLabel('Ends (optional)')).toHaveValue('');
 });
 
 test('date, place and limit fit a phone', async ({ page, request }) => {

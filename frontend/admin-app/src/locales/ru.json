@@ -1248,6 +1248,7 @@
   "Summary": "Сводка",
   "Add at least {n} players.": "Минимум игроков: {n}. Добавьте игроков.",
   "Players come from «{name}».": "Игроки из лобби «{name}».",
+  "Settings come from «{name}». Players are not copied.": "Настройки из турнира «{name}». Игроки не копируются.",
   "Past matches": "Прошедшие матчи",
   "Score breakdowns": "Детали счёта",
   "Standings and leaderboard": "Таблица",
