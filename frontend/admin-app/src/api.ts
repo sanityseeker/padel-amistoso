@@ -56,8 +56,9 @@ const TYPE_NAMES: Record<Tournament['type'], string> = {
 /** Format name. A Dynamic League has the API type `mexicano` plus a `league` flag. */
 export const formatType = (type: string, league = false) =>
   t(league ? 'Dynamic League' : (TYPE_NAMES[type as Tournament['type']] ?? type));
-/** Name of the rounds before the play-offs of a Mexicano or a Dynamic League. */
-export const roundsTitle = (league: boolean) => t(league ? 'League rounds' : 'Mexicano rounds');
+/** Name of the rounds before the play-offs of a Mexicano, a Dynamic League or a Pozo. */
+export const roundsTitle = (league: boolean, type?: string | null) =>
+  t(league ? 'League rounds' : type === 'pozo' ? 'Pozo rounds' : 'Mexicano rounds');
 export const formatPhase = (phase: string) =>
   t(
     {

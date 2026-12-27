@@ -236,6 +236,7 @@ def build_tournament_player_card(
         "losses": total["losses"],
         "stages": stages,
         "league": is_league_tournament(tid),
+        "type": data.get("type"),
         "stats": stats,
         "recent_matches": recent[: min(limit, HISTORY_HARD_CAP)],
         "recent_total": len(recent),

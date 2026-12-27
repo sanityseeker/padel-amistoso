@@ -142,6 +142,7 @@ export function ScoreSheet({
           modes: league ? ['sets'] : data.setsAvailable ? ['points', 'sets'] : ['points'],
           defaultMode,
           total: league ? 0 : (match.effective_points_target ?? 0),
+          noLevel: data.context === 'pozo',
           decider,
           shape: league ? data.shape : undefined,
         }}

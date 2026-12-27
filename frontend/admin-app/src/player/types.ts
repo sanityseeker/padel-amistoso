@@ -184,6 +184,9 @@ export interface PathRound {
   stage: string;
   walkover: boolean;
   walkover_lost: boolean;
+  /** Pozo rounds: the court played on (1 = top court), and a round sat out. */
+  court_position?: number | null;
+  rested?: boolean;
 }
 export interface TournamentPath {
   entity_id: string;

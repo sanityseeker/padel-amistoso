@@ -2796,5 +2796,18 @@
   "Use withdrawal during play-offs": "En las eliminatorias usa la retirada",
   "End Pozo first before starting play-offs": "Termina las rondas del Pozo antes de las eliminatorias",
   "Use remove player during the Pozo rounds": "Durante las rondas del Pozo usa «Quitar del evento»",
-  "Total time must be between 15 and 600 minutes": "El tiempo total debe estar entre 15 y 600 minutos"
+  "Total time must be between 15 and 600 minutes": "El tiempo total debe estar entre 15 y 600 minutos",
+  "Level? Golden point.": "¿Empate? Punto de oro.",
+  "You move up to {court}": "Subes a {court}",
+  "You move down to {court}": "Bajas a {court}",
+  "You stay on {court}": "Te quedas en {court}",
+  "You are back on {court}": "Vuelves a {court}",
+  "You join on {court}": "Entras en {court}",
+  "You play on {court}": "Juegas en {court}",
+  "New partner: {name}": "Nueva pareja: {name}",
+  "You rest this round. You return on {court}.": "Descansas esta ronda. Vuelves a {court}.",
+  "You rest this round.": "Descansas esta ronda.",
+  "The rounds are over.": "Las rondas han terminado.",
+  "Your courts": "Tus pistas",
+  "Pozo rounds": "Rondas del Pozo"
 }

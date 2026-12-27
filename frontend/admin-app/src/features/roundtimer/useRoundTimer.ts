@@ -65,3 +65,9 @@ export function useRemaining(timer: RoundTimer): number {
   }, [timer]);
   return seconds;
 }
+
+/** The countdown reached zero (the server said so, or this device counted down to it). */
+export function useTimeUp(timer: RoundTimer): boolean {
+  const left = useRemaining(timer);
+  return timer.state === 'finished' || (timer.state === 'running' && left === 0);
+}

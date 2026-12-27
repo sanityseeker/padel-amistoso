@@ -898,6 +898,7 @@ def test_every_type_can_be_scored_cleared_and_opened(client: TestClient, kind: T
     assert card.status_code == 200, card.text
     assert [m["match_id"] for m in card.json()["recent_matches"]] == [match.id]
     assert card.json()["wins"] == int(score[0] > score[1])
+    assert card.json()["type"] == kind  # it names the rounds stage on the card
 
     history = extract_history_stats(state_mod._tournaments[tid])[pid]
     assert (history["wins"], history["losses"]) == (int(score[0] > score[1]), int(score[0] < score[1]))

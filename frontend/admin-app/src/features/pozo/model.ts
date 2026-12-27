@@ -63,6 +63,15 @@ export function entryNames(status: PozoStatus): Map<string, string> {
   return new Map(status.leaderboard.map((r) => [r.player_id, r.player]));
 }
 
+/** The entry a person plays as: their fixed team, else themselves. */
+export function entryOf(roster: Record<string, string[]> | undefined, playerId: string): string {
+  return Object.entries(roster ?? {}).find(([, ids]) => ids.includes(playerId))?.[0] ?? playerId;
+}
+
+/** Courts of the rounds played, oldest first; a rest is a dash. */
+export const courtsText = (positions: (number | null | undefined)[]) =>
+  positions.map((p) => p ?? '–').join(' › ');
+
 /** Who rests in a round: the server's list for the current one, the paths for an earlier one. */
 export function restingIn(status: PozoStatus, round: number): string[] {
   if (round === status.current_round) return status.resting;

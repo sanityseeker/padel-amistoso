@@ -19,6 +19,7 @@ import { sportProps } from '../../../theme';
 import type { Entry, PathRound, TournamentPath as Path } from '../../../player/types';
 import classes from './TournamentPath.module.css';
 import { Notice } from '../../../ui/Notice';
+import { courtsText } from '../../pozo/model';
 
 /** A played round's result from the player's side (the same rule as the Played list). */
 export type RoundResult = 'won' | 'lost' | 'drawn';
@@ -223,6 +224,15 @@ export function TournamentPath({
   const path = useTournamentPath(entry);
   if (path.isPending) return <Loader size="sm" />;
   if (path.error) return <Notice tone="danger">{tx(path.error.message)}</Notice>;
+  if (path.data.tournament_type === 'pozo')
+    return (
+      <CourtPath
+        entry={entry}
+        rounds={path.data.rounds.filter((r) => r.stage !== 'playoff')}
+        inProgress={inProgress}
+        onShowStandings={onShowStandings}
+      />
+    );
   const rows = playedPath(path.data.rounds, inProgress);
   if (!path.data.available || !rows.length)
     return (
@@ -276,6 +286,50 @@ export function TournamentPath({
           </Group>
         )}
         {ranked.length >= 2 && <RankChart rows={ranked} results={results} onSelect={onSelect} />}
+      </Stack>
+    </Paper>
+  );
+}
+
+/** A Pozo is a ladder: the path is the court of each round, the current one included. */
+function CourtPath({
+  entry,
+  rounds,
+  inProgress,
+  onShowStandings,
+}: {
+  entry: Entry;
+  rounds: PathRound[];
+  inProgress: boolean;
+  onShowStandings?: () => void;
+}) {
+  useLocale();
+  // The place is a result: while the event runs, the headline above is about the current court.
+  const place = inProgress ? undefined : rounds.filter(isRanked).at(-1);
+  return (
+    <Paper p="md" data-testid="tournament-path" {...sportProps(entry.sport)}>
+      <Stack gap="xs">
+        {place && (
+          <Group gap={6} align="baseline" data-testid="path-headline">
+            <span className={classes.now}>#{place.rank}</span>
+            <Text c="dimmed">{tx('of {total}', { total: place.total_players })}</Text>
+          </Group>
+        )}
+        {rounds.length ? (
+          <Text fz="1.5rem" fw={700} style={{ overflowWrap: 'anywhere' }} data-testid="your-courts">
+            <VisuallyHidden>{`${tx('Courts')}: `}</VisuallyHidden>
+            {courtsText(rounds.map((r) => r.court_position))}
+          </Text>
+        ) : (
+          <Text size="sm" c="dimmed">
+            {tx('Your path appears after the first round.')}
+          </Text>
+        )}
+        {onShowStandings && (
+          <Anchor component="button" size="sm" ta="left" onClick={onShowStandings}>
+            {tx('Standings')}
+          </Anchor>
+        )}
       </Stack>
     </Paper>
   );

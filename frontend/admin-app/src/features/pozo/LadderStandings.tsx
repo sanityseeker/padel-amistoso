@@ -2,17 +2,20 @@
 import { Table, Text, UnstyledButton, VisuallyHidden } from '@mantine/core';
 import { t as tx, useLocale } from '../../i18n';
 import classes from './Ladder.module.css';
-import type { LadderRow, PozoStatus } from './model';
-
-/** Courts of the rounds played, oldest first; a rest is a dash. */
-const pathText = (row: LadderRow) => row.path.map((s) => s.position ?? '–').join(' › ');
+import { courtsText, type LadderRow, type PozoStatus } from './model';
 
 export function LadderStandings({
   status,
   onSelect,
+  highlightId,
+  tv = false,
 }: {
   status: PozoStatus;
   onSelect: (playerId: string) => void;
+  /** The signed-in entry's row is marked. */
+  highlightId?: string;
+  /** The spectator screen: type that grows with the screen. */
+  tv?: boolean;
 }) {
   useLocale();
   // Before the first result every entry would share place 1.
@@ -20,7 +23,12 @@ export function LadderStandings({
   const court = (row: LadderRow) =>
     row.removed ? tx('Left') : (row.position ?? (status.current_round ? tx('Rest') : '—'));
   return (
-    <Table verticalSpacing="xs" horizontalSpacing={6} data-testid="ladder-standings">
+    <Table
+      verticalSpacing="xs"
+      horizontalSpacing={6}
+      data-testid="ladder-standings"
+      fz={tv ? 'var(--fs-tv-md)' : undefined}
+    >
       <Table.Thead>
         <Table.Tr>
           <Table.Th w="2rem">#</Table.Th>
@@ -37,18 +45,27 @@ export function LadderStandings({
       </Table.Thead>
       <Table.Tbody>
         {status.leaderboard.map((row) => (
-          <Table.Tr key={row.player_id} data-testid="ladder-row">
+          <Table.Tr
+            key={row.player_id}
+            data-testid="ladder-row"
+            data-self={row.player_id === highlightId ? '' : undefined}
+            bg={row.player_id === highlightId ? 'var(--mantine-primary-color-light)' : undefined}
+          >
             <Table.Td>{ranked && row.rank ? row.rank : '—'}</Table.Td>
             <Table.Td className={classes.card}>
               <UnstyledButton onClick={() => onSelect(row.player_id)}>
-                <Text fw={600} size="sm" td={row.removed ? 'line-through' : undefined}>
+                <Text
+                  fw={600}
+                  size={tv ? 'tv' : 'sm'}
+                  td={row.removed ? 'line-through' : undefined}
+                >
                   {row.player}
                 </Text>
               </UnstyledButton>
               {row.path.length > 0 && (
-                <Text size="sm" c="dimmed" data-testid="court-path">
+                <Text size={tv ? 'tv' : 'sm'} c="dimmed" data-testid="court-path">
                   <VisuallyHidden>{`${tx('Courts')}: `}</VisuallyHidden>
-                  {pathText(row)}
+                  {courtsText(row.path.map((s) => s.position))}
                 </Text>
               )}
             </Table.Td>

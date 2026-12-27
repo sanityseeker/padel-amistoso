@@ -24,12 +24,16 @@ import { phaseText } from '../components/ActiveTournaments';
 import { usePlayerSpace } from '../context';
 import { EntryPaymentBlock, EntryPaymentStatus } from '../payments';
 import type { PathRound, PlayerMatch } from '../../../player/types';
+import type { TournamentStatus } from '../../../types';
 import { useEventData, usesCourts } from '../eventData';
 import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
 import { useRevealMatch } from '../../outbox/reveal';
 import { useOutboxItems } from '../../outbox/useOutbox';
 import { LeagueRoundCard } from '../LeagueRoundCard';
+import { LadderStandings } from '../../pozo/LadderStandings';
+import { entryOf, asPozo } from '../../pozo/model';
+import { currentLadderMatch, hasPozoNow, PozoNow } from '../../pozo/PozoNow';
 import { MatchContacts, useMatchContacts } from '../MatchContacts';
 import { Notice } from '../../../ui/Notice';
 import {
@@ -96,7 +100,10 @@ function EventView({ kind, id }: { kind: string; id: string }) {
   }, [tournament, id, newest]);
   const ranked =
     tournament &&
-    (entry.tournament_type === 'group_playoff' || entry.tournament_type === 'mexicano');
+    (entry.tournament_type === 'group_playoff' ||
+      entry.tournament_type === 'mexicano' ||
+      entry.tournament_type === 'pozo');
+  const pozo = tournament && entry.tournament_type === 'pozo';
   // One request: the summary card draws it, the Played rows take each round's rank from it.
   const path = useTournamentPath(ranked ? entry : undefined);
   // Contacts the other players shared, for the matches still to play (Up next and Later).
@@ -205,21 +212,22 @@ function EventView({ kind, id }: { kind: string; id: string }) {
     );
   const data = event.data;
   const failure = event.error;
-  const standings = data?.status.leaderboard
-    ? [
-        {
-          name: '',
-          rows: data.status.leaderboard,
-          preset: data.status.mode === 'league' ? ('league' as const) : ('mexicano' as const),
-        },
-      ]
-    : data?.standings
-      ? Object.entries(data.standings).map(([name, rows]) => ({
-          name,
-          rows,
-          preset: 'group' as const,
-        }))
-      : [];
+  const standings =
+    data?.status.leaderboard && !pozo
+      ? [
+          {
+            name: '',
+            rows: data.status.leaderboard,
+            preset: data.status.mode === 'league' ? ('league' as const) : ('mexicano' as const),
+          },
+        ]
+      : data?.standings
+        ? Object.entries(data.standings).map(([name, rows]) => ({
+            name,
+            rows,
+            preset: 'group' as const,
+          }))
+        : [];
   const viewOf = (m: PlayerMatch) =>
     toPlayerMatchView(m, {
       decider: m.effective_decider || data?.tv.set_decider || 'full_set',
@@ -269,11 +277,6 @@ function EventView({ kind, id }: { kind: string; id: string }) {
         <MatchListFrame>{matches.map((m) => card(m, actions))}</MatchListFrame>
       </Stack>
     );
-  const later = data && data.schedule.next.length > 0 && (
-    <HubSection section="later" title={tx('Later')} state={sections} testId="event-later">
-      <MatchListFrame>{data.schedule.next.map((m) => card(m, true))}</MatchListFrame>
-    </HubSection>
-  );
   // Exactly one banner, most important first.
   const readOnly = !entry.auto_login_token || (!!event.tokenError && !event.token);
   const banner = !data
@@ -282,7 +285,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
       ? null
       : data.withdrawn
         ? tx('You are withdrawn from this event.')
-        : data.sittingOut
+        : data.sittingOut && !pozo
           ? data.league
             ? tx('You are left out of this round.')
             : tx('You sit out this round')
@@ -297,15 +300,24 @@ function EventView({ kind, id }: { kind: string; id: string }) {
   const stuck = new Set(
     unsent.filter((i) => i.tid === id && i.state !== 'pending').map((i) => i.matchId),
   );
+  const now = data && hasPozoNow(data) ? data : null;
+  // The Pozo card on top holds the match of the round in play; the lists below do not repeat it.
+  const current = now ? currentLadderMatch(now)?.id : undefined;
   const upNext = data
     ? [
         ...(data.schedule.now ? [data.schedule.now] : []),
         ...data.schedule.waiting,
         ...data.schedule.played.filter((m) => stuck.has(m.id)),
-      ]
+      ].filter((m) => m.id !== current)
     : [];
+  const laterMatches = (data?.schedule.next ?? []).filter((m) => m.id !== current);
+  const later = laterMatches.length > 0 && (
+    <HubSection section="later" title={tx('Later')} state={sections} testId="event-later">
+      <MatchListFrame>{laterMatches.map((m) => card(m, true))}</MatchListFrame>
+    </HubSection>
+  );
   const noMatches =
-    !!data && !data.matches.length && !data.finished && !data.withdrawn && !data.sittingOut;
+    !!data && !now && !data.matches.length && !data.finished && !data.withdrawn && !data.sittingOut;
   const inProgress = !!data && !data.finished && !data.sittingOut && !data.withdrawn;
   const pathRounds =
     path.data?.available && path.data.rounds.length
@@ -321,53 +333,75 @@ function EventView({ kind, id }: { kind: string; id: string }) {
   const earlier = data?.earlier ?? null;
   const playedEarlier = earlier ? played.filter((p) => data?.historyIds.has(p.id)) : [];
   const playedNow = earlier ? played.filter((p) => !data?.historyIds.has(p.id)) : played;
-  const earlierTitle = earlier === 'mexicano' ? roundsTitle(!!entry.league) : tx('Group stage');
+  const earlierTitle =
+    earlier === 'groups' || !earlier
+      ? tx('Group stage')
+      : roundsTitle(!!entry.league, entry.tournament_type);
   const earlierStandings =
     earlier === 'mexicano'
       ? tx(entry.league ? 'League standings' : 'Mexicano standings')
-      : tx('Group standings');
+      : earlier === 'pozo'
+        ? tx('Standings')
+        : tx('Group standings');
   const results = Object.fromEntries(
     played.map((p) => [p.view.roundLabel ?? '', resultOf(p.view)]),
   );
   // Once the event is over the final table is the result, so it leads the page; while it runs, Up
   // next leads and the table sits under your own rounds, a tap away from the overview.
-  const standingsTables = standings.length > 0 && (
-    <Stack gap="sm">
-      {standings.map((s) => (
-        <Paper key={s.name} p={{ base: 'xs', sm: 'md' }}>
-          {s.name && (
-            <Text variant="eyebrow" mb="xs">
-              {tx('Group {name}', { name: s.name })}
-            </Text>
-          )}
-          <StandingsTable
-            rows={toStandingRows(s.rows)}
-            preset={s.preset}
-            highlightId={entry.player_id}
-            highlightPlaces={s.preset === 'group' ? groupHighlight(data?.tv, s.name) : undefined}
-            sets={s.preset === 'group' && data?.tv.score_mode['gp-group'] === 'sets'}
-            onSelect={(row) => {
-              setCardStage(s.preset === 'group' ? 'group' : 'rounds');
-              setCardId(row.id);
-            }}
-          />
-        </Paper>
-      ))}
-      {data && standings[0] && standings[0].preset !== 'mexicano' && (
-        <TieBreakInfo
-          rule={data.status.tie_rule}
-          sets={
-            standings[0].preset === 'league' ||
-            data.tv.score_mode['gp-group'] === 'sets' ||
-            standings.some((s) => toStandingRows(s.rows).some((r) => r.setsWon || r.setsLost))
-          }
+  const hasTables = standings.length > 0 || (pozo && !!data?.status.leaderboard?.length);
+  const standingsTables =
+    pozo && data && hasTables ? (
+      <Paper p={{ base: 'xs', sm: 'md' }}>
+        <LadderStandings
+          status={asPozo(data.status as unknown as TournamentStatus)}
+          highlightId={entryOf(data.status.team_roster, entry.player_id)}
+          onSelect={(id) => {
+            setCardStage('rounds');
+            setCardId(id);
+          }}
         />
-      )}
-    </Stack>
-  );
+      </Paper>
+    ) : (
+      standings.length > 0 && (
+        <Stack gap="sm">
+          {standings.map((s) => (
+            <Paper key={s.name} p={{ base: 'xs', sm: 'md' }}>
+              {s.name && (
+                <Text variant="eyebrow" mb="xs">
+                  {tx('Group {name}', { name: s.name })}
+                </Text>
+              )}
+              <StandingsTable
+                rows={toStandingRows(s.rows)}
+                preset={s.preset}
+                highlightId={entry.player_id}
+                highlightPlaces={
+                  s.preset === 'group' ? groupHighlight(data?.tv, s.name) : undefined
+                }
+                sets={s.preset === 'group' && data?.tv.score_mode['gp-group'] === 'sets'}
+                onSelect={(row) => {
+                  setCardStage(s.preset === 'group' ? 'group' : 'rounds');
+                  setCardId(row.id);
+                }}
+              />
+            </Paper>
+          ))}
+          {data && standings[0] && standings[0].preset !== 'mexicano' && (
+            <TieBreakInfo
+              rule={data.status.tie_rule}
+              sets={
+                standings[0].preset === 'league' ||
+                data.tv.score_mode['gp-group'] === 'sets' ||
+                standings.some((s) => toStandingRows(s.rows).some((r) => r.setsWon || r.setsLost))
+              }
+            />
+          )}
+        </Stack>
+      )
+    );
   // In the play-offs the earlier stage's table sits inside that stage's (folding) section.
   const standingsBlock =
-    standings.length > 0 &&
+    hasTables &&
     (earlier ? (
       <Stack gap="sm" data-testid="event-standings">
         <Title order={3}>{earlierStandings}</Title>
@@ -403,6 +437,21 @@ function EventView({ kind, id }: { kind: string; id: string }) {
         `[data-testid^="event-played"] [data-round="${CSS.escape(row.round_label)}"]`,
       ),
     );
+  const pathSection = ranked && (
+    <HubSection
+      section="path"
+      title={pozo ? tx('Your courts') : tx('Your tournament')}
+      state={sections}
+    >
+      <TournamentPath
+        entry={entry}
+        inProgress={inProgress}
+        results={results}
+        onSelect={showRound}
+        onShowStandings={hasTables ? showStandings : undefined}
+      />
+    </HubSection>
+  );
   return (
     <EventSelfIds data={data} playerId={entry.player_id}>
       <Stack gap="xl" {...sportProps(entry.sport)}>
@@ -412,6 +461,8 @@ function EventView({ kind, id }: { kind: string; id: string }) {
           {head}
           {banner && notice(banner, 'event-banner')}
         </Stack>
+        {now && <PozoNow entry={entry} data={now} token={event.token} onPlayer={openPlayer} />}
+        {pozo && data && !data.finished && pathSection}
         {data && (
           <Announcements
             notes={data.tv}
@@ -460,17 +511,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
               )}
             />
             {/* Overview first: where you stand. Then each round's story in Played. */}
-            {ranked && (
-              <HubSection section="path" title={tx('Your tournament')} state={sections}>
-                <TournamentPath
-                  entry={entry}
-                  inProgress={inProgress}
-                  results={results}
-                  onSelect={showRound}
-                  onShowStandings={standings.length > 0 ? showStandings : undefined}
-                />
-              </HubSection>
-            )}
+            {(!pozo || data.finished) && pathSection}
             {playedNow.length > 0 && (
               <PlayedList
                 testId="event-played"
@@ -485,7 +526,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
                 )}
               />
             )}
-            {earlier && (standings.length > 0 || playedEarlier.length > 0) && (
+            {earlier && (hasTables || playedEarlier.length > 0) && (
               <HubSection section="earlier" title={earlierTitle} state={sections}>
                 <Stack gap="md" data-testid="event-earlier-stage">
                   {standingsBlock}

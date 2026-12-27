@@ -29,7 +29,7 @@ const MOVES: Record<Move, { icon: typeof IconArrowUp; label: () => string }> = {
   new: { icon: IconPlus, label: () => tx('joined') },
 };
 
-function MoveIcon({ move }: { move: Move }) {
+export function MoveIcon({ move }: { move: Move }) {
   const { icon: Icon, label } = MOVES[move];
   return (
     <span className={classes.move} data-move={move} title={label()}>

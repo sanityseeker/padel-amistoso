@@ -25,6 +25,9 @@ interface StatusPayload {
   num_rounds?: number;
   team_roster?: Record<string, string[]>;
   leaderboard?: Standing[];
+  /** Pozo: entry ids resting this round, and whether the organizer ended the rounds. */
+  resting?: string[];
+  rounds_ended?: boolean;
   /** Mexicano: ids sitting out the round in play. */
   current_sit_out_ids?: string[];
   /** `member_ids` are person ids (team members included); `entry_key` is a "+"-joined key. */
@@ -100,10 +103,10 @@ export interface EventData {
   pending: PlayerMatch | null;
   schedule: Schedule;
   /** Which stage the event has left behind (its matches are `historyIds`), once the play-offs run. */
-  earlier: 'groups' | 'mexicano' | null;
+  earlier: 'groups' | 'mexicano' | 'pozo' | null;
   /** Earlier-phase matches (group stage, Mexicano rounds) shown as read-only history. */
   historyIds: ReadonlySet<string>;
-  /** Mexicano: the player sits out the round in play and has no match. */
+  /** Mexicano and Pozo: the player sits out the round in play and has no match. */
   sittingOut: boolean;
   /** The organizer withdrew the player (or their team). */
   withdrawn: boolean;
@@ -215,6 +218,8 @@ export function useEventData(entry: Entry | undefined, options: { poll?: number 
       const mex = prefix === 'mex' && status.phase === 'mexicano';
       const gpLater = prefix === 'gp' && !group;
       const mexLater = prefix === 'mex' && !mex;
+      const pozo = prefix === 'pozo' && status.phase === 'rounds';
+      const pozoLater = prefix === 'pozo' && !pozo;
       // League rounds are scored in sets (POST /mex/record-tennis); a pending match inherits the
       // league's third-set format, not the TV default.
       const league = mex && status.mode === 'league';
@@ -223,10 +228,12 @@ export function useEventData(entry: Entry | undefined, options: { poll?: number 
           ? { ...rawTv, set_decider: status.league_config.decider }
           : rawTv;
       // Live matches come from the current phase; the phase before it is read-only history.
-      const live = await read<MatchesPayload>(group ? 'groups' : mex ? 'matches' : 'playoffs');
+      const live = await read<MatchesPayload>(
+        group ? 'groups' : mex || pozo ? 'matches' : 'playoffs',
+      );
       const past = gpLater
         ? await read<MatchesPayload>('groups')
-        : mexLater
+        : mexLater || pozoLater
           ? await read<MatchesPayload>('matches')
           : null;
       const liveMatches = flat(live);
@@ -262,10 +269,13 @@ export function useEventData(entry: Entry | undefined, options: { poll?: number 
         played: mine.filter((m) => stateOf(m) === 'final'),
       };
       const finished = status.phase === 'finished' || entry!.status === 'finished';
+      const resting = pozo
+        ? status.rounds_ended
+          ? []
+          : (status.resting ?? [])
+        : (status.current_sit_out_ids ?? []);
       const sittingOut =
-        !finished &&
-        !now &&
-        (status.current_sit_out_ids ?? []).some((x) => expand([x]).includes(entry!.player_id));
+        !finished && !now && resting.some((x) => expand([x]).includes(entry!.player_id));
       return {
         status,
         tv,
@@ -273,11 +283,25 @@ export function useEventData(entry: Entry | undefined, options: { poll?: number 
         standings: gpLater
           ? (past?.standings ?? null)
           : (live.standings ?? past?.standings ?? null),
-        earlier: gpLater ? 'groups' : mexLater && liveMatches.length > 0 ? 'mexicano' : null,
+        earlier: gpLater
+          ? 'groups'
+          : mexLater && liveMatches.length > 0
+            ? 'mexicano'
+            : pozoLater && liveMatches.length > 0
+              ? 'pozo'
+              : null,
         expand,
-        endpoint: `${prefix}/${group ? 'record-group' : prefix === 'po' || mex ? 'record' : 'record-playoff'}`,
-        context: group ? 'gp-group' : league ? 'mex-league' : mex ? 'mex' : `${prefix}-playoff`,
-        setsAvailable: !mex || league,
+        endpoint: `${prefix}/${group ? 'record-group' : prefix === 'po' || mex || pozo ? 'record' : 'record-playoff'}`,
+        context: group
+          ? 'gp-group'
+          : league
+            ? 'mex-league'
+            : mex
+              ? 'mex'
+              : pozo
+                ? 'pozo'
+                : `${prefix}-playoff`,
+        setsAvailable: (!mex && !pozo) || league,
         shape: league ? leagueShape(status.league_config) : undefined,
         league: league
           ? {

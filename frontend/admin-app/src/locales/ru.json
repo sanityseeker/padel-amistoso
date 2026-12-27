@@ -2808,5 +2808,18 @@
   "Use withdrawal during play-offs": "Во время плей-офф используйте снятие",
   "End Pozo first before starting play-offs": "Перед плей-офф завершите раунды «Лесенки»",
   "Use remove player during the Pozo rounds": "Во время раундов «Лесенки» используйте «Убрать из события»",
-  "Total time must be between 15 and 600 minutes": "Общее время должно быть от 15 до 600 минут"
+  "Total time must be between 15 and 600 minutes": "Общее время должно быть от 15 до 600 минут",
+  "Level? Golden point.": "Ничья? Золотой мяч.",
+  "You move up to {court}": "Вы поднимаетесь на {court}",
+  "You move down to {court}": "Вы опускаетесь на {court}",
+  "You stay on {court}": "Вы остаётесь на {court}",
+  "You are back on {court}": "Вы возвращаетесь на {court}",
+  "You join on {court}": "Вы вступаете в игру на {court}",
+  "You play on {court}": "Вы играете на {court}",
+  "New partner: {name}": "Новый партнёр: {name}",
+  "You rest this round. You return on {court}.": "В этом раунде вы отдыхаете. Вернётесь на {court}.",
+  "You rest this round.": "В этом раунде вы отдыхаете.",
+  "The rounds are over.": "Раунды закончились.",
+  "Your courts": "Ваши корты",
+  "Pozo rounds": "Раунды лесенки"
 }

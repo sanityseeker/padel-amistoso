@@ -23,6 +23,7 @@ import { entryPath } from '../context';
 import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
 import { MatchContacts, useMatchContacts } from '../MatchContacts';
+import { hasPozoNow, PozoNow } from '../../pozo/PozoNow';
 import {
   ANNOUNCEMENTS_ANCHOR,
   announcementsOf,
@@ -91,8 +92,10 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
   // Nothing to score right now: say why in one line (sitting out, the next match waits in the
   // court queue, or the opponent is not known yet).
   const queued = data?.schedule.next.find((m) => !isTbd(m) && m.status === 'scheduled');
+  // A Pozo card shows the round in play: court, partner, opponents and the score button.
+  const now = data && hasPozoNow(data) ? data : null;
   const idle =
-    data && !pending && !data.finished && !data.withdrawn
+    data && !now && !pending && !data.finished && !data.withdrawn
       ? data.sittingOut
         ? tx('You sit out this round')
         : queued && usesCourts(data.status)
@@ -202,7 +205,12 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
             </Text>
           </div>
         )}
-        {pending && data && (
+        {now && (
+          <div className={classes.navCardBody}>
+            <PozoNow entry={entry} data={now} token={event.token} onPlayer={setCardId} compact />
+          </div>
+        )}
+        {!now && pending && data && (
           <div className={classes.navCardBody}>
             <MatchCard
               density="slot"

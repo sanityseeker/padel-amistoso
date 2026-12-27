@@ -41,6 +41,8 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
       }
       if (playerTid) {
         void client.invalidateQueries({ queryKey: ['player', 'matches', playerTid] });
+        // The path shows the court of the round in play.
+        void client.invalidateQueries({ queryKey: ['player', 'path', playerTid] });
         // An open player card (public data of the same event) follows the event too.
         void client.invalidateQueries({ queryKey: ['public', 'tv', playerTid, 'card'] });
         // So does a wider card opened from it (its numbers include this event's matches).

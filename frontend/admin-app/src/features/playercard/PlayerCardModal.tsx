@@ -24,8 +24,10 @@ const AUTO_CLOSE_MS = 30_000;
 
 type Step = { kind: 'event'; id: string } | { kind: 'profile'; id: string; query: string };
 
-const stageLabel = (stage: MatchStage, league: boolean) =>
-  stage === 'rounds' ? roundsTitle(league) : tx(stage === 'group' ? 'Group stage' : 'Play-offs');
+const stageLabel = (stage: MatchStage, league: boolean, type?: string) =>
+  stage === 'rounds'
+    ? roundsTitle(league, type)
+    : tx(stage === 'group' ? 'Group stage' : 'Play-offs');
 
 /** The public (anonymous) card of one event; also refreshed by the shell's live updates. */
 export const eventCardKey = (tid: string, playerId: string | null) => [
@@ -265,7 +267,7 @@ export function PlayerCardModal({
                 <Text variant="eyebrow" data-testid="tv-card-scope-label">
                   {scope === 'all'
                     ? tx('Whole event')
-                    : stageLabel(scope as MatchStage, !!data?.league)}
+                    : stageLabel(scope as MatchStage, !!data?.league, data?.type)}
                 </Text>
               )}
               <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md" verticalSpacing="md">

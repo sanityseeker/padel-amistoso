@@ -51,7 +51,7 @@ export interface TvLive {
   status: TvStatus;
   /** Group stage: matches and standings by group. */
   groups?: { matches: Record<string, Match[]>; standings: Record<string, Standing[]> };
-  /** Mexicano rounds. */
+  /** Mexicano and Pozo rounds. */
   rounds?: {
     current_matches: Match[];
     all_matches: Match[];
@@ -66,33 +66,46 @@ const EMPTY: Playoffs = { matches: [], pending: [] };
 const get = <T>(path: string) => publicApi<T>(path);
 const optional = (path: string) => get<Playoffs>(path).catch(() => EMPTY);
 
-export async function loadLive(tid: string, kind: TvMeta['type']): Promise<TvLive> {
-  const base = `/tournaments/${tid}`;
-  const settings = get<TvSettings>(`${base}/tv-settings`);
-  if (kind === 'group_playoff') {
+type Loader = (base: string, settings: Promise<TvSettings>) => Promise<Omit<TvLive, 'kind'>>;
+
+const roundsLoader =
+  (prefix: 'mex' | 'pozo'): Loader =>
+  async (base, settings) => {
+    const [s, status, rounds, playoffs] = await Promise.all([
+      settings,
+      get<TvStatus>(`${base}/${prefix}/status`),
+      get<NonNullable<TvLive['rounds']>>(`${base}/${prefix}/matches`),
+      optional(`${base}/${prefix}/playoffs`),
+    ]);
+    return { settings: s, status, rounds, playoffs };
+  };
+
+// One entry per type: a new type does not compile until it says where it reads from.
+const LOADERS: Record<TvMeta['type'], Loader> = {
+  group_playoff: async (base, settings) => {
     const [s, status, groups, playoffs] = await Promise.all([
       settings,
       get<TvStatus>(`${base}/gp/status`),
       get<NonNullable<TvLive['groups']>>(`${base}/gp/groups`),
       optional(`${base}/gp/playoffs`),
     ]);
-    return { kind, settings: s, status, groups, playoffs };
-  }
-  if (kind === 'playoff') {
+    return { settings: s, status, groups, playoffs };
+  },
+  playoff: async (base, settings) => {
     const [s, status, playoffs] = await Promise.all([
       settings,
       get<TvStatus>(`${base}/po/status`),
       optional(`${base}/po/playoffs`),
     ]);
-    return { kind, settings: s, status, playoffs };
-  }
-  const [s, status, rounds, playoffs] = await Promise.all([
-    settings,
-    get<TvStatus>(`${base}/mex/status`),
-    get<NonNullable<TvLive['rounds']>>(`${base}/mex/matches`),
-    optional(`${base}/mex/playoffs`),
-  ]);
-  return { kind, settings: s, status, rounds, playoffs };
+    return { settings: s, status, playoffs };
+  },
+  mexicano: roundsLoader('mex'),
+  pozo: roundsLoader('pozo'),
+};
+
+export async function loadLive(tid: string, kind: TvMeta['type']): Promise<TvLive> {
+  const base = `/tournaments/${tid}`;
+  return { kind, ...(await LOADERS[kind](base, get<TvSettings>(`${base}/tv-settings`))) };
 }
 
 /** `/tv/<alias or id>` to the tournament id. An id that no alias claims resolves to itself. */
