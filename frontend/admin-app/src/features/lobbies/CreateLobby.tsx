@@ -46,6 +46,7 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
   const [listed, setListed] = useState(true);
   const [details, setDetails] = useState(() => eventDetailsValue());
   const [limit, setLimit] = useState<number | string>('');
+  const [partnerSignup, setPartnerSignup] = useState(false);
   const { clubs } = useOverview();
   const suggested = defaultTitle(
     'lobby',
@@ -73,6 +74,7 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
         auto_send_email: false,
         ...eventDetailsBody(details),
         max_players: limit === '' ? null : Number(limit),
+        partner_signup: partnerSignup,
       }),
     invalidate: [['admin', 'lobbies']],
     onSuccess: (lobby) => {
@@ -135,6 +137,12 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
               allowDecimal={false}
               value={limit}
               onChange={setLimit}
+            />
+            <Switch
+              label={tx('Partner sign-up')}
+              description={tx('Players can name a partner.')}
+              checked={partnerSignup}
+              onChange={(e) => setPartnerSignup(e.currentTarget.checked)}
             />
           </Stack>
         </Fieldset>
