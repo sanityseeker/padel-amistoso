@@ -290,6 +290,15 @@ test('a fixed team reads its court and opponents and opens a player card', async
   await expect(now(page).getByTestId('pozo-headline')).toHaveText('You play on Court 1');
   await expect(now(page).getByTestId('pozo-partner')).toHaveCount(0);
   await expect(now(page).getByTestId('pozo-against')).toContainText(top.team2[0]!);
+  // A contact the other team shared is one tap away, as on every match card.
+  const rival = roster[top.team2_ids[0]!]![0]!;
+  const shared = await request.put(`/api/tournaments/${id}/player-secrets/${rival}/contact`, {
+    headers: await adminHeaders(request),
+    data: { contact: '+34 600 000 000' },
+  });
+  expect(shared.ok(), await shared.text()).toBeTruthy();
+  await page.reload();
+  await expect(now(page).getByTestId('match-contacts-button')).toBeVisible();
   await enterScore(page, 6, 2);
   await sheet(page).getByRole('button', { name: 'Send this score' }).click();
   await expect(now(page).getByTestId('pozo-result')).toHaveText('Won 6–2');

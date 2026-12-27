@@ -23,7 +23,7 @@ import { entryPath } from '../context';
 import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
 import { MatchContacts, useMatchContacts } from '../MatchContacts';
-import { hasPozoNow, PozoNow } from '../../pozo/PozoNow';
+import { currentLadderMatch, hasPozoNow, PozoNow } from '../../pozo/PozoNow';
 import {
   ANNOUNCEMENTS_ANCHOR,
   announcementsOf,
@@ -78,7 +78,6 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
   // A tap on a name in the match opens that player's card (scouting the next opponents).
   const [cardId, setCardId] = useState<string | null>(null);
   const closeCard = useCallback(() => setCardId(null), []);
-  const contacts = useMatchContacts(entry.entity_id, event.token, pending ? [pending.id] : []);
   const payment = useOpenPayment(entry);
   const finished = !!data?.finished;
   // Finished while the Hub list still has it as active: refresh so it moves to Past.
@@ -94,6 +93,12 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
   const queued = data?.schedule.next.find((m) => !isTbd(m) && m.status === 'scheduled');
   // A Pozo card shows the round in play: court, partner, opponents and the score button.
   const now = data && hasPozoNow(data) ? data : null;
+  const shownMatch = (now && currentLadderMatch(now)) || pending;
+  const contacts = useMatchContacts(
+    entry.entity_id,
+    event.token,
+    shownMatch ? [shownMatch.id] : [],
+  );
   const idle =
     data && !now && !pending && !data.finished && !data.withdrawn
       ? data.sittingOut
@@ -207,7 +212,21 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
         )}
         {now && (
           <div className={classes.navCardBody}>
-            <PozoNow entry={entry} data={now} token={event.token} onPlayer={setCardId} compact />
+            <PozoNow
+              entry={entry}
+              data={now}
+              token={event.token}
+              onPlayer={setCardId}
+              compact
+              contacts={(m) => (
+                <MatchContacts
+                  match={m}
+                  people={contacts.get(m.id)}
+                  expand={now.expand}
+                  playerId={entry.player_id}
+                />
+              )}
+            />
           </div>
         )}
         {!now && pending && data && (

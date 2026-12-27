@@ -461,7 +461,22 @@ function EventView({ kind, id }: { kind: string; id: string }) {
           {head}
           {banner && notice(banner, 'event-banner')}
         </Stack>
-        {now && <PozoNow entry={entry} data={now} token={event.token} onPlayer={openPlayer} />}
+        {now && (
+          <PozoNow
+            entry={entry}
+            data={now}
+            token={event.token}
+            onPlayer={openPlayer}
+            contacts={(m) => (
+              <MatchContacts
+                match={m}
+                people={contacts.get(m.id)}
+                expand={now.expand}
+                playerId={entry.player_id}
+              />
+            )}
+          />
+        )}
         {pozo && data && !data.finished && pathSection}
         {data && (
           <Announcements

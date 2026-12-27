@@ -1,5 +1,6 @@
 // What a Pozo player needs first: the court, the way there, partner and opponents, the clock and the
 // score. On the Hub card and on the event page.
+import type { ReactNode } from 'react';
 import { Group, Paper, Stack, Text } from '@mantine/core';
 import { t as tx, useLocale } from '../../i18n';
 import { PlayerNames } from '../../ui/PlayerName';
@@ -40,6 +41,7 @@ export function PozoNow({
   token,
   onPlayer,
   compact = false,
+  contacts,
 }: {
   entry: ScoringEntry;
   data: EventData;
@@ -47,6 +49,8 @@ export function PozoNow({
   onPlayer?: (id: string) => void;
   /** Inside the Hub card: no frame of its own, and the card already names the round. */
   compact?: boolean;
+  /** Contacts the players of this match shared. */
+  contacts?: (match: PlayerMatch) => ReactNode;
 }) {
   useLocale();
   const status: PozoStatus = statusOf(data);
@@ -136,6 +140,7 @@ export function PozoNow({
           )}
         </Stack>
       )}
+      {match && contacts?.(match)}
       {match && <MatchActions match={match} entry={entry} data={data} token={token} />}
       {status.next_round_shuffled && !status.rounds_ended && (
         <Text size="sm" fw={600} c="var(--mantine-color-orange-text)">
