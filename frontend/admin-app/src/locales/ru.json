@@ -1542,6 +1542,8 @@
   "Past tournaments": "Прошедшие турниры",
   "All past events": "Все прошедшие события",
   "A score was already submitted for this match": "Счёт этого матча уже отправлен",
+  "1 score needs your decision": "1 счёт ждёт вашего решения",
+  "Scores that need your decision: {n}": "Счета ждут вашего решения: {n}",
   "1 score is not sent yet": "1 счёт ещё не отправлен",
   "Scores not sent yet: {n}": "Неотправленные счета: {n}",
   "Unsent scores": "Неотправленные счета",

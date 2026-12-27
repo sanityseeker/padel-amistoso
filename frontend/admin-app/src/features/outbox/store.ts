@@ -146,6 +146,22 @@ export function setBusy(id: string, value: Busy) {
   listeners.forEach((listener) => listener());
 }
 
+// How many match notices on the screen show each item.
+const shown = new Map<string, number>();
+export const isShown = (id: string) => shown.has(id);
+
+/** Returns the undo. */
+export function markShown(id: string) {
+  const count = (delta: number) => {
+    const next = (shown.get(id) ?? 0) + delta;
+    if (next > 0) shown.set(id, next);
+    else shown.delete(id);
+    listeners.forEach((listener) => listener());
+  };
+  count(1);
+  return () => count(-1);
+}
+
 /** `crypto.randomUUID` exists only on https and localhost; a club may serve http on its LAN. */
 export function newId(): string {
   if (crypto.randomUUID) return crypto.randomUUID();

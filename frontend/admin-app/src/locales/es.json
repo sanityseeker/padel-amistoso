@@ -1541,6 +1541,8 @@
   "Past tournaments": "Torneos pasados",
   "All past events": "Todos los eventos pasados",
   "A score was already submitted for this match": "Ya se envió un resultado para este partido",
+  "1 score needs your decision": "1 resultado necesita tu decisión",
+  "Scores that need your decision: {n}": "Resultados que necesitan tu decisión: {n}",
   "1 score is not sent yet": "1 resultado aún sin enviar",
   "Scores not sent yet: {n}": "Resultados sin enviar: {n}",
   "Unsent scores": "Resultados sin enviar",

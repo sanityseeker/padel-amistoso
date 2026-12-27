@@ -57,6 +57,10 @@ async function quickScore(page: Page, a: number, b: number) {
 
 const unsent = (page: Page) => page.getByTestId('unsent-score');
 const banner = (page: Page) => page.getByTestId('unsent-banner');
+const sendNow = (page: Page) => banner(page).getByRole('button', { name: 'Send now' });
+/** Leaves the match list of the workspace: its cards are off the screen. */
+const playersTab = (page: Page) => page.getByRole('tab', { name: 'Players' }).click();
+const matchesTab = (page: Page) => page.getByRole('tab', { name: /^(Matches|Overview)$/ }).click();
 const serverScore = (request: APIRequestContext, id: string) => async () =>
   (await matchOf(request, id)).score;
 
@@ -69,7 +73,7 @@ test('an organizer score entered offline is sent by itself when the network retu
   await context.setOffline(true);
   await quickScore(page, 15, 9);
   await expect(unsent(page)).toContainText('Not sent yet: 15-9');
-  await expect(banner(page)).toContainText('1 score is not sent yet');
+  await expect(banner(page)).toHaveCount(0);
   await expect(page.getByText(/The score is kept on this device/)).toBeVisible();
   await expect(page.getByTestId('quick-score')).toHaveCount(0);
   await context.setOffline(false);
@@ -217,6 +221,8 @@ test('an expired organizer login keeps the score until the next log in', async (
   await quickScore(page, 17, 7);
   await expect(page.getByLabel(/^Password/)).toBeVisible();
   await expect(banner(page)).toContainText('1 score is not sent yet');
+  // A send run does not take a score that waits for a login.
+  await expect(sendNow(page)).toHaveCount(0);
   await page.unroute(RECORD);
   await page.unroute('**/api/auth/me');
   await page.getByLabel(/^Username/).fill('admin');
@@ -241,6 +247,13 @@ test('a score for a match that is gone can only be discarded, with two taps', as
   await context.setOffline(false);
   await expect(unsent(page)).toHaveAttribute('data-state', 'rejected');
   await expect(unsent(page)).toContainText('Match not found');
+  // A refused score can be tried again from the banner too.
+  await playersTab(page);
+  const again = page.waitForRequest((r) => r.url().endsWith('/mex/record'));
+  await sendNow(page).click();
+  await again;
+  await matchesTab(page);
+  await expect(unsent(page)).toHaveAttribute('data-state', 'rejected');
   await unsent(page).getByRole('button', { name: 'Discard', exact: true }).click();
   expect(await stored(page)).toHaveLength(1);
   await unsent(page).getByRole('button', { name: 'Confirm: discard' }).click();
@@ -275,12 +288,16 @@ test('on a phone the banner and the match row do not scroll sideways', async ({
   await page.getByTestId('score-1').fill('15');
   await page.getByRole('button', { name: 'Save score' }).click();
   await expect(unsent(page)).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
+  await playersTab(page);
   await banner(page).getByRole('button', { name: 'Show' }).click();
   await expect(banner(page).getByTestId('unsent-item')).toContainText('15-9');
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();
   await expectFooter(page);
+  await matchesTab(page);
+  await expect(banner(page)).toHaveCount(0);
   // Editing the unsent score starts from it and replaces it.
   await unsent(page).getByRole('button', { name: 'Edit' }).click();
   await expect(page.getByTestId('score-1')).toHaveValue('15');
@@ -288,6 +305,75 @@ test('on a phone the banner and the match row do not scroll sideways', async ({
   await page.getByRole('button', { name: 'Save score' }).click();
   await expect(unsent(page)).toContainText('11-13');
   expect(await stored(page)).toHaveLength(1);
+});
+
+test('the banner shows a score only while its match is off the screen', async ({
+  page,
+  request,
+}) => {
+  await workspace(page, request, 'Outbox banner');
+  await page.route(RECORD, (route) => route.abort());
+  await quickScore(page, 15, 9);
+  await expect(unsent(page)).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
+  // Another filter of the same event.
+  const filter = (name: string) => page.locator('label', { hasText: new RegExp(`^${name}$`) });
+  await filter('Completed').click();
+  await expect(banner(page)).toContainText('1 score is not sent yet');
+  await filter('To play').click();
+  await expect(banner(page)).toHaveCount(0);
+  // Another tab of the same event.
+  await playersTab(page);
+  await expect(sendNow(page)).toBeVisible();
+  await matchesTab(page);
+  await expect(banner(page)).toHaveCount(0);
+  // Another page.
+  await page.goto('/admin');
+  await expect(banner(page)).toContainText('1 score is not sent yet');
+});
+
+test('a conflict asks for a decision and offers no dead button', async ({
+  page,
+  context,
+  request,
+}) => {
+  const first = await workspace(page, request, 'Outbox decide');
+  await context.setOffline(true);
+  await quickScore(page, 15, 9);
+  await expect(unsent(page)).toBeVisible();
+  const other = await request.post(`/api/tournaments/${first.id}/mex/record`, {
+    headers: await adminHeaders(request),
+    data: { match_id: first.match.id, score1: 10, score2: 14 },
+  });
+  expect(other.ok()).toBeTruthy();
+  await context.setOffline(false);
+  await expect(unsent(page)).toHaveAttribute('data-state', 'conflict');
+  await expect(banner(page)).toHaveCount(0);
+
+  await playersTab(page);
+  await expect(banner(page)).toContainText('1 score needs your decision');
+  await expect(banner(page)).not.toContainText('not sent yet');
+  await expect(sendNow(page)).toHaveCount(0);
+  // The way to the decision shows without a tap on "Show".
+  await banner(page).getByRole('link', { name: 'Open event' }).click();
+  await expect(unsent(page)).toContainText('Recorded: 10-14');
+  await expect(banner(page)).toHaveCount(0);
+
+  // With a second score that only waits, both counts are told and the button sends that one.
+  const second = await createTournament(request, 'mex', `Outbox waits ${stamp()}`);
+  await page.route(`**/api/tournaments/${second.id}/mex/record`, (route) => route.abort());
+  await page.goto(`/admin/t/${second.id}`);
+  await quickScore(page, 12, 12);
+  await expect(unsent(page)).toBeVisible();
+  await expect(banner(page)).toContainText('1 score needs your decision');
+  await expect(banner(page)).not.toContainText('not sent yet');
+  await page.goto('/admin');
+  await expect(banner(page)).toContainText('1 score needs your decision · 1 score is not sent yet');
+  await page.unroute(`**/api/tournaments/${second.id}/mex/record`);
+  await sendNow(page).click();
+  await expect.poll(serverScore(request, second.id)).toEqual([12, 12]);
+  await expect(banner(page)).not.toContainText('not sent yet');
+  await expect(sendNow(page)).toHaveCount(0);
 });
 
 // ---- Players ------------------------------------------------------------------------------------
@@ -355,9 +441,12 @@ test('a player score entered offline on the event page is sent later', async ({
   await playerScore(page, 14, 10);
   await expect(unsent(page)).toContainText('Not sent yet: 14-10');
   await expect(page.getByRole('button', { name: 'Enter score' })).toHaveCount(0);
+  await expect(banner(page)).toHaveCount(0);
+  await page.getByRole('link', { name: 'Profile' }).first().click();
+  await expect(banner(page)).toContainText('1 score is not sent yet');
   await context.setOffline(false);
   await expect.poll(serverScore(request, id)).toEqual([14, 10]);
-  await expect(unsent(page)).toHaveCount(0);
+  await expect(banner(page)).toHaveCount(0);
 });
 
 test('the opponent was first: the player sees both scores and can confirm theirs', async ({
@@ -445,7 +534,7 @@ test('a player scores offline from the spectator screen', async ({ page, context
   await context.setOffline(true);
   await playerScore(page, 14, 10);
   await expect(unsent(page)).toContainText('14-10');
-  await expect(banner(page)).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
   await context.setOffline(false);
   await expect.poll(serverScore(request, id)).toEqual([14, 10]);
   await expect(unsent(page)).toHaveCount(0);

@@ -133,6 +133,7 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   use `networkMode: 'always'` and fail with `NetworkError` (`network.ts`).
 - `OutboxHost` picks the role by path: `/admin` organizer (`adminSend.ts`, the only file that may use
   `api()`), `/player` and `/tv/` player (`playerSend.ts`, tournament tokens only). Other pages send nothing.
+- The banner leaves out an item while its `UnsentScore` notice has a layout box (`markShown`).
 - A failed refetch must not replace a loaded page, and only a 401/403 from `/auth/me` drops the organizer
   login.
 

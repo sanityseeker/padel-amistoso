@@ -12,7 +12,7 @@ import { TV_SESSION_EVENT } from '../tv/useTvPlayer';
 import { flush, onOutboxResult } from './send';
 import { busyOf, update, type OutboxItem, type Role } from './store';
 import { unsentScore } from './text';
-import { useOutboxItems } from './useOutbox';
+import { useOutboxItems, useShownIds } from './useOutbox';
 import { DiscardButton } from './UnsentScore';
 
 const RETRY_SECONDS = [5, 15, 30, 60];
@@ -26,23 +26,31 @@ const stateText = (item: OutboxItem) =>
         ? tx(item.error ?? '')
         : tx('Not sent yet');
 
-// Every unsent score of this side of the app, also one whose match or tournament is gone.
+// The unsent scores of this side of the app that no match on screen shows, also one whose match or
+// tournament is gone.
 function UnsentBanner({ role, items }: { role: Role; items: OutboxItem[] }) {
   useLocale();
-  const [open, setOpen] = useState(false);
+  const [toggled, setOpen] = useState<boolean | null>(null);
+  const decide = items.filter((item) => item.state === 'conflict').length;
+  const waiting = items.length - decide;
+  // A conflict is decided on its match, so its "Open event" link shows at once.
+  const open = toggled ?? decide > 0;
+  // A send run takes these states only.
+  const sendable = items.some((item) => item.state === 'pending' || item.state === 'rejected');
+  const title = [
+    decide === 1 && tx('1 score needs your decision'),
+    decide > 1 && tx('Scores that need your decision: {n}', { n: decide }),
+    waiting === 1 && tx('1 score is not sent yet'),
+    waiting > 1 && tx('Scores not sent yet: {n}', { n: waiting }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <Box maw={1100} w="100%" mx="auto" px={{ base: 'sm', md: 'md' }} pt="sm">
       <Notice tone="warning" data-testid="unsent-banner">
         <Stack gap="sm">
           <Group justify="space-between" gap="xs">
-            <InfoHeading
-              title={
-                items.length === 1
-                  ? tx('1 score is not sent yet')
-                  : tx('Scores not sent yet: {n}', { n: items.length })
-              }
-              topic={tx('Unsent scores')}
-            >
+            <InfoHeading title={title} topic={tx('Unsent scores')}>
               {tx(
                 'The score is sent while this page is open. On iPhone, open the app again when you have a connection.',
               )}
@@ -52,21 +60,23 @@ function UnsentBanner({ role, items }: { role: Role; items: OutboxItem[] }) {
                 size="compact-md"
                 variant="subtle"
                 aria-expanded={open}
-                onClick={() => setOpen((o) => !o)}
+                onClick={() => setOpen(!open)}
               >
                 {open ? tx('Hide') : tx('Show')}
               </Button>
-              <Button
-                size="compact-md"
-                variant="light"
-                onClick={() => {
-                  for (const item of items)
-                    if (item.state === 'rejected') update(item, { state: 'pending' });
-                  void flush(role);
-                }}
-              >
-                {tx('Send now')}
-              </Button>
+              {sendable && (
+                <Button
+                  size="compact-md"
+                  variant="light"
+                  onClick={() => {
+                    for (const item of items)
+                      if (item.state === 'rejected') update(item, { state: 'pending' });
+                    void flush(role);
+                  }}
+                >
+                  {tx('Send now')}
+                </Button>
+              )}
             </Group>
           </Group>
           {open &&
@@ -106,6 +116,7 @@ function Outbox({ role, tid }: { role: Role; tid?: string }) {
   const client = useQueryClient();
   const { hasToken, user } = useAuth();
   const all = useOutboxItems(role);
+  const shown = useShownIds(role).split(' ');
   const mine = tid ? all.filter((item) => item.tid === tid) : all;
   // The organizer's scores need a stored login; the list shows without one.
   const canSend = role === 'player' || hasToken;
@@ -171,8 +182,8 @@ function Outbox({ role, tid }: { role: Role; tid?: string }) {
     return () => window.clearTimeout(timer);
   }, [role, tid, canSend, waiting]);
 
-  // A score on its first try is still the form's business.
-  const listed = mine.filter((item) => busyOf(item.id) !== 'first');
+  // A score on its first try is still the form's business. One that its match shows is not repeated.
+  const listed = mine.filter((item) => busyOf(item.id) !== 'first' && !shown.includes(item.id));
   return listed.length ? <UnsentBanner role={role} items={listed} /> : null;
 }
 

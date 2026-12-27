@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { t as tx, useLocale } from '../../i18n';
 import { formatScore } from '../../admin/tournament/scoring';
@@ -6,7 +6,7 @@ import type { Match } from '../../types';
 import { Notice, type NoticeTone } from '../../ui/Notice';
 import type { Lifecycle } from '../player/eventData';
 import { expectedOf, flush, matchChanged, reconcile, sameTeams } from './send';
-import { remove, update, type OutboxItem } from './store';
+import { markShown, remove, update, type OutboxItem } from './store';
 import { unsentScore } from './text';
 import { useBusy } from './useOutbox';
 
@@ -31,6 +31,27 @@ const sendNow = (item: OutboxItem) => {
   void flush(item.role);
 };
 
+// Counts the notice as on screen only while it has a layout box, so the banner returns for one that is
+// hidden (an inactive tab, a closed section).
+function watchShown(id: string, node: HTMLElement) {
+  let unmark: (() => void) | undefined;
+  const check = () => {
+    const visible = node.getClientRects().length > 0;
+    if (visible && !unmark) unmark = markShown(id);
+    else if (!visible && unmark) {
+      unmark();
+      unmark = undefined;
+    }
+  };
+  check();
+  const observer = new ResizeObserver(check);
+  observer.observe(node);
+  return () => {
+    observer.disconnect();
+    unmark?.();
+  };
+}
+
 /** The state of an unsent score on its match. */
 export function UnsentScore({
   item,
@@ -49,6 +70,10 @@ export function UnsentScore({
 }) {
   useLocale();
   const busy = useBusy(item.id);
+  const onScreen = useCallback(
+    (node: HTMLDivElement | null) => (node ? watchShown(item.id, node) : undefined),
+    [item.id],
+  );
 
   useEffect(() => {
     if (busy) return;
@@ -167,7 +192,7 @@ export function UnsentScore({
     );
   }
   return (
-    <Notice tone={tone} data-testid="unsent-score" data-state={item.state}>
+    <Notice ref={onScreen} tone={tone} data-testid="unsent-score" data-state={item.state}>
       <Stack gap="xs">
         <Stack gap={2}>
           {lines.map((line, i) => (
