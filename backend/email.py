@@ -230,10 +230,14 @@ def render_registration_confirmation(
     hub_login_token: str | None = None,
     payment_note: str = "",
     lang: str = "en",
+    when: str = "",
+    location: str = "",
+    calendar_url: str = "",
 ) -> tuple[str, str]:
     """Return ``(subject, html_body)`` for a registration confirmation email.
 
     ``payment_note`` (already in the player's language) tells them about the entry fee.
+    ``when`` (already formatted), ``location`` and ``calendar_url`` describe a dated event.
 
     When ``hub_login_token`` is provided the login link also carries
     ``#hub_token=...`` so clicking it resumes (and thereby verifies) the
@@ -256,11 +260,83 @@ def render_registration_confirmation(
   <h2 style="margin-top:0">{_tx(lang, "You're registered! \U0001f3be", "\u00a1Est\u00e1s registrado! \U0001f3be", "Заявка принята! \U0001f3be")}</h2>
   <p>{_tx(lang, f"Hi <strong>{_esc(player_name)}</strong>, you've been registered for <strong>{_esc(lobby_name)}</strong>.", f"Hola <strong>{_esc(player_name)}</strong>, te has registrado en <strong>{_esc(lobby_name)}</strong>.", f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Ваша заявка на событие <strong>{_esc(lobby_name)}</strong> принята.")}</p>
   {f"<p><strong>{_esc(payment_note)}</strong></p>" if payment_note else ""}
+  {_event_block(when, location, calendar_url, lang)}
   <p>{_tx(lang, "Your personal passphrase:", "Tu contrase\u00f1a personal:", "Ваша личная кодовая фраза:")}</p>
   <p style="text-align:center"><span style="{_CODE_STYLE}">{_esc(passphrase)}</span></p>
   <p style="font-size:.9em;color:#666">{_tx(lang, "Keep this passphrase \u2014 you can use it to log in, update your answers, and cancel your registration if needed. This same passphrase will also be used later in the tournament to submit scores and check your next opponents.", "Guard\u00e1 esta contrase\u00f1a \u2014 pod\u00e9s usarla para ingresar, actualizar tus respuestas y cancelar tu registro si es necesario. Esta misma contrase\u00f1a se usar\u00e1 tambi\u00e9n durante el torneo para cargar resultados y ver tus pr\u00f3ximos rivales.", "Сохраните эту кодовую фразу. По ней можно войти, изменить ответы и отменить заявку. Эта же кодовая фраза нужна на турнире для отправки счёта и просмотра следующих соперников.")}</p>
   <p style="font-size:.9em;color:#666">{_tx(lang, "Use the link below to return to this registration. When the tournament starts, this link will also take you to the tournament view.", "Us\u00e1 el enlace de abajo para volver a tu registro. Cuando el torneo comience, este enlace tambi\u00e9n te llevar\u00e1 a la vista del torneo.", "Ссылка ниже открывает эту регистрацию. После начала турнира она откроет страницу турнира.")}</p>
   {f'<p style="text-align:center"><a href="{_esc(login_url)}" style="{_BUTTON_STYLE}">{_tx(lang, "Open registration", "Abrir registro", "Открыть регистрацию")}</a></p>' if login_url else ""}
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_footer(reply_to, lang)}
+</div>"""
+    return subject, body
+
+
+def _event_block(when: str, location: str, calendar_url: str, lang: str) -> str:
+    """Date, place and calendar link of an event; "" when there is nothing to show."""
+    lines: list[str] = []
+    if when:
+        lines.append(f"<strong>{_esc(when)}</strong>")
+    if location:
+        lines.append(_esc(location))
+    if calendar_url:
+        label = _tx(lang, "Add to calendar", "Añadir al calendario", "Добавить в календарь")
+        lines.append(f'<a href="{_esc(calendar_url)}">{label}</a>')
+    return f"<p>{'<br>'.join(lines)}</p>" if lines else ""
+
+
+def render_event_reminder_email(
+    *,
+    event_name: str,
+    player_name: str,
+    when: str,
+    location: str,
+    calendar_url: str,
+    open_path: str,
+    changed: bool,
+    reply_to: str = "",
+    lang: str = "en",
+) -> tuple[str, str]:
+    """Return ``(subject, html_body)`` for the reminder of the day before.
+
+    ``open_path`` is the player's own link without the site address.
+    ``changed`` marks a second message after the date or time moved.
+    """
+    base = _site_url()
+    open_url = f"{base}{open_path}" if base else ""
+    name = _esc(event_name)
+    subject = (
+        _tx(lang, f"New time: {event_name}", f"Nuevo horario: {event_name}", f"Новое время: {event_name}")
+        if changed
+        else _tx(lang, f"Tomorrow: {event_name}", f"Mañana: {event_name}", f"Завтра: {event_name}")
+    )
+    title = (
+        _tx(lang, "New time", "Nuevo horario", "Новое время")
+        if changed
+        else _tx(lang, "See you tomorrow", "Nos vemos mañana", "До встречи завтра")
+    )
+    intro = (
+        _tx(
+            lang,
+            f"Hi <strong>{_esc(player_name)}</strong>, the time of <strong>{name}</strong> changed.",
+            f"Hola <strong>{_esc(player_name)}</strong>, cambió el horario de <strong>{name}</strong>.",
+            f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Время события <strong>{name}</strong> изменилось.",
+        )
+        if changed
+        else _tx(
+            lang,
+            f"Hi <strong>{_esc(player_name)}</strong>, <strong>{name}</strong> is tomorrow.",
+            f"Hola <strong>{_esc(player_name)}</strong>, <strong>{name}</strong> es mañana.",
+            f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Событие <strong>{name}</strong> состоится завтра.",
+        )
+    )
+    button = _tx(lang, "Open event", "Abrir evento", "Открыть событие")
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <h2 style="margin-top:0">{title}</h2>
+  <p>{intro}</p>
+  {_event_block(when, location, calendar_url, lang)}
+  {f'<p style="text-align:center"><a href="{_esc(open_url)}" style="{_BUTTON_STYLE}">{button}</a></p>' if open_url else ""}
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
   {_footer(reply_to, lang)}
 </div>"""

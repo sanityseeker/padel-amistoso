@@ -552,11 +552,19 @@ class NotificationMethods(BaseModel):
     finished: AlertMethod = "push"
     announcement: AlertMethod = "push"
     payment_confirmed: AlertMethod = "push"
+    event_reminder: AlertMethod = "both"
 
 
 SendKind = Literal["started", "next_round", "results", "message", "payment_reminder"]
 AlertKind = Literal[
-    "match_ready", "score_review", "score_disputed", "score_confirmed", "finished", "announcement", "payment_confirmed"
+    "match_ready",
+    "score_review",
+    "score_disputed",
+    "score_confirmed",
+    "finished",
+    "announcement",
+    "payment_confirmed",
+    "event_reminder",
 ]
 
 
@@ -577,6 +585,19 @@ class NotificationMethodsRequest(BaseModel):
     finished: AlertMethod | None = None
     announcement: AlertMethod | None = None
     payment_confirmed: AlertMethod | None = None
+    event_reminder: AlertMethod | None = None
+
+
+class LobbyEmailSettingsRequest(EmailSettingsRequest):
+    """Partial update for a lobby's email settings."""
+
+    event_reminder: bool | None = None
+
+
+class LobbyEmailSettings(EmailSettings):
+    """A lobby's email settings. ``event_reminder``: remind the players the day before."""
+
+    event_reminder: bool = True
 
 
 class TournamentEmailSettingsRequest(EmailSettingsRequest):

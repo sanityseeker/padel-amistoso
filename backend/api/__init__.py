@@ -90,6 +90,9 @@ async def _lifespan(_app: FastAPI):
     from .payment_reminders import start_payment_reminder_scheduler  # noqa: PLC0415
 
     start_payment_reminder_scheduler()
+    from .event_reminders import start_event_reminder_scheduler  # noqa: PLC0415
+
+    start_event_reminder_scheduler()
     if config.DEMO_INSTANCE:
         from .demo_cleanup import start_demo_purge_scheduler  # noqa: PLC0415
 
@@ -98,12 +101,14 @@ async def _lifespan(_app: FastAPI):
     # ── Shutdown cleanup ──
     from .backup import shutdown_backup_scheduler  # noqa: PLC0415
     from .demo_cleanup import shutdown_demo_purge_scheduler  # noqa: PLC0415
+    from .event_reminders import shutdown_event_reminder_scheduler  # noqa: PLC0415
     from .payment_reminders import shutdown_payment_reminder_scheduler  # noqa: PLC0415
     from .push import shutdown_push  # noqa: PLC0415
     from .sse import shutdown as shutdown_sse  # noqa: PLC0415
 
     shutdown_backup_scheduler()
     shutdown_payment_reminder_scheduler()
+    shutdown_event_reminder_scheduler()
     shutdown_demo_purge_scheduler()
     shutdown_sse()
     shutdown_push()

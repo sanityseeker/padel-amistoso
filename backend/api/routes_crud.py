@@ -27,6 +27,7 @@ from ..email import (
 )
 from ..models import GPPhase, MatchStatus, Sport
 from ..tournaments.playoff import bracket_matches
+from .calendar_file import calendar_response
 from .event_time import EventDetails, apply_event_patch
 from .helpers import (
     _find_match_full,
@@ -288,6 +289,23 @@ async def delete_tournament(
         # work — run it off the event loop so it can't stall other clients.
         purged = await asyncio.to_thread(_delete_blocking)
     return {"ok": True, "ghosts_purged": len(purged)}
+
+
+@router.get("/{tid}/calendar.ics")
+def get_tournament_calendar(tid: str, request: Request) -> Response:
+    """The calendar file of a dated tournament (by id or alias), for anyone who can open its page."""
+    if tid not in _tournaments:
+        tid = next((key for key, data in list(_tournaments.items()) if data.get("alias") == tid), tid)
+    data = _tournaments.get(tid)
+    if data is None:
+        raise HTTPException(404, "Tournament not found")
+    return calendar_response(
+        request,
+        entity_id=tid,
+        name=data["name"],
+        details=EventDetails.from_row(data),
+        page_path=f"/tv/{data.get('alias') or tid}",
+    )
 
 
 @router.get("/{tid}/version")

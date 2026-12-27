@@ -26,6 +26,7 @@ from ..email import (
     OutgoingEmail,
     ScoreEmailReason,
     _tx,
+    render_event_reminder_email,
     render_next_round_email,
     render_score_email,
     render_tournament_finished_email,
@@ -42,6 +43,8 @@ from .player_delivery import (
     push_next_round,
 )
 from . import player_secret_store
+from .calendar_file import calendar_link
+from .event_time import EventDetails, format_when
 from .push import hub_player_ids, push_ttl, send_push_to_players, send_push_to_profile, send_push_to_tournament
 from .schemas import AlertKind
 
@@ -182,6 +185,51 @@ def _email_context(tid: str, data: dict, info: dict) -> dict[str, str | None]:
         "reply_to": (data.get("email_settings") or {}).get("reply_to", ""),
         "lang": info.get("lang", "en"),
     }
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Event: the tournament is tomorrow (sent by event_reminders.py)
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def push_event_reminder(lang: str, when: str, location: str, changed: bool) -> str:
+    lead = (
+        _tx(lang, "New time", "Nuevo horario", "Новое время") if changed else _tx(lang, "Tomorrow", "Mañana", "Завтра")
+    )
+    text = f"{lead}: {when}"
+    return f"{text}, {location}" if location else text
+
+
+def notify_event_reminder(tid: str, data: dict, player_ids: set[str], changed: set[str]) -> None:
+    """Remind *player_ids* of the start. Those in *changed* were reminded of another time before."""
+    details = EventDetails.from_row(data)
+    location = details.location or ""
+
+    def render(pid: str, info: dict) -> tuple[str, str]:
+        lang = info.get("lang") or "en"
+        slug = data.get("alias") or tid
+        return render_event_reminder_email(
+            event_name=data.get("name", "Tournament"),
+            player_name=info["name"],
+            when=format_when(details, lang),
+            location=location,
+            calendar_url=calendar_link("tournaments", tid),
+            open_path=f"/tv/{slug}?player_token={info['token']}",
+            changed=pid in changed,
+            reply_to=(data.get("email_settings") or {}).get("reply_to", ""),
+            lang=lang,
+        )
+
+    _send_alert(
+        tid,
+        data,
+        "event_reminder",
+        player_ids,
+        body=push_event_reminder("en", format_when(details, "en"), location, False),
+        tag=f"{tid}-event-reminder",
+        render_email=render,
+        body_in=lambda pid, lang: push_event_reminder(lang, format_when(details, lang), location, pid in changed),
+    )
 
 
 # ────────────────────────────────────────────────────────────────────────────

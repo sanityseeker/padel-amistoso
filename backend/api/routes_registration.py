@@ -21,6 +21,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
 
 from .. import config
 from .rate_limit import BoundedRateLimiter
@@ -43,8 +44,9 @@ from ..models import Court, GPPhase, Player, QuestionType, Sport, TournamentType
 from ..tournaments import GroupPlayoffTournament, PlayoffTournament
 from ..tournaments.player_secrets import generate_passphrase, generate_token
 from .db import add_co_editor, get_db, get_registration_co_editors, get_shared_registration_ids
+from .calendar_file import calendar_link, calendar_response
 from .elo_integration import elo_init_tournament
-from .event_time import EventDetails, apply_event_patch
+from .event_time import EventDetails, apply_event_patch, format_when
 from .club_elo import resolve_initial_strengths, team_strength
 from .routes_mex import build_mexicano_engine
 from .helpers import (
@@ -65,10 +67,12 @@ from .schemas import (
     ClaimParticipationRequest,
     ConvertRegistrationRequest,
     EmailSettings,
-    EmailSettingsRequest,
     FilterConditionDef,
     FindByNameRequest,
     LinkedTournamentOut,
+    LobbyEmailSettings,
+    LobbyEmailSettingsRequest,
+    NotificationMethods,
     ParticipationClaimOut,
     ParticipationMatchOut,
     QuestionDef,
@@ -89,9 +93,10 @@ from .schemas import (
     SendMessageEmailsRequest,
     SetAliasRequest,
     SetCommunityRequest,
+    TournamentEmailSettings,
 )
 from .sse import notify_global
-from .state import allocate_tournament_id, _tournaments
+from .state import allocate_tournament_id, save_tournament, _tournaments
 
 router = APIRouter(prefix="/api/registrations", tags=["registrations"])
 
@@ -261,6 +266,16 @@ def insert_registrant(
     if cursor.rowcount == 0:
         # 400, not 409: the sign-up page reads every 409 as a duplicate name.
         raise HTTPException(400, "This sign-up is full.")
+
+
+def _event_email_fields(reg: dict, lang: str) -> dict[str, str]:
+    """Date, place and calendar link of a lobby, as the confirmation email takes them."""
+    details = EventDetails.from_row(reg)
+    return {
+        "when": format_when(details, lang),
+        "location": details.location or "",
+        "calendar_url": calendar_link("registrations", reg["id"]) if details.starts_at else "",
+    }
 
 
 def _get_registration(rid: str) -> dict:
@@ -1260,6 +1275,7 @@ async def admin_add_registrant(rid: str, req: AdminRegistrantIn, user: User = De
             reply_to=es.reply_to,
             payment_note=_payments.signup_note(reg_id, reg["name"], player_id, req.player_name, lang),
             lang=lang,
+            **_event_email_fields(reg, lang),
         )
         send_email_background(email, subject, body, sender_name=es.sender_name, reply_to=es.reply_to)
 
@@ -1346,6 +1362,19 @@ def get_registration_secrets(rid: str, user: User = Depends(get_current_user)) -
 # ────────────────────────────────────────────────────────────────────────────
 # Public endpoints (no authentication)
 # ────────────────────────────────────────────────────────────────────────────
+
+
+@router.get("/{rid}/calendar.ics")
+def get_registration_calendar(rid: str, request: Request) -> Response:
+    """The calendar file of a dated lobby (by id or alias), for anyone who can open its page."""
+    reg = _get_registration(rid)
+    return calendar_response(
+        request,
+        entity_id=reg["id"],
+        name=reg["name"],
+        details=EventDetails.from_row(reg),
+        page_path=f"/register/{reg.get('alias') or reg['id']}",
+    )
 
 
 @router.get("/{rid}/public", response_model=RegistrationPublicOut)
@@ -1537,6 +1566,7 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
             hub_login_token=hub_login_token,
             payment_note=_payments.signup_note(reg_id, reg["name"], player_id, req.player_name, lang),
             lang=lang,
+            **_event_email_fields(reg, lang),
         )
         send_email_background(email, subject, body, sender_name=es.sender_name, reply_to=es.reply_to)
 
@@ -1910,6 +1940,13 @@ async def convert_registration(
             registration.get("payment_settings"),
         )
 
+        # Reminders switched off for the lobby stay off for its tournaments.
+        if not _get_reg_email_settings(registration).event_reminder:
+            _tournaments[tid]["email_settings"] = TournamentEmailSettings(
+                methods=NotificationMethods(event_reminder="off")
+            ).model_dump()
+            await save_tournament(tid)
+
         # Grant all current registration co-editors access to the new tournament so
         # they can continue managing it without the owner having to re-share manually.
         for co_editor in get_registration_co_editors(reg_id):
@@ -2212,15 +2249,15 @@ async def delete_registration_alias(rid: str, user: User = Depends(require_not_d
 # ────────────────────────────────────────────────────────────────────────────
 
 
-def _get_reg_email_settings(reg: dict) -> EmailSettings:
+def _get_reg_email_settings(reg: dict) -> LobbyEmailSettings:
     """Return the email settings for a registration lobby, falling back to defaults."""
     raw = reg.get("email_settings")
     if raw:
         try:
-            return EmailSettings(**json.loads(raw))
+            return LobbyEmailSettings(**json.loads(raw))
         except (json.JSONDecodeError, ValueError, TypeError):
             pass
-    return EmailSettings()
+    return LobbyEmailSettings()
 
 
 @router.get("/{rid}/email-settings")
@@ -2233,7 +2270,7 @@ def get_reg_email_settings(rid: str, user: User = Depends(get_current_user)) -> 
 
 @router.patch("/{rid}/email-settings")
 async def update_reg_email_settings(
-    rid: str, req: EmailSettingsRequest, user: User = Depends(get_current_user)
+    rid: str, req: LobbyEmailSettingsRequest, user: User = Depends(get_current_user)
 ) -> dict:
     """Partially update per-registration email customisation settings.
 
