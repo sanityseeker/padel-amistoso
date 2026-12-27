@@ -127,13 +127,17 @@ interface MatchScope {
   roundKey: (m: Match) => string;
   group?: string;
   groupOf: Map<string, string>;
+  /** Matches whose unsent score needs a decision: listed under "To play" whatever their status. */
+  stuck?: ReadonlySet<string>;
 }
 
 const visibleMatches = (matches: Match[], scope: MatchScope) =>
   matches.filter(
     (m) =>
       (scope.filter === 'all' ||
-        (scope.filter === 'completed' ? m.status === 'completed' : m.status !== 'completed')) &&
+        (scope.filter === 'completed'
+          ? m.status === 'completed'
+          : m.status !== 'completed' || !!scope.stuck?.has(m.id))) &&
       (!scope.round || scope.round === 'all' || scope.roundKey(m) === scope.round) &&
       (!scope.group || scope.groupOf.get(m.id) === scope.group),
   );
@@ -492,7 +496,10 @@ function Workspace({ id }: { id: string }) {
     loaded?.groupStage && groupNames.includes(view.state.group ?? '')
       ? view.state.group
       : undefined;
-  const scope: MatchScope = { filter, round, roundKey, group, groupOf };
+  const stuck = new Set(
+    unsent.filter((i) => i.tid === id && i.state !== 'pending').map((i) => i.matchId),
+  );
+  const scope: MatchScope = { filter, round, roundKey, group, groupOf, stuck };
   const visibleIds = (loaded ? visibleMatches(loadedMatches, scope) : []).map((m) => m.id);
   const scoreMatch = (matchId: string | undefined) => {
     if (!matchId || !canEdit) return;

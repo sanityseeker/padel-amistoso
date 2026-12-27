@@ -37,7 +37,7 @@ async function playerToken(item: OutboxItem, rejected: string | null): Promise<s
   try {
     const space = await withTimeout((signal) =>
       playerApi<{ entries?: Entry[] }>(
-        '/player-profile/space?elo_history_limit=1',
+        '/player-profile/space?elo_history_limit=5',
         undefined,
         'GET',
         hub,

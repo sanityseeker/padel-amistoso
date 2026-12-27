@@ -27,6 +27,7 @@ import type { PathRound, PlayerMatch } from '../../../player/types';
 import { useEventData, usesCourts } from '../eventData';
 import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
+import { useOutboxItems } from '../../outbox/useOutbox';
 import { LeagueRoundCard } from '../LeagueRoundCard';
 import { MatchContacts, useMatchContacts } from '../MatchContacts';
 import { Notice } from '../../../ui/Notice';
@@ -60,6 +61,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
     space.entries.find((e) => e.entity_type === kind && e.entity_id === id);
   const tournament = entry?.entity_type === 'tournament' && !entry.entity_deleted;
   const event = useEventData(tournament ? entry : undefined);
+  const unsent = useOutboxItems('player');
   // The Hub card links to `#info`: scroll there once the organizer's section is on the page.
   const { hash } = useLocation();
   const hasInfo = !!event.data?.tv.custom_info_text?.trim();
@@ -274,8 +276,16 @@ function EventView({ kind, id }: { kind: string; id: string }) {
                   'Scores cannot be entered from this device. Open the full event view with your player link to score.',
                 )
               : null;
+  // A finished match whose unsent score needs a decision comes back up, with its actions.
+  const stuck = new Set(
+    unsent.filter((i) => i.tid === id && i.state !== 'pending').map((i) => i.matchId),
+  );
   const upNext = data
-    ? [...(data.schedule.now ? [data.schedule.now] : []), ...data.schedule.waiting]
+    ? [
+        ...(data.schedule.now ? [data.schedule.now] : []),
+        ...data.schedule.waiting,
+        ...data.schedule.played.filter((m) => stuck.has(m.id)),
+      ]
     : [];
   const noMatches =
     !!data && !data.matches.length && !data.finished && !data.withdrawn && !data.sittingOut;
