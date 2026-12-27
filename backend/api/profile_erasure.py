@@ -270,7 +270,8 @@ def _is_abandoned(conn: sqlite3.Connection, tid: str) -> bool:
     """No sign of life for ``ABANDONED_DAYS``. Without any date the event counts as alive."""
     data = state._tournaments[tid]
     tournament = data["tournament"]
-    seen: list[object] = [data.get("created_at")]
+    # The event date counts too: an event created long ahead is not abandoned before it is played.
+    seen: list[object] = [data.get("created_at"), data.get("starts_at")]
     row = conn.execute("SELECT MAX(updated_at) AS at FROM player_elo_log WHERE tournament_id = ?", (tid,)).fetchone()
     seen.append(row["at"])
     for match in state.walk_tournament(tournament, Match):

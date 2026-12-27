@@ -400,6 +400,15 @@ class TestBlocking:
         _ok(_delete(client, me))
         assert _traces([NAME, PASSPHRASE]) == []
 
+    def test_event_created_long_ago_but_still_to_come_blocks(self, client, auth_headers):
+        me = _me()
+        tid, _ = _mex(client, auth_headers, me)
+        data = state_mod._tournaments[tid]
+        data["created_at"] = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+        data["starts_at"] = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        assert [e["entity_id"] for e in _preview(client, me)["blocking"]] == [tid]
+        assert _delete(client, me).status_code == 409
+
     def test_old_event_scored_lately_is_not_abandoned(self, client, auth_headers):
         me = _me()
         tid, _ = _mex(client, auth_headers, me)
