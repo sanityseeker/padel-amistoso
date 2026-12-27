@@ -21,6 +21,8 @@ function originText(m: SeedMember): string | null {
   if (m.group != null)
     return `${tx('Group {name}', { name: m.group })} #${m.group_rank} · ${tx('Wins')}: ${m.wins}`;
   if (m.points != null) return `${m.rank ? `#${m.rank} · ` : ''}${m.points} ${tx('pts')}`;
+  // A Pozo has a place and no points.
+  if (m.rank != null) return `#${m.rank}`;
   return m.strength != null ? `${tx('Strength')}: ${Math.round(m.strength * 10) / 10}` : null;
 }
 

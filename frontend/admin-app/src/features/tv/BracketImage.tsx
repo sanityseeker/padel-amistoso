@@ -44,6 +44,7 @@ function Picture({
   fullUrl,
   label,
   pendingNote,
+  maxFit,
   onOpen,
 }: {
   url: string;
@@ -51,6 +52,7 @@ function Picture({
   fullUrl: string;
   label: string;
   pendingNote?: string;
+  maxFit?: number;
   onOpen: (url: string) => void;
 }) {
   const { svg, error } = useSchemaSvg(url);
@@ -78,6 +80,7 @@ function Picture({
           markup={svg}
           label={label}
           minText="var(--fs-tv-sm)"
+          maxFit={maxFit}
           onOpen={() => onOpen(fullUrl)}
           actions={
             <ActionIcon
@@ -145,7 +148,14 @@ export function BracketImage({
           />
         </Stack>
       ) : (
-        <Picture url={windowed} fullUrl={base} label={tx('Play off bracket')} onOpen={setOpen} />
+        <Picture
+          url={windowed}
+          fullUrl={base}
+          label={tx('Play off bracket')}
+          // A Pozo bracket is often the final alone.
+          maxFit={kind === 'pozo' ? 1.5 : undefined}
+          onOpen={setOpen}
+        />
       )}
       <Modal
         opened={!!open}

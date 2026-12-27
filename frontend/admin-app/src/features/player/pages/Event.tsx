@@ -31,6 +31,7 @@ import { MatchActions } from '../MatchActions';
 import { useRevealMatch } from '../../outbox/reveal';
 import { useOutboxItems } from '../../outbox/useOutbox';
 import { LeagueRoundCard } from '../LeagueRoundCard';
+import { FinalPlaces } from '../../pozo/FinalPlaces';
 import { LadderStandings } from '../../pozo/LadderStandings';
 import { entryOf, asPozo } from '../../pozo/model';
 import { currentLadderMatch, hasPozoNow, PozoNow } from '../../pozo/PozoNow';
@@ -463,6 +464,12 @@ function EventView({ kind, id }: { kind: string; id: string }) {
           {head}
           {banner && notice(banner, 'event-banner')}
         </Stack>
+        {pozo && data?.finished && (
+          <FinalPlaces
+            status={asPozo(data.status as unknown as TournamentStatus)}
+            highlightId={entryOf(data.status.team_roster, entry.player_id)}
+          />
+        )}
         {now && (
           <PozoNow
             entry={entry}

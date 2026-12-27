@@ -564,3 +564,38 @@ class TestNotYetSupported:
         assert state_mod._tournaments == {}
         lobby = client.get(f"/api/registrations/{rid}", headers=_owner()).json()
         assert not lobby["converted_to_tids"]
+
+
+class TestPlayoffPush:
+    def test_the_final_is_announced_when_the_second_semi_final_ends(
+        self, client: TestClient, pushes: list[Push]
+    ) -> None:
+        tid = _create(client)
+        _play(client, tid, 2)
+        _post(client, tid, "/pozo/end")
+        ids = [pid for team in _engine(tid).playoff_teams(2) for pid in team]
+        _post(client, tid, "/pozo/start-playoffs", {"advancing_player_ids": ids, "third_place": True})
+        first, second = _engine(tid).pending_playoff_matches()
+        pushes.clear()
+        _post(client, tid, "/pozo/record-playoff", {"match_id": first.id, "score1": 6, "score2": 3})
+        assert pushes == []  # Nothing is ready yet.
+        _post(client, tid, "/pozo/record-playoff", {"match_id": second.id, "score1": 6, "score2": 3})
+        (push,) = pushes
+        assert push.player_ids == set(ids)
+        winners = {p.id for match in (first, second) for p in match.team1}
+        for pid, text in push.texts.items():
+            assert text.startswith("Final: " if pid in winners else "3rd Place: ")
+            assert text.endswith(", court A" if pid in winners else ", court B")  # The final is on top.
+        # A correction that keeps the winner is no news.
+        pushes.clear()
+        _post(client, tid, "/pozo/record-playoff", {"match_id": second.id, "score1": 6, "score2": 4})
+        assert pushes == []
+
+    def test_the_status_lists_the_result_of_a_finished_event(self, client: TestClient) -> None:
+        tid = _create(client)
+        _play(client, tid, 2)
+        assert client.get(f"/api/tournaments/{tid}/pozo/status").json()["final_places"] == []
+        _post(client, tid, "/pozo/finish")
+        lines = client.get(f"/api/tournaments/{tid}/pozo/status").json()["final_places"]
+        assert lines[0]["place"] == 1
+        assert len(lines[0]["names"]) == 2

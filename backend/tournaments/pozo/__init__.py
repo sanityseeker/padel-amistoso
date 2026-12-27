@@ -17,7 +17,8 @@ from typing import Any
 from ...models import Court, Match, MatchStatus, Player, PozoPhase, reset_match_result
 from .. import withdrawal as wd
 from ..errors import MatchClearBlocked
-from ..playoff_start import Externals, PlayoffBracket, PlayoffPlan
+from ..playoff import THIRD_PLACE_LABEL, SingleEliminationBracket
+from ..playoff_start import Externals, PlayoffBracket, PlayoffPlan, SeedInfo
 from ..rounds_playoffs import RoundsPlayoffMixin
 from .config import PozoConfig, PozoSettingsPatch, Unit
 from .ladder import (
@@ -29,7 +30,7 @@ from .ladder import (
     next_shuffle_round,
     places,
 )
-from .views import Move, PathStep, PlayerRound, RecordOutcome, RoundInfo
+from .views import FinalPlace, Move, PathStep, PlayerRound, RecordOutcome, RoundInfo
 
 __all__ = ["MAX_SCORE", "PozoConfig", "PozoSettingsPatch", "PozoTournament"]
 
@@ -549,9 +550,69 @@ class PozoTournament(RoundsPlayoffMixin):
             return [first] if first else None
         return super().winners()
 
+    def final_places(self) -> list[FinalPlace]:
+        """The result of a finished event, best first; empty before that.
+
+        After play-offs their entries come first, by how far they came, then everyone else
+        in the order of the ladder table, one line per place.  Without play-offs the lines
+        are the places of the table, so the two partners on place 1 are champions together.
+        """
+        if not self.is_finished:
+            return []
+        lines: list[FinalPlace] = []
+        placed: set[str] = set()
+        for place, team in self._playoff_places():
+            placed.update(p.id for p in team)
+            lines.append(FinalPlace(place=place, player_ids=[p.id for p in team], names=[p.name for p in team]))
+
+        groups: dict[int, list[str]] = {}
+        for row in self.leaderboard():
+            if row["rank"] is not None and row["player_id"] not in placed:
+                groups.setdefault(row["rank"], []).append(row["player_id"])
+        below = len(lines)
+        for number, (rank, ids) in enumerate(groups.items(), start=1):
+            names = [self._player_map[pid].name for pid in ids]
+            lines.append(FinalPlace(place=below + number if placed else rank, player_ids=ids, names=names))
+        return lines
+
+    def _playoff_places(self) -> list[tuple[int, list[Player]]]:
+        """``(place, team)`` of every play-off entry; teams beaten in the same round share a place."""
+        bracket = self.playoff_bracket
+        if bracket is None:
+            return []
+
+        def key(team: list[Player]) -> tuple[str, ...]:
+            return tuple(p.id for p in team)
+
+        winners = {key(team) for team in self.winners() or []}
+        order: dict[tuple[str, ...], int] = dict.fromkeys(winners, 0)
+        if isinstance(bracket, SingleEliminationBracket):
+            third = bracket.third_place_match
+            for match in bracket.matches:
+                if match is not third and match.loser_team:
+                    # The later the round that beat a team, the better its place.
+                    order.setdefault(key(match.loser_team), 10_000 - match.round_number)
+            if third is not None and third.winner_team and third.loser_team:
+                order[key(third.winner_team)] = 1_000
+                order[key(third.loser_team)] = 1_001
+        teams = bracket.original_teams
+        ranked = sorted(teams, key=lambda team: order.get(key(team), 20_000))
+        scores = [order.get(key(team), 20_000) for team in ranked]
+        return [(1 + scores.index(score), team) for score, team in zip(scores, ranked)]
+
     # ------------------------------------------------------------------ #
     # Play-offs (the rest is in RoundsPlayoffMixin)
     # ------------------------------------------------------------------ #
+
+    def seed_info(self) -> dict[str, SeedInfo]:
+        """The place only: the points that keep the seeding in table order mean nothing to read."""
+        return {row["player_id"]: SeedInfo(rank=row["rank"]) for row in self.leaderboard()}
+
+    def _assign_courts_to_pending_playoff_matches(self, pending: list[Match]) -> None:
+        """The final gets the top court: the match for 3rd place takes the next one."""
+        super()._assign_courts_to_pending_playoff_matches(
+            sorted(pending, key=lambda match: match.round_label == THIRD_PLACE_LABEL)
+        )
 
     def playoff_court_choices(self) -> list[int]:
         """How many top courts can go to the play-offs: 1 (final), 2 or 4."""

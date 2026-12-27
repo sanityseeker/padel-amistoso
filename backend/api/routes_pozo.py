@@ -293,6 +293,7 @@ async def pozo_status(tid: str, user: User | None = Depends(get_current_user_opt
         "leaderboard": board,
         "playoff_court_choices": t.playoff_court_choices(),
         "playoff_teams": t.playoff_teams(),
+        "final_places": [line.model_dump() for line in t.final_places()],
         **bracket_status_payload(t),
         "double_elimination": isinstance(t.playoff_bracket, DoubleEliminationBracket),
         "withdrawals": withdrawal_summaries(t),
@@ -701,6 +702,15 @@ def _playoff_match(t: PozoTournament, match_id: str) -> Match:
     return match
 
 
+def _ready_playoff_matches(t: PozoTournament) -> dict[tuple[str, ...], Match]:
+    """The play-off matches that can be played now, by line-up; this also gives them their courts."""
+    return {(m.id, *(p.id for p in m.team1 + m.team2)): m for m in t.pending_playoff_matches()}
+
+
+def _newly_ready(t: PozoTournament, before: dict[tuple[str, ...], Match]) -> list[Match]:
+    return [match for line_up, match in _ready_playoff_matches(t).items() if line_up not in before]
+
+
 def _finish_if_decided(tid: str, data: dict, t: PozoTournament) -> None:
     winners = tournament_winners(t)
     if winners:
@@ -726,6 +736,7 @@ async def pozo_record_playoff(
             await save_tournament(tid)
             return {"ok": True, "review": True}
         first_scored_at = match.scored_at
+        before = _ready_playoff_matches(t)
         try:
             t.record_playoff_result(req.match_id, (req.score1, req.score2))
         except (KeyError, RuntimeError, ValueError) as e:
@@ -737,9 +748,11 @@ async def pozo_record_playoff(
         else:
             _mark_admin_score(match, user.username if user else None, submission_id=req.submission_id)
             _keep_play_time(match, first_scored_at)
+        ready = _newly_ready(t, before)
         await save_tournament(tid)
         elo_after_score(tid, data, match)
         await update_live_stats(tid)
+    notify_matches_ready(tid, data, ready)
     _finish_if_decided(tid, data, t)
     return {"ok": True, "phase": t.phase}
 
@@ -767,6 +780,7 @@ async def pozo_record_playoff_tennis(
             await save_tournament(tid)
             return {"ok": True, "review": True}
         first_scored_at = match.scored_at
+        before = _ready_playoff_matches(t)
         try:
             t.record_playoff_result(req.match_id, (total1, total2), sets=sets_tuples)
         except (KeyError, RuntimeError, ValueError) as e:
@@ -784,8 +798,10 @@ async def pozo_record_playoff_tennis(
         else:
             _mark_admin_score(match, user.username if user else None, submission_id=req.submission_id)
             _keep_play_time(match, first_scored_at)
+        ready = _newly_ready(t, before)
         await save_tournament(tid)
         elo_after_score(tid, data, match)
         await update_live_stats(tid)
+    notify_matches_ready(tid, data, ready)
     _finish_if_decided(tid, data, t)
     return {"ok": True, "phase": t.phase, "score": [total1, total2], "sets": [list(s) for s in sets_tuples]}

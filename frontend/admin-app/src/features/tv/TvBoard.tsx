@@ -1,4 +1,5 @@
 import { roundsTitle } from '../../api';
+import { FinalPlaces } from '../pozo/FinalPlaces';
 import { LadderStandings } from '../pozo/LadderStandings';
 import { asPozo, entryOf } from '../pozo/model';
 import { TvLadder } from '../pozo/TvLadder';
@@ -867,6 +868,7 @@ function Champions({ live }: { live: TvLive }) {
           </Text>
         </Notice>
       )}
+      {live.kind === 'pozo' && <FinalPlaces status={asPozo(s)} tv />}
     </>
   );
 }

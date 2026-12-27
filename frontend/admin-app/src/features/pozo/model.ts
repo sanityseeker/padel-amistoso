@@ -32,7 +32,19 @@ export interface LadderRow extends Standing {
   path: PathStep[];
 }
 
+/** One line of the result of a finished event: the entries that hold a place together. */
+export interface FinalPlace {
+  place: number;
+  player_ids: string[];
+  names: string[];
+}
+
 export interface PozoStatus extends TournamentStatus {
+  /** Empty until the event is finished. */
+  final_places: FinalPlace[];
+  playoff_court_choices: number[];
+  /** The play-off pairs (or fixed teams), best first. */
+  playoff_teams: string[][];
   current_round: number;
   num_rounds: number;
   rounds_ended: boolean;

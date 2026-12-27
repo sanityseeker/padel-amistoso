@@ -816,3 +816,82 @@ def test_the_table_of_a_first_round_shows_the_courts_played_on() -> None:
     t.update_courts([Court(name="Top"), Court(name="Middle"), Court(name="Low")])
     names = {1: "Top", 2: "Middle", 3: "Low", None: None}
     assert all(row["court"] == names[row["position"]] for row in t.leaderboard())
+
+
+# ── Courts and result of the play-offs ──────────────────────────────────────
+
+
+def _record_all(t: PozoTournament) -> None:
+    while t.phase == PozoPhase.PLAYOFFS:
+        match = t.pending_playoff_matches()[-1]
+        t.record_playoff_result(match.id, (6, 4))
+
+
+@pytest.mark.parametrize("third_place", [False, True])
+def test_the_final_is_on_the_top_court(third_place: bool) -> None:
+    t = _event()
+    _rounds(t, 2)
+    t.end_rounds()
+    _start(t, 2, third_place=third_place)
+    for semi in t.pending_playoff_matches():
+        t.record_playoff_result(semi.id, (6, 4))
+    courts = {m.round_label: m.court.name for m in t.pending_playoff_matches()}
+    assert courts == ({"Final": "C1", "3rd Place": "C2"} if third_place else {"Final": "C1"})
+
+
+@pytest.mark.parametrize(
+    ("courts", "third_place", "places"),
+    [
+        (1, False, [1, 2]),
+        (2, False, [1, 2, 3, 3]),
+        (2, True, [1, 2, 3, 4]),
+        (4, False, [1, 2, 3, 3, 5, 5, 5, 5]),
+    ],
+)
+def test_the_result_lists_the_play_offs_first_then_the_ladder(
+    courts: int, third_place: bool, places: list[int]
+) -> None:
+    t = _event(20, 4)
+    _rounds(t, 3)
+    t.end_rounds()
+    _start(t, courts, third_place=third_place)
+    assert t.final_places() == []  # Nothing is decided yet.
+    _record_all(t)
+    lines = t.final_places()
+    head, tail = lines[: len(places)], lines[len(places) :]
+    assert [line.place for line in head] == places
+    assert head[0].player_ids == [p.id for p in t.champion()]
+    # Below the play-offs the ladder table goes on, one line per shared court.
+    assert [line.place for line in tail] == list(range(len(places) + 1, len(places) + 1 + len(tail)))
+    ladder = [row["player_id"] for row in t.leaderboard()]
+    listed = [pid for line in tail for pid in line.player_ids]
+    assert listed == [pid for pid in ladder if pid in listed]
+    assert sorted(pid for line in lines for pid in line.player_ids) == sorted(ladder)
+
+
+def test_without_play_offs_the_result_is_the_ladder_table_and_partners_share() -> None:
+    t = _event(13, 3)
+    _rounds(t, 3)
+    leaver = t.resting()[0].id
+    t.remove_player(leaver)
+    assert t.final_places() == []
+    t.finish_without_playoffs()
+    lines = t.final_places()
+    rank = {row["player_id"]: row["rank"] for row in t.leaderboard()}
+    assert lines[0].place == 1
+    assert len(lines[0].player_ids) == 2
+    assert [p.id for p in t.champion()] == lines[0].player_ids
+    for line in lines:
+        assert {rank[pid] for pid in line.player_ids} == {line.place}
+    assert leaver not in [pid for line in lines for pid in line.player_ids]
+
+
+def test_a_walkover_in_the_play_offs_counts_for_the_result() -> None:
+    t = _fixed_teams(6, 3)
+    _rounds(t, 2)
+    t.end_rounds()
+    (top,), _, _, (bottom,) = _start(t, 2)
+    t.withdraw(f"{top}a")
+    _record_all(t)
+    places = {line.player_ids[0]: line.place for line in t.final_places()}
+    assert places[top] > places[bottom]

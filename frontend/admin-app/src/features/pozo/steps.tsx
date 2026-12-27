@@ -50,6 +50,14 @@ export function useRefresh(tid: string) {
   return () => client.invalidateQueries({ queryKey: ['admin', 'tournament', tid] });
 }
 
+interface Draw {
+  current: number;
+  /** One round more than the event was set to. */
+  extend: boolean;
+  /** The rounds were ended: open them first. */
+  reopen: boolean;
+}
+
 export function useLadderSteps(
   tid: string,
   page: TournamentPageData | undefined,
@@ -58,14 +66,14 @@ export function useLadderSteps(
     /** Matches of the current round still to play. */
     pending: number;
     disputed: boolean;
+    /** Opens the dialog for what follows the rounds. */
     onEnd: () => void;
     onUndoEnd: () => void;
-    onFinish: () => void;
     /** A round was drawn or removed: show the current one. */
     onRound: () => void;
   },
 ): { next: NextStep | null; menu: MenuEntry[] } {
-  const { canEdit, pending, disputed, onEnd, onUndoEnd, onFinish, onRound } = options;
+  const { canEdit, pending, disputed, onEnd, onUndoEnd, onRound } = options;
   const running = canEdit && page?.prefix === 'pozo' && page.status.phase === 'rounds';
   const status = running ? asPozo(page.status) : undefined;
   const timeLeft = useTimeLeft(status?.time_left_seconds, page?.fetchedAt);
@@ -87,7 +95,8 @@ export function useLadderSteps(
   });
   const draw = useMutation({
     networkMode: 'always',
-    mutationFn: async ({ current, extend }: { current: number; extend: boolean }) => {
+    mutationFn: async ({ current, extend, reopen }: Draw) => {
+      if (reopen) await write(`/tournaments/${tid}/pozo/undo-end`);
       // "One more round" after the last one of a fixed number.
       if (extend)
         await write(`/tournaments/${tid}/pozo/settings`, { num_rounds: current + 1 }, 'PATCH');
@@ -95,15 +104,15 @@ export function useLadderSteps(
         expected_round: current,
       });
     },
-    onSuccess: ({ current_round }, { current, extend }) => {
+    onSuccess: ({ current_round }, { current, extend, reopen }) => {
       onRound();
       undoToast(tx('Round {round} drawn', { round: current_round }), async () => {
         await round.mutateAsync(current_round);
         // Undo takes the extra round back as well.
-        if (extend) {
+        if (extend)
           await write(`/tournaments/${tid}/pozo/settings`, { num_rounds: current }, 'PATCH');
-          await refresh();
-        }
+        if (reopen) await write(`/tournaments/${tid}/pozo/end`);
+        if (extend || reopen) await refresh();
       });
     },
     onError: showError,
@@ -115,11 +124,11 @@ export function useLadderSteps(
 
   if (!status) return { next: null, menu: [] };
   const current = status.current_round;
-  const drawNext = (extend = false) => {
+  const drawNext = (extend = false, reopen = false) => {
     if (busy.current) return;
     busy.current = true;
     notifications.clean();
-    draw.mutate({ current, extend });
+    draw.mutate({ current, extend, reopen });
   };
   const blocked =
     pending === 1
@@ -133,7 +142,12 @@ export function useLadderSteps(
   const endDue = current > 0 && (usedUp || status.end_due || timeLeft === 0);
 
   const next: NextStep = status.rounds_ended
-    ? { label: tx('Finish tournament'), onClick: onFinish }
+    ? {
+        label: status.playoff_court_choices.length
+          ? tx('Start play-offs')
+          : tx('Finish tournament'),
+        onClick: onEnd,
+      }
     : !current
       ? { label: tx('Start first round'), onClick: () => drawNext() }
       : endDue
@@ -148,28 +162,29 @@ export function useLadderSteps(
       icon: <IconClock size={16} />,
       onClick: () => setTimer.mutate({ action: 'reset', minutes: lastMinutes() }),
     });
-  if (status.rounds_ended)
+  const oneMore = (reopen: boolean): MenuEntry => ({
+    key: 'one-more',
+    label: tx('One more round'),
+    icon: <IconPlayerTrackNext size={16} />,
+    onClick: () => drawNext(usedUp, reopen),
+  });
+  if (status.rounds_ended) {
     menu.push({
       key: 'undo-end',
       label: tx('Undo end of rounds'),
       icon: <IconArrowBackUp size={16} />,
       onClick: onUndoEnd,
     });
-  else if (current) {
+    if (current < MAX_ROUNDS) menu.push(oneMore(true));
+  } else if (current) {
     if (!endDue)
       menu.push({
         key: 'end',
         label: tx('End rounds'),
         icon: <IconPlayerStop size={16} />,
-        onClick: onEnd,
+        onClick: () => (blocked ? showError(new Error(blocked)) : onEnd()),
       });
-    else if (!blocked && current < MAX_ROUNDS)
-      menu.push({
-        key: 'one-more',
-        label: tx('One more round'),
-        icon: <IconPlayerTrackNext size={16} />,
-        onClick: () => drawNext(usedUp),
-      });
+    else if (!blocked && current < MAX_ROUNDS) menu.push(oneMore(false));
     if (status.can_undo_round)
       menu.push({
         key: 'undo-round',

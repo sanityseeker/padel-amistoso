@@ -2726,7 +2726,6 @@
   "Rest: {names}": "Descansan: {names}",
   "Rest: {names} (next: {court})": "Descansan: {names} (vuelven a {court})",
   "Round {round} drawn": "Ronda {round} sorteada",
-  "Rounds ended. Finish the tournament or undo the end.": "Rondas terminadas. Finaliza el torneo o deshaz el final.",
   "Settle the disputed score first": "Resuelve primero el resultado disputado",
   "Team name": "Nombre del equipo",
   "Team removed": "Equipo quitado",
@@ -2809,5 +2808,14 @@
   "You rest this round.": "Descansas esta ronda.",
   "The rounds are over.": "Las rondas han terminado.",
   "Your courts": "Tus pistas",
-  "Pozo rounds": "Rondas del Pozo"
+  "Pozo rounds": "Rondas del Pozo",
+  "Semi-finals": "Semifinales",
+  "Quarter-finals": "Cuartos de final",
+  "What comes next?": "¿Qué sigue?",
+  "The last result moves the teams once more. The final is between the two teams then on court 1: the winners of court 1 and of court 2.": "El último resultado mueve a los equipos una vez más. La final la juegan los dos equipos que quedan en la pista 1: los ganadores de la pista 1 y los de la pista 2.",
+  "The last result moves the players once more. The final is between the winners of court 1 and of court 2. Pairs of the last round stay together. If a partner has left, the player gets the one who rested longest, else the last of the table.": "El último resultado mueve a los jugadores una vez más. La final la juegan los ganadores de la pista 1 y los de la pista 2. Las parejas de la última ronda se mantienen. Si una pareja se ha ido, el jugador recibe a quien más tiempo ha descansado o, si no, al último de la tabla.",
+  "Finish without play-offs": "Terminar sin eliminatorias",
+  "This is the recommended order: the order of the table. Change it if you like. You can still edit it until the first play-off result.": "Este es el orden recomendado: el de la tabla. Cámbialo si quieres. Puedes editarlo hasta el primer resultado de las eliminatorias.",
+  "Rounds ended. Start the play-offs or finish the tournament.": "Rondas terminadas. Empieza las eliminatorias o termina el torneo.",
+  "Final places": "Puestos finales"
 }

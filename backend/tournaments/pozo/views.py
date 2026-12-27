@@ -56,3 +56,13 @@ class RecordOutcome(BaseModel):
     winner_changed: bool = False
     # The next round was drawn from the old winner and has no score yet.
     next_round_can_be_redrawn: bool = False
+
+
+class FinalPlace(BaseModel):
+    """One line of the result of a finished event: the entries that hold a place together."""
+
+    model_config = ConfigDict(frozen=True)
+
+    place: int
+    player_ids: list[str]
+    names: list[str]

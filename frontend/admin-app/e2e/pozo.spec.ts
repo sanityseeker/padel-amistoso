@@ -188,9 +188,10 @@ test('a whole Pozo from a phone: draw, scores, undo, redraw, walkover, late play
 
   // The last round: the main button ends the rounds, one more round waits in the menu.
   await next(page, 'End rounds').click();
-  await expect(next(page, 'Finish tournament')).toBeVisible();
-  await menu(page, 'Undo end of rounds');
-  await expect(next(page, 'End rounds')).toBeVisible();
+  await expect(dialog(page)).toContainText('Finish without play-offs');
+  // Closing the dialog ends nothing.
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  expect((await status(request, id)).rounds_ended).toBe(false);
   await menu(page, 'One more round');
   await expect.poll(async () => (await status(request, id)).current_round).toBe(4);
   expect((await status(request, id)).num_rounds).toBe(4);
@@ -202,7 +203,6 @@ test('a whole Pozo from a phone: draw, scores, undo, redraw, walkover, late play
       return [s.current_round, s.num_rounds];
     })
     .toEqual([3, 3]);
-  await next(page, 'End rounds').click();
 
   await page.getByRole('tab', { name: 'Standings' }).click();
   const rows = page.getByTestId('ladder-row');
@@ -214,8 +214,9 @@ test('a whole Pozo from a phone: draw, scores, undo, redraw, walkover, late play
   expect(await noSideScroll(page)).toBe(true);
   await page.getByRole('tab', { name: 'Courts' }).click();
 
-  await next(page, 'Finish tournament').click();
-  await dialog(page).getByRole('button', { name: 'Continue' }).click();
+  await next(page, 'End rounds').click();
+  await dialog(page).getByTestId('end-choice-finish').click();
+  await dialog(page).getByRole('button', { name: 'Finish tournament' }).click();
   await expect.poll(async () => (await status(request, id)).phase).toBe('finished');
   await expect(page.getByTestId('phase-note')).toContainText('finished from the standings');
   await expectFooter(page);

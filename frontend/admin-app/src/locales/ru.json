@@ -2738,7 +2738,6 @@
   "Rest: {names}": "Отдыхают: {names}",
   "Rest: {names} (next: {court})": "Отдыхают: {names} (вернутся на {court})",
   "Round {round} drawn": "Раунд {round} составлен",
-  "Rounds ended. Finish the tournament or undo the end.": "Раунды завершены. Завершите турнир или отмените завершение раундов.",
   "Settle the disputed score first": "Сначала решите спор по счёту",
   "Team name": "Название команды",
   "Team removed": "Команда убрана",
@@ -2821,5 +2820,14 @@
   "You rest this round.": "В этом раунде вы отдыхаете.",
   "The rounds are over.": "Раунды закончились.",
   "Your courts": "Ваши корты",
-  "Pozo rounds": "Раунды лесенки"
+  "Pozo rounds": "Раунды лесенки",
+  "Semi-finals": "Полуфиналы",
+  "Quarter-finals": "Четвертьфиналы",
+  "What comes next?": "Что дальше?",
+  "The last result moves the teams once more. The final is between the two teams then on court 1: the winners of court 1 and of court 2.": "Последний результат ещё раз перемещает команды. В финале играют две команды, которые окажутся на корте 1: победители корта 1 и корта 2.",
+  "The last result moves the players once more. The final is between the winners of court 1 and of court 2. Pairs of the last round stay together. If a partner has left, the player gets the one who rested longest, else the last of the table.": "Последний результат ещё раз перемещает игроков. В финале играют победители корта 1 и корта 2. Пары последнего раунда сохраняются. Если партнёр ушёл, игрок получает того, кто отдыхал дольше всех, иначе последнего в таблице.",
+  "Finish without play-offs": "Завершить без плей-офф",
+  "This is the recommended order: the order of the table. Change it if you like. You can still edit it until the first play-off result.": "Это рекомендуемый порядок: порядок таблицы. Измените его, если нужно. Его можно менять до первого результата плей-офф.",
+  "Rounds ended. Start the play-offs or finish the tournament.": "Раунды окончены. Начните плей-офф или завершите турнир.",
+  "Final places": "Итоговые места"
 }

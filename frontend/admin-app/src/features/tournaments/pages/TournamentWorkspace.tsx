@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   Anchor,
   Badge,
+  Box,
   Group,
   Paper,
   ScrollArea,
@@ -108,6 +109,8 @@ import { NextStepButton, WorkspaceHeader, type MenuEntry, type NextStep } from '
 import classes from '../Workspace.module.css';
 import { Notice } from '../../../ui/Notice';
 import { GroupHighlightInput } from '../../../admin/tournament/GroupHighlightInput';
+import { EndDialog } from '../../pozo/EndDialog';
+import { FinalPlaces } from '../../pozo/FinalPlaces';
 import { Ladder } from '../../pozo/Ladder';
 import { LadderStandings } from '../../pozo/LadderStandings';
 import { asPozo } from '../../pozo/model';
@@ -155,6 +158,7 @@ type Dialog =
   | { kind: 'pairings'; title: string }
   | { kind: 'playoffs'; title: string }
   | { kind: 'seeding' }
+  | { kind: 'pozo-end' }
   | { kind: 'export' }
   | { kind: 'activity' }
   | { kind: 'settings'; tab?: SettingsTab }
@@ -478,12 +482,8 @@ function Workspace({ id }: { id: string }) {
     canEdit,
     pending: loadedPending.length,
     disputed: loadedMatches.some((m) => m.disputed),
-    onEnd: () => direct.mutate({ action: 'end', message: tx('Rounds ended'), undo: true }),
+    onEnd: () => openDialog({ kind: 'pozo-end' }),
     onUndoEnd: () => direct.mutate({ action: 'undo-end', message: tx('Rounds reopened') }),
-    onFinish: () => {
-      advance.reset();
-      openDialog(confirmDialog(tx('Finish this tournament?'), 'finish'));
-    },
     onRound: () => view.patch({ round: undefined }, { replace: true }),
   });
   // League rounds never wait for every score: unplayed matches are resolved when the round closes.
@@ -858,7 +858,7 @@ function Workspace({ id }: { id: string }) {
       if (status.phase === 'finished')
         return history ? tx('Tournament finished from the standings (no play-offs).') : null;
       return ladder && asPozo(status).rounds_ended
-        ? tx('Rounds ended. Finish the tournament or undo the end.')
+        ? tx('Rounds ended. Start the play-offs or finish the tournament.')
         : null;
     }
     if (prefix !== 'mex') return null;
@@ -1336,6 +1336,11 @@ function Workspace({ id }: { id: string }) {
           {phaseNote}
         </Notice>
       )}
+      {prefix === 'pozo' && status.phase === 'finished' && (
+        <Box mb="md">
+          <FinalPlaces status={asPozo(status)} />
+        </Box>
+      )}
       <Tabs value={twoPane && tab === 'standings' ? 'matches' : tab} onChange={setTab}>
         <Tabs.List mb="md">
           {twoPane ? (
@@ -1600,6 +1605,14 @@ function Workspace({ id }: { id: string }) {
             onClose={() => setDialog(null)}
           />
         )}
+      {dialog?.kind === 'pozo-end' && canEdit && ladder && (
+        <EndDialog
+          tid={id}
+          status={asPozo(status)}
+          settings={settings}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'seeding' && canEdit && (
         <SeedingDialog
           tid={id}
