@@ -43,6 +43,7 @@ from .elo_integration import (
     _extract_completed_matches,
     _is_team_mode,
     elo_match_weight,
+    elo_min_delta,
 )
 from .elo_store import (
     _get_linked_profiles,
@@ -501,7 +502,9 @@ def _rate(
 ) -> list[EloUpdate]:
     """Rate one match exactly as the main chain does, from club ratings."""
     weight = elo_match_weight(data, match)
-    return compute_match_elo_updates(match, ratings, counts, team_mode, k_overrides, weight=weight)
+    return compute_match_elo_updates(
+        match, ratings, counts, team_mode, k_overrides, weight=weight, min_delta=elo_min_delta(data, match)
+    )
 
 
 # ---------------------------------------------------------------------------

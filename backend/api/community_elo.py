@@ -51,7 +51,13 @@ from .elo_store import (
     build_match_log_payload,
     get_k_factor_overrides,
 )
-from .elo_integration import _extract_completed_matches, _extract_player_ids, _is_team_mode, elo_match_weight
+from .elo_integration import (
+    _extract_completed_matches,
+    _extract_player_ids,
+    _is_team_mode,
+    elo_match_weight,
+    elo_min_delta,
+)
 from .leaderboard_cache import invalidate_leaderboard_cache, invalidate_mini_card_cache
 from .state import _tournaments
 
@@ -112,7 +118,13 @@ def rate_new_match(tid: str, data: dict, match: Match, sport: str) -> bool:
         tournament, ttype = data["tournament"], data.get("type", "")
         weight = elo_match_weight(data, match)
         updates = compute_match_elo_updates(
-            match, ratings, counts, _is_team_mode(tournament, ttype), get_k_factor_overrides(tid), weight=weight
+            match,
+            ratings,
+            counts,
+            _is_team_mode(tournament, ttype),
+            get_k_factor_overrides(tid),
+            weight=weight,
+            min_delta=elo_min_delta(data, match),
         )
         _write_log_rows(conn, tid, sport, [(match, updates, order, match_ts)], {})
         conn.executemany(
@@ -281,7 +293,13 @@ def _replay(community_id: str) -> list[str]:
             chain = chains.setdefault((sport, _identity(tid, player.id, linked)), _Chain())
             ratings[player.id], counts[player.id] = chain.elo, chain.count
         updates = compute_match_elo_updates(
-            match, ratings, counts, team_mode, k_overrides, weight=elo_match_weight(data, match)
+            match,
+            ratings,
+            counts,
+            team_mode,
+            k_overrides,
+            weight=elo_match_weight(data, match),
+            min_delta=elo_min_delta(data, match),
         )
         rated[tid].append((match, updates, len(rated[tid]) + 1, ts))
         for u in updates:
