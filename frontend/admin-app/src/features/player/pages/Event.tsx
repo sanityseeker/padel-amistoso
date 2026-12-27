@@ -451,6 +451,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
       <TournamentPath
         entry={entry}
         inProgress={inProgress}
+        ladderPlace={!data?.pozoPlayoffs}
         results={results}
         onSelect={showRound}
         onShowStandings={hasTables ? showStandings : undefined}

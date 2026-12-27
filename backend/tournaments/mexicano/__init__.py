@@ -936,6 +936,9 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin, RoundsPlayoff
             raise RuntimeError("End Mexicano first before starting play-offs")
         if self.playoff_bracket is not None:
             raise RuntimeError("Play-offs already started")
+        # As in plan_playoffs: ending left the rounds "over", so a start would reopen the event.
+        if self._phase == MexPhase.FINISHED:
+            raise RuntimeError("The tournament is finished")
 
         # Reject bad ids before any external is registered below.
         known = set(self._player_map) | {

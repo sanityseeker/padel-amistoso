@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 # Captured at module load time, before conftest's autouse fixture replaces
 # ``player_secret_store.delete_secrets_for_tournament`` with an in-memory
 # no-op for test speed/isolation (see test_player_auth.py for the same
@@ -855,6 +857,21 @@ class TestMexicanoAPI:
         body = {**self.MEX_BODY, "player_names": ["A", "A", "B", "C"]}
         r = client.post("/api/tournaments/mexicano", json=body, headers=auth_headers)
         assert r.status_code == 422
+
+    @pytest.mark.parametrize("body", [{}, {"n_teams": 4}])
+    def test_no_playoffs_after_the_tournament_is_finished(self, client, auth_headers, body):
+        tid = self._create(client, auth_headers)
+        client.post(f"/api/tournaments/{tid}/mex/next-round", headers=auth_headers)
+        for m in client.get(f"/api/tournaments/{tid}/mex/matches").json()["current_matches"]:
+            client.post(
+                f"/api/tournaments/{tid}/mex/record",
+                json={"match_id": m["id"], "score1": 20, "score2": 12},
+                headers=auth_headers,
+            )
+        assert client.post(f"/api/tournaments/{tid}/mex/finish", headers=auth_headers).status_code == 200
+        r = client.post(f"/api/tournaments/{tid}/mex/start-playoffs", json=body, headers=auth_headers)
+        assert (r.status_code, r.json()["detail"]) == (400, "The tournament is finished")
+        assert client.get(f"/api/tournaments/{tid}/mex/status").json()["phase"] == "finished"
 
     def test_playoffs_schema_double_elim_splits_by_side(self, client, auth_headers):
         tid = self._create(client, auth_headers)

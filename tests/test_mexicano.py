@@ -364,6 +364,16 @@ class TestMexicanoRollingMode:
             t.record_result(m.id, (16, 16))
         assert not t.is_finished
 
+    def test_a_finished_tournament_cannot_start_playoffs(self):
+        t = MexicanoTournament(_make_players(8), _make_courts(2), total_points_per_match=32, num_rounds=0)
+        t.generate_next_round()
+        for m in t.current_round_matches():
+            t.record_result(m.id, (20, 12))
+        t.finish_without_playoffs()
+        with pytest.raises(RuntimeError, match="The tournament is finished"):
+            t.start_playoffs(n_teams=4)
+        assert (t.phase, t.playoff_bracket) == (MexPhase.FINISHED, None)
+
     def test_can_start_playoffs_any_time(self):
         """In rolling mode, playoffs can start after any completed round."""
         t = MexicanoTournament(_make_players(8), _make_courts(2), total_points_per_match=32, num_rounds=0)

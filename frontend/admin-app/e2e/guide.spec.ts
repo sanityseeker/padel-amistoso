@@ -98,6 +98,8 @@ for (const [name, size] of Object.entries({
   desktop: { width: 1440, height: 900 },
 }))
   test(`guide: every slide of a story fits a ${name}`, async ({ page }) => {
+    // Three stories, one click and one measurement per slide: too much for the usual limit.
+    test.slow();
     await page.setViewportSize(size);
     for (const [address, stages] of [
       ['players?', 7],

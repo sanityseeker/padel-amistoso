@@ -277,6 +277,22 @@ test('in the play-offs the final comes first and the courts of the rounds after 
   await expect(courts).toHaveCount(1);
   expect(await top(upNext)).toBeLessThan(await top(courts));
   await shot(page, 'player-390-final-order', true);
+
+  // After the final "Final places" is the only place on the page, also for who was not in it.
+  const [final] = (await (await request.get(`/api/tournaments/${id}/pozo/playoffs`)).json())
+    .pending as { id: string }[];
+  await post(request, id, 'pozo/record-playoff', { match_id: final!.id, score1: 6, score2: 3 });
+  const other = (await status(request, id)).leaderboard
+    .map((r: { player_id: string }) => r.player_id)
+    .find((pid: string) => !finalists.includes(pid)) as string;
+  for (const who of [me, await profileFor(request, id, other)]) {
+    await page.evaluate(() => localStorage.clear());
+    await openHub(page, who.token, who.name);
+    await page.goto(`/player/matches/tournament/${id}`);
+    await expect(page.getByTestId('final-places')).toBeVisible();
+    await expect(page.getByTestId('your-courts')).toBeVisible();
+    await expect(page.getByTestId('path-headline')).toHaveCount(0);
+  }
 });
 
 test('a score that arrives after the next draw is explained and can be dropped', async ({

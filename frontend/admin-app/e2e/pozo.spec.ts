@@ -519,6 +519,69 @@ test('desktop: each score box ends the row of its team', async ({ page, request 
   await expect(card).toHaveAttribute('data-status', 'completed');
 });
 
+test('a long name wraps and the score box keeps its width', async ({ page, request }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  const { id, name } = await createPozo(request, 'Long box', {
+    player_names: Array.from({ length: 40 }, (_, i) => `Александра Константинопольская ${i + 1}`),
+    court_names: Array.from({ length: 10 }, (_, i) => `Court ${i + 1}`),
+  });
+  await draw(request, id, 0);
+  await openTournament(page, id, name);
+  const boxes = page.getByTestId(/^quick-score-[12]$/);
+  await expect(boxes).toHaveCount(20);
+  // A box as wide as its style says, on every card, with room for its digits.
+  const narrow = () =>
+    boxes.evaluateAll((inputs) =>
+      inputs
+        .filter((el) => el.getBoundingClientRect().width < 59 || el.scrollWidth > el.clientWidth)
+        .map((el) => el.getBoundingClientRect().width),
+    );
+  for (const width of [768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await narrow(), `${width}`).toEqual([]);
+    expect(await noSideScroll(page), `${width}`).toBe(true);
+  }
+});
+
+test('the TV aligns every line of a long name with its team', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const { id } = await createPozo(request, 'Long TV', {
+    player_names: Array.from(
+      { length: 40 },
+      (_, i) => `Maximiliano-Alejandro Fernández de la Santísima Trinidad ${i + 1}`,
+    ),
+    court_names: Array.from({ length: 10 }, (_, i) => `Court ${i + 1}`),
+  });
+  await draw(request, id, 0);
+  /** Per name that wraps on a side: how far apart its lines end (right) or start (left). */
+  const spread = (side: 1 | 2, edge: 'left' | 'right') =>
+    page
+      .getByTestId(`tv-team-${side}`)
+      .locator('button')
+      .evaluateAll(
+        (names, edge) =>
+          names.flatMap((name) => {
+            const range = document.createRange();
+            range.selectNodeContents(name);
+            const lines = [...range.getClientRects()].map((r) => r[edge]);
+            return lines.length > 1 ? [Math.max(...lines) - Math.min(...lines)] : [];
+          }),
+        edge,
+      );
+  await page.goto(`/tv/${id}`);
+  await expect(page.getByTestId('tv-ladder-court')).toHaveCount(10);
+  for (const [width, edge] of [
+    [1920, 'right'],
+    [390, 'left'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 1080 });
+    const gaps = await spread(2, edge);
+    expect(gaps.length, `${width}: a name wraps`).toBeGreaterThan(0);
+    // A space at a line break takes part in the box of its line.
+    expect(Math.max(...gaps), `${width}`).toBeLessThan(12);
+  }
+});
+
 test('before a round is complete the table shows courts, and rest only for who rests', async ({
   page,
   request,
@@ -607,6 +670,76 @@ test('the timer is one row on a phone in every state and language', async ({ pag
           await panel.locator('input').evaluate((el) => el.scrollWidth <= el.clientWidth),
           where,
         ).toBe(true);
+    }
+  }
+});
+
+test('the timer controls never cover each other, on a narrow panel or with large text', async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Crowded timer', { round_timer_minutes: 180 });
+  await draw(request, id, 0);
+  await openTournament(page, id, name);
+
+  const headers = await adminHeaders(request);
+  const panel = page.getByTestId('round-timer');
+  let over = false;
+  await page.route('**/round-timer', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: over ? { ...body, state: 'finished', remaining_seconds: 0 } : body,
+    });
+  });
+  /** What covers what, what leaves the panel and what is cut off. */
+  const faults = () =>
+    panel.evaluate((el) => {
+      const parts = [
+        ...el.querySelectorAll<HTMLElement>('[role="timer"], [role="status"], input, button'),
+      ].filter((n) => !n.closest('.mantine-NumberInput-section'));
+      const name = (n: HTMLElement) =>
+        n.getAttribute('aria-label') || n.textContent || n.getAttribute('role') || n.tagName;
+      const frame = el.getBoundingClientRect();
+      const found: string[] = [];
+      parts.forEach((a, i) => {
+        const one = a.getBoundingClientRect();
+        if (one.left < frame.left - 1 || one.right > frame.right + 1)
+          found.push(`${name(a)} leaves the panel`);
+        const label = a.querySelector<HTMLElement>('.mantine-Button-label') ?? a;
+        if (label.scrollWidth > label.clientWidth + 1) found.push(`${name(a)} is cut off`);
+        for (const b of parts.slice(i + 1)) {
+          const two = b.getBoundingClientRect();
+          const x = Math.min(one.right, two.right) - Math.max(one.left, two.left);
+          const y = Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top);
+          if (x > 1 && y > 1) found.push(`${name(a)} covers ${name(b)}`);
+        }
+      });
+      return found;
+    });
+
+  // Window widths, then the narrowest panel on a phone and on a desktop.
+  const sizes: [number, number?][] = [[320], [390], [768], [1280], [320, 280], [1280, 280]];
+  for (const language of ['en', 'es', 'ru']) {
+    await page.evaluate((l) => localStorage.setItem('amistoso-lang', l), language);
+    for (const state of ['ready', 'running', 'paused', 'finished']) {
+      over = state === 'finished';
+      const action = state === 'running' ? 'start' : state === 'paused' ? 'pause' : 'reset';
+      await request.post(`/api/tournaments/${id}/round-timer`, { headers, data: { action } });
+      await page.reload();
+      await expect(panel).toHaveAttribute('data-state', state);
+      for (const [width, frame] of sizes) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const text of ['100%', '150%']) {
+          await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+          await panel.evaluate((el, w) => (el.style.width = w ? `${w}px` : ''), frame);
+          const where = `${language} ${state} ${width}/${frame ?? 'own'} ${text}`;
+          expect.soft(await faults(), where).toEqual([]);
+        }
+      }
     }
   }
 });

@@ -32,6 +32,10 @@
 .team + .team {
   border-top: 1px solid var(--app-border);
 }
+/* The score keeps its width: a long name wraps beside it. */
+.team > :last-child:not(:first-child) {
+  flex: none;
+}
 .member {
   display: inline-flex;
   align-items: center;

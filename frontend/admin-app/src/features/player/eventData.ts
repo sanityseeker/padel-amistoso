@@ -108,6 +108,8 @@ export interface EventData {
   historyIds: ReadonlySet<string>;
   /** Mexicano and Pozo: the player sits out the round in play and has no match. */
   sittingOut: boolean;
+  /** A Pozo has a play-off: a place from the ladder is then not the result. */
+  pozoPlayoffs: boolean;
   /** The organizer withdrew the player (or their team). */
   withdrawn: boolean;
   finished: boolean;
@@ -317,6 +319,7 @@ export function useEventData(entry: Entry | undefined, options: { poll?: number 
         withdrawn: (status.withdrawals ?? []).some((w) =>
           expand(w.member_ids).includes(entry!.player_id),
         ),
+        pozoPlayoffs: pozoLater && liveMatches.length > 0,
         finished,
       };
     },

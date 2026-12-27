@@ -108,7 +108,8 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
     act.mutate({ action: 'reset', minutes: editable ? valid() : undefined });
   };
   return (
-    // One row where it fits: the courts below must stay on the first screen of a phone.
+    // One row where it fits: the courts below must stay on the first screen of a phone. A narrow
+    // panel or large text wraps the controls, whatever the width of the window.
     <Paper
       p="xs"
       withBorder
@@ -117,7 +118,7 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
       role="group"
       aria-label={tx('Round timer')}
     >
-      <Group justify="space-between" align="center" gap={phone ? 6 : 'xs'} wrap="nowrap">
+      <Group justify="space-between" align="center" gap={phone ? 6 : 'xs'}>
         {/* The switch sits under the clock and takes the room of the panel's padding: the row has
             no width to spare on a phone, and must not grow taller. */}
         <Stack gap={0} my={sound.supported ? -5 : 0} miw={0}>
@@ -143,7 +144,7 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
             {timer.state === 'paused' && <Text size="sm">{tx('Paused')}</Text>}
           </Group>
         </Stack>
-        <Group gap={phone ? 4 : 6} wrap="nowrap" ml="auto">
+        <Group gap={phone ? 4 : 6} justify="flex-end" ml="auto">
           {editable && (
             <NumberInput
               aria-label={tx('Minutes')}

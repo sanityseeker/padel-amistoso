@@ -210,9 +210,12 @@ export function TournamentPath({
   results,
   onSelect,
   onShowStandings,
+  ladderPlace = true,
 }: {
   entry: Entry;
   inProgress?: boolean;
+  /** Pozo: off after play-offs, where "Final places" gives another place. */
+  ladderPlace?: boolean;
   /** The headline is a way into the full table: it scrolls there and marks your row. */
   onShowStandings?: () => void;
   /** Result per round label, for the chart's tooltip. */
@@ -229,7 +232,7 @@ export function TournamentPath({
       <CourtPath
         entry={entry}
         rounds={path.data.rounds.filter((r) => r.stage !== 'playoff')}
-        inProgress={inProgress}
+        showPlace={!inProgress && ladderPlace}
         onShowStandings={onShowStandings}
       />
     );
@@ -295,17 +298,17 @@ export function TournamentPath({
 function CourtPath({
   entry,
   rounds,
-  inProgress,
+  showPlace,
   onShowStandings,
 }: {
   entry: Entry;
   rounds: PathRound[];
-  inProgress: boolean;
+  /** The place is a result: not while the event runs, when the court leads the page. */
+  showPlace: boolean;
   onShowStandings?: () => void;
 }) {
   useLocale();
-  // The place is a result: while the event runs, the headline above is about the current court.
-  const place = inProgress ? undefined : rounds.filter(isRanked).at(-1);
+  const place = showPlace ? rounds.filter(isRanked).at(-1) : undefined;
   return (
     <Paper p="md" data-testid="tournament-path" {...sportProps(entry.sport)}>
       <Stack gap="xs">
