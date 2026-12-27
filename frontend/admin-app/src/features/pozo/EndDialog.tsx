@@ -1,9 +1,9 @@
-// "End rounds": one dialog for what follows. The choice is step 1 of a play-off start; the seeding
-// and the start are those of every format.
+// "End rounds": one dialog for what follows. A final starts from here; for more teams the choice is
+// step 1 of a play-off start, whose seeding and start are those of every format.
 import { useState, type ReactNode } from 'react';
 import { Badge, Button, Group, Radio, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { write } from '../../api';
 import { PlayoffsDialog } from '../../admin/tournament/PlayoffsDialog';
 import { t as tx, useLocale } from '../../i18n';
@@ -64,6 +64,7 @@ export function EndDialog({
 }) {
   useLocale();
   const refresh = useRefresh(tid);
+  const client = useQueryClient();
   const courts = status.playoff_court_choices ?? [];
   const storedMode = settings.score_mode['pozo-playoff'] ?? 'points';
   const [chosen, setChosen] = useState<string>(courts.includes(1) ? '1' : 'finish');
@@ -73,6 +74,8 @@ export function EndDialog({
   const playoffs = chosen !== 'finish';
   const count = playoffs ? Number(chosen) : 0;
   const thirdOn = thirdPlace && count > 1;
+  // A final has two teams: there is nothing to seed.
+  const direct = count === 1;
 
   const names = entryNames(status);
   const teamName = (ids: string[]) => ids.map((id) => names.get(id)).join(' & ');
@@ -96,10 +99,15 @@ export function EndDialog({
           { score_mode: { 'pozo-playoff': mode } },
           'PATCH',
         );
+      if (direct) await write(`/tournaments/${tid}/pozo/start-playoffs`, body);
     },
     onSuccess: () => {
-      if (playoffs) return setSeeding(true);
-      notifications.show({ message: tx('Tournament updated'), color: 'green' });
+      if (playoffs && !direct) return setSeeding(true);
+      notifications.show({
+        message: direct ? tx('Play-offs started') : tx('Tournament updated'),
+        color: 'green',
+      });
+      void client.invalidateQueries({ queryKey: ['admin', 'tournaments'] });
       onClose();
     },
     onSettled: refresh,
@@ -140,7 +148,10 @@ export function EndDialog({
                 badge={n === 1 ? tx('Recommended') : undefined}
               >
                 {n === 1
-                  ? teams.slice(0, 2).map(teamName).join(' vs ')
+                  ? teams
+                      .slice(0, 2)
+                      .map(teamName)
+                      .join(` ${tx('vs')} `)
                   : teams.slice(0, 2 * n).map((team) => (
                       <div key={team[0]} data-testid="end-team">
                         {teamName(team)}
@@ -179,7 +190,7 @@ export function EndDialog({
         {confirm.error && <Notice tone="danger">{serverMessage(confirm.error.message)}</Notice>}
         <FormActions sticky onCancel={onClose}>
           <Button loading={confirm.isPending} onClick={() => confirm.mutate()}>
-            {playoffs ? tx('Next: seeding') : tx('Finish tournament')}
+            {!playoffs ? tx('Finish tournament') : direct ? tx('Start final') : tx('Next: seeding')}
           </Button>
         </FormActions>
       </Stack>

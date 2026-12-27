@@ -250,6 +250,35 @@ test('a player follows three rounds on a phone: court, partner, score, path', as
   expect(errors).toEqual([]);
 });
 
+test('in the play-offs the final comes first and the courts of the rounds after it', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize(PHONE);
+  const { id } = await createPozo(request, 'Final order', 8, 2, { num_rounds: 2 });
+  for (let round = 1; round <= 2; round += 1) {
+    await draw(request, id);
+    await scoreOpen(request, id);
+  }
+  const finalists = ((await status(request, id)).playoff_teams as string[][]).slice(0, 2).flat();
+  const me = await profileFor(request, id, finalists[0]!);
+  await openHub(page, me.token, me.name);
+  await page.goto(`/player/matches/tournament/${id}`);
+  const upNext = page.getByTestId('event-up-next');
+  const courts = page.getByRole('heading', { name: 'Your courts' });
+  const top = async (of: typeof courts) => (await of.boundingBox())!.y;
+  // While the rounds run the courts lead the page.
+  await expect(courts).toBeVisible();
+
+  await post(request, id, 'pozo/end');
+  await post(request, id, 'pozo/start-playoffs', { advancing_player_ids: finalists });
+  await page.reload();
+  await expect(upNext.getByTestId('player-match')).toHaveCount(1);
+  await expect(courts).toHaveCount(1);
+  expect(await top(upNext)).toBeLessThan(await top(courts));
+  await shot(page, 'player-390-final-order', true);
+});
+
 test('a score that arrives after the next draw is explained and can be dropped', async ({
   page,
   request,

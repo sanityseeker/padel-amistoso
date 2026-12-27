@@ -1079,7 +1079,12 @@ async def send_results_emails(tid: str, request: Request, user: User = Depends(g
     pozo = tournament if isinstance(tournament, PozoTournament) else None
     if pozo is not None:
         # The place is a court, so it goes with won-lost and no points. No places before a round.
-        for entry in pozo.leaderboard() if pozo.current_round else []:
+        table = pozo.leaderboard() if pozo.current_round else []
+        # Finished: the result (the final first), not the ladder place.  Partners share a place.
+        if final := pozo.final_places():
+            rows = {entry["player_id"]: entry for entry in table}
+            table = [{**rows[pid], "rank": line.place} for line in final for pid in line.player_ids]
+        for entry in table:
             if entry["removed"]:
                 continue
             leaderboard.append(

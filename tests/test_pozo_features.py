@@ -267,6 +267,35 @@ class TestButtons:
                 assert f"{row['wins']}\u2013{row['losses']}</td>" in mail[member].html
         assert ">W\u2013L</th>" in next(iter(mail.values())).html
 
+    def test_after_the_final_its_winners_are_first_everywhere(self, client: TestClient, mail: dict[str, Sent]) -> None:
+        """The pair that was lower on the ladder wins the final: they are champions, not second."""
+        tid = _create(client)
+        _play(client, tid, 2)
+        _post(client, tid, "/pozo/end")
+        _post(client, tid, "/pozo/start-playoffs", {"advancing_player_ids": _final(tid)})
+        t = _engine(tid)
+        ladder = {row["player_id"]: row["rank"] for row in t.leaderboard()}
+        (final,) = t.pending_playoff_matches()
+        sides = [[p.id for p in team] for team in (final.team1, final.team2)]
+        winners, losers = sorted(sides, key=lambda side: -ladder[side[0]])
+        assert ladder[winners[0]] > ladder[losers[0]]
+        hubs = {pid: _link(tid, pid, pid) for pid in (winners[0], losers[0])}
+        score = (6, 3) if winners == sides[0] else (3, 6)
+        r = _post(client, tid, "/pozo/record-playoff", {"match_id": final.id, "score1": score[0], "score2": score[1]})
+        assert r.status_code == 200, r.text
+
+        assert _post(client, tid, "/send-results-emails").status_code == 200
+        for place, side in ((1, winners), (2, losers)):
+            for pid in side:  # partners share the place
+                assert f"you finished {place} of 12" in mail[pid].push
+        others = [pid for pid in mail if pid not in winners + losers]
+        assert len(others) == 8
+        assert not any(f"you finished {place} of" in mail[pid].push for pid in others for place in (1, 2))
+        for pid, place in ((winners[0], 1), (losers[0], 2)):
+            assert _history_row(tid, pid)["rank"] == place
+            entries = client.get("/api/player-profile/space", headers=hubs[pid]).json()["entries"]
+            assert [e["rank"] for e in entries if e["entity_id"] == tid] == [place]
+
     def test_no_results_before_a_round(self, client: TestClient, mail: dict[str, Sent]) -> None:
         tid = _create(client)
         assert _post(client, tid, "/send-results-emails").status_code == 400

@@ -223,6 +223,35 @@ test('a whole Pozo from a phone: draw, scores, undo, redraw, walkover, late play
   expect(errors).toEqual([]);
 });
 
+test('scores entered quickly leave one message with Undo, next to the drawn round', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Quick phone', {
+    player_names: Array.from({ length: 16 }, (_, i) => `Q${i + 1}`),
+    court_names: ['Court 1', 'Court 2', 'Court 3', 'Court 4'],
+  });
+  await openTournament(page, id, name);
+  await next(page, 'Start first round').click();
+  await expect(toast(page, 'Round 1 drawn')).toBeVisible();
+  for (const [position, a] of [4, 5, 6, 7].entries()) {
+    await score(page, position + 1, a, 1);
+    await expect(toast(page, `Saved ${a}-1`)).toBeVisible();
+  }
+  const saved = page.getByRole('alert').filter({ hasText: 'Saved' });
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toContainText('Saved 7-1');
+  await expect(toast(page, 'Round 1 drawn').getByRole('button', { name: 'Undo' })).toBeVisible();
+  // An older score is changed on its card.
+  await expect(court(page, 1).getByRole('button', { name: /^Edit score/ })).toBeVisible();
+  // Undo takes back the newest one only.
+  await saved.getByRole('button', { name: 'Undo' }).click();
+  await expect
+    .poll(async () => (await currentMatches(request, id)).filter((m) => m.score).length)
+    .toBe(3);
+});
+
 test('the interval of two rounds is announced one round ahead', async ({ page, request }) => {
   await page.setViewportSize(PHONE);
   const { id, name } = await createPozo(request, 'Interval', { shuffle_every: 2, num_rounds: 5 });

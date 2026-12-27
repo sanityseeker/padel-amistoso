@@ -19,6 +19,8 @@ import {
 } from './scoring';
 
 const UNDO_MS = 8000;
+// The ladder is scored court after court: only the newest score message stays, or they cover the cards.
+let ladderToast: string | undefined;
 
 function useRefresh(tid: string) {
   const client = useQueryClient();
@@ -128,6 +130,10 @@ export function useRecordScore(tid: string, ctx: Ctx) {
           refresh();
         }
       };
+      if (ctx === 'pozo') {
+        if (ladderToast) notifications.hide(ladderToast);
+        ladderToast = id;
+      }
       notifications.show({
         id,
         color: 'green',

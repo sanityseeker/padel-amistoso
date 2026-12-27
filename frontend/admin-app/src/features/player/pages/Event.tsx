@@ -320,6 +320,8 @@ function EventView({ kind, id }: { kind: string; id: string }) {
   const noMatches =
     !!data && !now && !data.matches.length && !data.finished && !data.withdrawn && !data.sittingOut;
   const inProgress = !!data && !data.finished && !data.sittingOut && !data.withdrawn;
+  // In a Pozo play-off the next match leads and the courts of the rounds follow it.
+  const pozoPlayoffs = pozo && data?.status.phase === 'playoffs';
   const pathRounds =
     path.data?.available && path.data.rounds.length
       ? playedPath(path.data.rounds, inProgress)
@@ -486,7 +488,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
             )}
           />
         )}
-        {pozo && data && !data.finished && pathSection}
+        {pozo && data && !data.finished && !pozoPlayoffs && pathSection}
         {data && (
           <Announcements
             notes={data.tv}
@@ -520,6 +522,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
             {data.finished && !earlier && standingsBlock}
             {section(tx('Up next'), upNext, true, 'event-up-next')}
             {later}
+            {pozoPlayoffs && pathSection}
             {!data.finished && (
               <HubSection section="notifications" title={tx('Notifications')} state={sections}>
                 <HubPushToggle profileId={space.profile.id} />

@@ -306,6 +306,12 @@ def extract_history_stats(t_data: dict) -> dict[str, dict]:
             if t_type == TournamentType.POZO and t.current_round - bool(t.pending_matches()) < 1:
                 for row in stats.values():
                     row["rank"] = None
+            # Finished: the place is the result, so the winners of the final are first.
+            if t_type == TournamentType.POZO:
+                for line in t.final_places():
+                    for pid in line.player_ids:
+                        if pid in stats:
+                            stats[pid]["rank"] = line.place
 
             # When a Mexicano tournament transitions into a playoff bracket,
             # fold in playoff W/L/D, points, and stage information.
