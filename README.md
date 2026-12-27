@@ -596,7 +596,7 @@ All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor 
 
 ### Pozo
 
-A **Pozo** is one evening of short matches on a ladder of courts. The first court in the list is the top court (position 1). To create one, select **Pozo (ladder)** in the create form (`POST /api/tournaments/pozo`). A Pozo needs at least 2 courts, and 8 players or 4 fixed teams (1 v 1 in tennis: 4 players).
+A **Pozo** is one evening of short matches on a ladder of courts. The first court in the list is the top court (position 1). To create one, select **Pozo (ladder)** in the create form (`POST /api/tournaments/pozo`). A Pozo needs at least 2 courts, and 8 players or 4 fixed teams. Tennis can also be singles (1 v 1): then 4 players are enough.
 
 #### Rules
 
@@ -613,7 +613,7 @@ A **Pozo** is one evening of short matches on a ladder of courts. The first cour
 
 | Setting | Values | While the event runs |
 | --- | --- | --- |
-| Entry | Individual or fixed teams | No |
+| Entry | Individual or fixed teams; in tennis also singles | No |
 | Rounds | 1 to 100, or rolling | Yes, not below the current round |
 | New partners every … rounds | 0 to 100 (0 = never); individual entry only | Yes, from the next draw |
 | Score in | Games or points | Only before the first score |

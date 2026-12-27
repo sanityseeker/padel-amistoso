@@ -366,6 +366,44 @@ test('a fixed team reads its court and opponents and opens a player card', async
   await expect(page.getByTestId('tv-player-card')).toBeVisible();
 });
 
+test('a tennis fixed team finds its partner, court and opponents in the Hub and on TV', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize(PHONE);
+  const names = people(8);
+  const teams = [0, 2, 4, 6].map((i) => [names[i]!, names[i + 1]!]);
+  const { id, name } = await createPozo(request, 'Tennis teams', 8, 2, {
+    sport: 'tennis',
+    team_mode: true,
+    teams,
+  });
+  await draw(request, id);
+  const top = (await current(request, id))[0]!;
+  const roster = (await status(request, id)).team_roster as Record<string, string[]>;
+  const me = await profileFor(request, id, roster[top.team1_ids[0]!]![1]!);
+  // A team without a name of its own is called by its members, so the partner is in it.
+  const own = top.team1[0]!;
+  expect(own).toContain(`${me.name}`);
+  expect(own).toContain(' & ');
+
+  await openHub(page, me.token, me.name);
+  const card = page.getByTestId('active-tournament').filter({ hasText: name });
+  await expect(card.getByTestId('pozo-headline')).toHaveText('You play on Court 1');
+  await expect(card.getByTestId('pozo-against')).toContainText(top.team2[0]!);
+  await page.goto(`/player/matches/tournament/${id}`);
+  await expect(now(page).getByTestId('pozo-headline')).toHaveText('You play on Court 1');
+  await expect(now(page).getByTestId('pozo-against')).toContainText(top.team2[0]!);
+  const table = page.getByTestId('event-standings');
+  await expect(table.locator('[data-self]')).toContainText(own);
+  await expect(table.getByRole('columnheader', { name: 'Team', exact: true })).toBeVisible();
+
+  await page.goto(`/tv/${id}`);
+  const rows = page.locator('[data-section="standings"] [data-testid="ladder-row"]');
+  await expect(rows.filter({ hasText: own }).getByTestId('ladder-court')).toHaveText('Court 1');
+  await expect(rows.filter({ hasText: top.team2[0]! })).toHaveCount(1);
+});
+
 test('a score is confirmed or disputed, and a level correction is refused', async ({
   page,
   request,
