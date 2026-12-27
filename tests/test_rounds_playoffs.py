@@ -70,3 +70,16 @@ def test_host_runs_the_play_offs_in_its_own_phase_and_words() -> None:
         host.record_playoff_result(pending[0].id, (6, 2))
     assert host._phase is _Phase.FINISHED
     assert host.champion() == [host.players[0]]
+
+
+def test_a_finished_event_cannot_start_play_offs() -> None:
+    """Finishing without play-offs leaves the rounds over and no bracket: that must not reopen it."""
+    host = _Host()
+    ids = [p.id for p in host.players]
+    host.closed = True
+    host._phase = _Phase.FINISHED
+
+    with pytest.raises(RuntimeError, match="The tournament is finished"):
+        host.plan_playoffs(ids)
+    assert host.playoff_bracket is None
+    assert host._phase is _Phase.FINISHED

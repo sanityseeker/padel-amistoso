@@ -570,3 +570,43 @@ test('the offer to draw again survives a reload', async ({ page, request }) => {
   await expect(court(page, 1)).toBeVisible();
   await expect(page.getByTestId('redraw-offer')).toHaveCount(0);
 });
+
+test('the timer is one row on a phone in every state and language', async ({ page, request }) => {
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Narrow timer', { round_timer_minutes: 180 });
+  await draw(request, id, 0);
+  await openTournament(page, id, name);
+
+  const headers = await adminHeaders(request);
+  const panel = page.getByTestId('round-timer');
+  let over = false;
+  await page.route('**/round-timer', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: over ? { ...body, state: 'finished', remaining_seconds: 0 } : body,
+    });
+  });
+
+  for (const language of ['en', 'es', 'ru']) {
+    await page.evaluate((l) => localStorage.setItem('amistoso-lang', l), language);
+    for (const state of ['ready', 'running', 'paused', 'finished']) {
+      over = state === 'finished';
+      const action = state === 'running' ? 'start' : state === 'paused' ? 'pause' : 'reset';
+      await request.post(`/api/tournaments/${id}/round-timer`, { headers, data: { action } });
+      await page.reload();
+      await expect(panel).toHaveAttribute('data-state', state);
+      const reset = panel.getByRole('button', { name: /^(Reset|Reiniciar|Сбросить)$/ });
+      const where = `${language} ${state}`;
+      expect((await panel.boundingBox())!.height, where).toBeLessThan(80);
+      expect((await reset.boundingBox())!.height, where).toBeGreaterThanOrEqual(44);
+      expect((await reset.boundingBox())!.width, where).toBeGreaterThanOrEqual(44);
+      if (state === 'ready')
+        expect(
+          await panel.locator('input').evaluate((el) => el.scrollWidth <= el.clientWidth),
+          where,
+        ).toBe(true);
+    }
+  }
+});

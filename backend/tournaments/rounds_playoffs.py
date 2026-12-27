@@ -94,6 +94,9 @@ class RoundsPlayoffMixin(SeedingMixin):
         """
         if self.playoff_bracket is not None:
             raise RuntimeError("Play-offs already started")
+        # Without a bracket the rounds still count as over: a plan would reopen the event.
+        if self._phase == self._phase_type.FINISHED:
+            raise RuntimeError("The tournament is finished")
         if self.pending_matches():
             raise RuntimeError("Complete the current round before starting play-offs")
         if not self._rounds_are_over():

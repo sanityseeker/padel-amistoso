@@ -10,14 +10,21 @@ import {
   Stack,
   Text,
 } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { IconVolume, IconVolumeOff } from '@tabler/icons-react';
+import { IconRotate, IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { write } from '../../api';
 import { t as tx, useLocale } from '../../i18n';
 import { RoundClock } from './RoundClock';
 import { unlockSound, useSoundSwitch } from './sound';
-import { roundTimerKey, withDeadline, type RoundTimer, type RoundTimerBody } from './useRoundTimer';
+import {
+  roundTimerKey,
+  useRemaining,
+  withDeadline,
+  type RoundTimer,
+  type RoundTimerBody,
+} from './useRoundTimer';
 
 const MINUTES_KEY = 'amistoso-round-timer-minutes';
 export function lastMinutes(): number {
@@ -64,6 +71,11 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
   const [typed, setTyped] = useState<number | string | null>(null);
   const [sure, setSure] = useState(false);
   const sound = useSoundSwitch('organizer');
+  // A phone has no width for the word beside the other controls: Reset is an icon there.
+  const phone = !!useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
+  const left = useRemaining(timer);
+  // "Time is up" is words, much wider than the digits.
+  const over = timer.state === 'finished' || (timer.state === 'running' && left === 0);
   const editable = timer.state === 'ready' || timer.state === 'finished';
   const minutes = typed ?? timer.minutes ?? lastMinutes();
   const valid = () => {
@@ -87,6 +99,14 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
     if (sound.wanted) void unlockSound();
     act.mutate({ action: 'start', minutes: editable ? valid() : undefined });
   };
+  const resetLabel = sure ? tx('Confirm: reset') : tx('Reset');
+  const reset = () => {
+    // A running round is only reset on the second tap.
+    if (timer.state === 'running' && !sure) return setSure(true);
+    setSure(false);
+    if (invalid) setTyped(null);
+    act.mutate({ action: 'reset', minutes: editable ? valid() : undefined });
+  };
   return (
     // One row where it fits: the courts below must stay on the first screen of a phone.
     <Paper
@@ -97,11 +117,15 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
       role="group"
       aria-label={tx('Round timer')}
     >
-      <Group justify="space-between" align="center" gap="xs">
+      <Group justify="space-between" align="center" gap={phone ? 6 : 'xs'} wrap="nowrap">
         {/* The switch sits under the clock and takes the room of the panel's padding: the row has
             no width to spare on a phone, and must not grow taller. */}
-        <Stack gap={0} my={sound.supported ? -5 : 0}>
-          <RoundClock timer={timer} fz="2rem" lh={1} />
+        <Stack gap={0} my={sound.supported ? -5 : 0} miw={0}>
+          <RoundClock
+            timer={timer}
+            fz={phone && over ? 'sm' : '2rem'}
+            lh={phone && over ? 1.1 : 1}
+          />
           <Group gap={4} wrap="nowrap">
             {sound.supported && (
               <ActionIcon
@@ -119,12 +143,14 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
             {timer.state === 'paused' && <Text size="sm">{tx('Paused')}</Text>}
           </Group>
         </Stack>
-        <Group gap={6} wrap="nowrap" ml="auto">
+        <Group gap={phone ? 4 : 6} wrap="nowrap" ml="auto">
           {editable && (
             <NumberInput
               aria-label={tx('Minutes')}
-              w="4.5rem"
+              w={phone ? '3.5rem' : '4.5rem'}
               size="md"
+              // The arrows would cover a third digit on a phone.
+              hideControls={phone}
               min={1}
               max={180}
               allowDecimal={false}
@@ -142,28 +168,39 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
             />
           )}
           {timer.state === 'running' ? (
-            <Button size="touch" variant="light" onClick={() => act.mutate({ action: 'pause' })}>
+            <Button
+              size="touch"
+              px={phone ? 'xs' : undefined}
+              variant="light"
+              onClick={() => act.mutate({ action: 'pause' })}
+            >
               {tx('Pause')}
             </Button>
           ) : (
-            <Button size="touch" disabled={invalid} onClick={start}>
+            <Button size="touch" px={phone ? 'xs' : undefined} disabled={invalid} onClick={start}>
               {timer.state === 'paused' ? tx('Continue') : tx('Start')}
             </Button>
           )}
-          <Button
-            size="touch"
-            variant={sure ? 'light' : 'default'}
-            color={sure ? 'red' : undefined}
-            onClick={() => {
-              // A running round is only reset on the second tap.
-              if (timer.state === 'running' && !sure) return setSure(true);
-              setSure(false);
-              if (invalid) setTyped(null);
-              act.mutate({ action: 'reset', minutes: editable ? valid() : undefined });
-            }}
-          >
-            {sure ? tx('Confirm: reset') : tx('Reset')}
-          </Button>
+          {phone ? (
+            <ActionIcon
+              size="touch"
+              variant={sure ? 'filled' : 'default'}
+              color={sure ? 'red' : undefined}
+              aria-label={resetLabel}
+              onClick={reset}
+            >
+              <IconRotate size={20} />
+            </ActionIcon>
+          ) : (
+            <Button
+              size="touch"
+              variant={sure ? 'light' : 'default'}
+              color={sure ? 'red' : undefined}
+              onClick={reset}
+            >
+              {resetLabel}
+            </Button>
+          )}
           <CloseButton
             aria-label={tx('Hide timer')}
             onClick={() => act.mutate({ action: 'off' })}

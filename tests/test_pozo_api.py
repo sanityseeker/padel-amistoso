@@ -1013,3 +1013,19 @@ def test_every_type_can_be_scored_cleared_and_opened(client: TestClient, kind: T
     r = client.post(f"{base}/matches/{match.id}/clear", headers=headers)
     assert r.status_code == 200, r.text
     assert _find_match_full(t, match.id).score is None
+
+
+@pytest.mark.parametrize("path", ["/pozo/start-playoffs", "/pozo/playoff-preview"])
+def test_a_finished_event_stays_finished(client: TestClient, path: str) -> None:
+    ev = _create(client)
+    _play_round(client, ev)
+    ids = [pid for team in _engine(ev).playoff_teams(1) for pid in team]
+    assert _post(client, ev, "/pozo/end").status_code == 200
+    assert _post(client, ev, "/pozo/finish").status_code == 200
+
+    r = client.post(ev.url(path), json={"advancing_player_ids": ids}, headers=ev.owner)
+
+    assert r.status_code == 400
+    assert r.json()["detail"] == "The tournament is finished"
+    assert _engine(ev).phase == "finished"
+    assert _engine(ev).playoff_bracket is None
