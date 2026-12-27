@@ -106,7 +106,14 @@ test('the organizer creates a dated lobby with a limit, converts it, and the dat
   const name = `Created ${stamp()}`;
   await page.getByLabel('Starts').fill(`${YEAR}-09-05T10:30`);
   await page.getByLabel('Location').fill('Sports hall');
-  await page.getByLabel('Player limit').fill('4');
+  // Who can sign up is not part of the date and place; no date field is marked as optional.
+  const place = page.getByRole('group', { name: 'Date and place' });
+  const rules = page.getByRole('group', { name: 'Sign-up rules' });
+  await expect(place.getByLabel('Ends', { exact: true })).toBeVisible();
+  await expect(place.getByLabel('Player limit')).toHaveCount(0);
+  await expect(place.getByLabel('Partner sign-up')).toHaveCount(0);
+  await expect(rules.getByLabel('Partner sign-up')).toBeVisible();
+  await rules.getByLabel('Player limit').fill('4');
   await page.getByLabel('Event name').fill(name);
   await page.getByRole('button', { name: 'Create lobby' }).click();
   await expect(page).toHaveURL(/\/admin\/lobby\/[^/]+$/);
@@ -204,7 +211,7 @@ test('repeat a tournament: the settings are filled in and the players are empty'
   ).toBeVisible();
   // A week later, as for a lobby.
   await expect(page.getByLabel('Starts')).toHaveValue(`${YEAR}-06-19T18:00`);
-  await expect(page.getByLabel('Ends (optional)')).toHaveValue(`${YEAR}-06-19T20:00`);
+  await expect(page.getByLabel('Ends', { exact: true })).toHaveValue(`${YEAR}-06-19T20:00`);
   await expect(page.getByLabel(/^Rounds/)).toHaveValue('3');
   await expect(page.getByLabel(/^Points per match/)).toHaveValue('24');
   await expect(page.getByLabel('Court 2', { exact: true })).toHaveValue('Beta');
@@ -257,7 +264,7 @@ test('repeat an old tournament: a date ahead, and the name follows it until type
   expect(ahead).toBeGreaterThan(-1);
   expect(ahead).toBeLessThanOrEqual(7);
   expect(((Date.parse(day) - Date.parse('2020-06-12')) / 86_400_000) % 7).toBe(0);
-  await expect(page.getByLabel('Ends (optional)')).toHaveValue('');
+  await expect(page.getByLabel('Ends', { exact: true })).toHaveValue('');
 
   // As the app writes a date into a name.
   const written = (value: string) =>
@@ -295,7 +302,7 @@ test('repeat a tournament without a date: the date stays empty', async ({ page, 
   await page.goto(`/admin/new?repeat=${id}&type=mexicano`);
   await expect(page.getByLabel('Tournament name')).toHaveValue(name);
   await expect(page.getByLabel('Starts')).toHaveValue('');
-  await expect(page.getByLabel('Ends (optional)')).toHaveValue('');
+  await expect(page.getByLabel('Ends', { exact: true })).toHaveValue('');
 });
 
 test('date, place and limit fit a phone', async ({ page, request }) => {

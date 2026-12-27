@@ -674,7 +674,7 @@ test('partner sign-up: who has a partner is not suggested, and a typed name says
   await page.getByRole('button', { name: 'Register', exact: true }).click();
   const card = page.getByTestId('partner-card');
   const choice = card.getByTestId('partner-choice');
-  await expect(choice).toContainText('has a partner');
+  await expect(choice).toContainText('Has a partner');
   await expect(choice).not.toContainText('Waiting for confirmation');
   await expect(card.getByRole('button', { name: 'Remove partner' })).toBeVisible();
   await card.getByRole('button', { name: 'Change partner' }).click();

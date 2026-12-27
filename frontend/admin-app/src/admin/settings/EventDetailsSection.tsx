@@ -9,7 +9,6 @@ import {
   eventDetailsError,
   eventDetailsValue,
   FormActions,
-  InfoHeading,
   MutationError,
   Section,
 } from '../../ui';
@@ -29,12 +28,12 @@ export function EventDetailsSection({ tournament }: { tournament: WorkspaceTourn
     success: 'Settings saved',
   });
   return (
-    <Section title={tx('Date and place')}>
-      <InfoHeading title={tx('Messages about the date')}>
-        {tx(
-          'A reminder goes out to the players the day before. Changing the date or place does not send a message by itself.',
-        )}
-      </InfoHeading>
+    <Section
+      title={tx('Date and place')}
+      info={tx(
+        'A reminder goes out to the players the day before. Changing the date or place does not send a message by itself.',
+      )}
+    >
       <EventDetailsFields value={details} onChange={setDetails} />
       <MutationError error={save.error} />
       <FormActions>

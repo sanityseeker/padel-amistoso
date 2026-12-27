@@ -60,7 +60,7 @@ export function EventDetailsFields({
         />
         <TextInput
           type="datetime-local"
-          label={tx('Ends (optional)')}
+          label={tx('Ends')}
           value={value.ends}
           error={error ? tx(error) : undefined}
           onChange={(e) => set({ ends: e.currentTarget.value })}

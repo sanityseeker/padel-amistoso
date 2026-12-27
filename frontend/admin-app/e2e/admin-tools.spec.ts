@@ -661,3 +661,25 @@ test('lobby: partner sign-up is switched on, and the organizer pairs and unpairs
   await expect(count).toHaveText('Pairs: 0, without a partner: 3');
   await expect(page.getByTestId('partner-line')).toHaveCount(0);
 });
+
+test('the message about the date is behind the info button of its section title', async ({
+  page,
+  request,
+}) => {
+  const { id } = await createTournament(request, 'mex', `Date help ${Date.now()}`);
+  await loginAdmin(page);
+  await page.goto(`/admin/t/${id}`);
+  const drawer = await openSettings(page);
+  await expect(drawer.getByRole('heading', { name: 'Date and place', level: 3 })).toBeVisible();
+  // No heading row of its own before the first field.
+  await expect(drawer.getByText('Messages about the date')).toHaveCount(0);
+  const more = drawer.getByRole('button', { name: 'More about: Date and place' });
+  await more.click();
+  await expect(page.getByText(/A reminder goes out to the players/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText(/A reminder goes out to the players/)).toBeHidden();
+  await expect(drawer).toBeVisible();
+  // "Show help" off hides it with the other help.
+  await drawer.getByRole('switch', { name: 'Show help' }).uncheck();
+  await expect(more).toHaveCount(0);
+});

@@ -129,6 +129,10 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
         <Fieldset legend={tx('Date and place')}>
           <Stack>
             <EventDetailsFields value={details} onChange={setDetails} />
+          </Stack>
+        </Fieldset>
+        <Fieldset legend={tx('Sign-up rules')}>
+          <Stack>
             <NumberInput
               label={tx('Player limit')}
               description={tx('Empty: no limit.')}

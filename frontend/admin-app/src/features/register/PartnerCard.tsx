@@ -171,7 +171,7 @@ export function PartnerCard({
           <Group gap="xs" data-testid="partner-choice">
             <Text fw={700}>{choice.name}</Text>
             <StatusBadge tone={taken ? 'warning' : TONES[choice.status]}>
-              {taken ? tx('has a partner') : choiceLabel(choice)}
+              {taken ? tx('Has a partner') : choiceLabel(choice)}
             </StatusBadge>
           </Group>
         )}
