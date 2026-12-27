@@ -1884,14 +1884,15 @@ async def convert_registration(
 
         elif req.tournament_type == TournamentType.MEXICANO:
             courts = [Court(name=n) for n in req.court_names] if req.assign_courts else []
+            mex_team_roster: dict[str, list[str]] = {}
+            mex_team_member_names: dict[str, list[str]] = {}
 
             if req.teams and req.team_mode:
                 # Form fixed composite team Players — each team is one Player entity
-                # (Mexicano team mode: pre-formed pairs who always play together)
+                # (Mexicano team mode: pre-formed pairs who always play together).
+                # Logins stay per person, as in direct creation: the roster links them to the team.
                 entry_map = {name: pid for name, pid in player_entries}
-                sec_by_pid = {r[1]: r for r in secret_rows}
                 team_players: list[Player] = []
-                team_secret_rows: list[tuple] = []
                 for idx, member_names in enumerate(req.teams):
                     team_label = (
                         req.team_names[idx]
@@ -1900,32 +1901,21 @@ async def convert_registration(
                     )
                     team_pid = uuid.uuid4().hex[:8]
                     team_players.append(Player(name=team_label, id=team_pid))
+                    member_ids = [entry_map[n] for n in member_names if n in entry_map]
+                    mex_team_roster[team_pid] = member_ids
+                    mex_team_member_names[team_pid] = list(member_names)
                     # Aggregate individual strengths into team-level strength
                     if initial_strength:
-                        member_ids = [entry_map[n] for n in member_names if n in entry_map]
                         initial_strength[team_pid] = team_strength(initial_strength, member_ids)
-                    # Reuse first known member's passphrase/token for the team secret
-                    first_sec = next(
-                        (
-                            sec_by_pid[entry_map[m]]
-                            for m in member_names
-                            if m in entry_map and entry_map[m] in sec_by_pid
-                        ),
-                        None,
-                    )
-                    if first_sec:
-                        team_secret_rows.append((None, team_pid, team_label, first_sec[3], first_sec[4], first_sec[5]))
-                    else:
-                        team_secret_rows.append(
-                            (None, team_pid, team_label, generate_passphrase(), generate_token(), "en")
-                        )
                 players = team_players
-                secret_rows = team_secret_rows
             else:
                 players = [Player(name=name, id=pid) for name, pid in player_entries]
 
             # Session Mexicano or League (a league has no courts).
             t = build_mexicano_engine(req, players, courts, initial_strength)
+            if mex_team_roster:
+                t.team_roster = mex_team_roster
+                t.team_member_names = mex_team_member_names
             await asyncio.to_thread(
                 _store_tournament,
                 tid,
