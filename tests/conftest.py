@@ -37,6 +37,7 @@ def _clean_state(tmp_path):
     import backend.email as email_mod
     import backend.api.helpers as helpers_mod
     import backend.api.push as push_mod
+    import backend.api.partner_notices as partner_notices_mod
 
     # Redirect the database to an isolated temp file so tests don't depend on
     # an already-existing padel.db file (e.g. in CI with a fresh checkout).
@@ -79,6 +80,7 @@ def _clean_state(tmp_path):
     reg_mod._public_register_rate_limiter.clear()
     reg_mod._public_passphrase_rate_limiter.clear()
     reg_mod._email_send_rate_limiter.clear()
+    partner_notices_mod._notice_limiter.clear()
     auth_routes_mod._login_rate_limiter.clear()
     auth_routes_mod._demo_rate_limiter.clear()
     crud_mod._notify_rate_limiter.clear()

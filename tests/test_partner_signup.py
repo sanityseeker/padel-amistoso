@@ -8,7 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.api.db as db_mod
+import backend.api.partner_notices as partner_notices
 import backend.api.partner_store as ps
+from backend.api.schemas import EmailSettings
 
 
 def _lobby(client: TestClient, auth_headers: dict, **fields) -> str:
@@ -236,3 +238,69 @@ class TestStore:
         store.add("Bea")
         assert [n.other_name for n in store(ps.bind_name, "bea", "Bea")] == ["Ana", "Cleo"]
         assert store.requests("bea") == ["ana", "cleo"]
+
+
+@pytest.fixture
+def outbox(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
+    """Catch partner messages: emails, and pushes to the profiles in ``subscribed``."""
+    box: dict[str, list] = {"email": [], "push": [], "subscribed": []}
+
+    def email(to: str, subject: str, body: str, **_: object) -> None:
+        box["email"].append((to, subject, body))
+
+    def push(profile_id: str, title: str, body: str, url: str, tag: str) -> bool:
+        if profile_id not in box["subscribed"]:
+            return False
+        box["push"].append((profile_id, body, url, tag))
+        return True
+
+    monkeypatch.setattr(partner_notices, "send_email_background", email)
+    monkeypatch.setattr(partner_notices, "send_push_to_profile", push)
+    return box
+
+
+class TestMessages:
+    REG = {"id": "rg_store", "name": "Pairs <b>", "alias": "pairs"}
+
+    def _send(self, *notices: ps.PartnerNotice) -> None:
+        partner_notices.send_partner_notices(self.REG, EmailSettings(), list(notices))
+
+    def _player(self, **fields: str) -> None:
+        Store("Bea")
+        with db_mod.get_db() as conn:
+            for column, value in fields.items():
+                conn.execute(f"UPDATE registrants SET {column} = ?", (value,))
+
+    def test_email_in_the_players_language_with_names_escaped(self, outbox: dict[str, list]) -> None:
+        self._player(email="bea@example.com", lang="es")
+        self._send(ps.PartnerNotice("request", "bea", "<script>Ana"))
+        ((to, subject, body),) = outbox["email"]
+        assert to == "bea@example.com"
+        assert subject.startswith("Tu compañero")
+        assert "&lt;script&gt;Ana quiere jugar contigo." in body
+        assert "<script>" not in body and "<b>" not in body
+
+    def test_push_stops_the_email(self, outbox: dict[str, list]) -> None:
+        self._player(email="bea@example.com", profile_id="prof")
+        outbox["subscribed"].append("prof")
+        self._send(ps.PartnerNotice("confirmed", "bea", "Ana"))
+        assert outbox["push"] == [
+            ("prof", "Ana confirmed. You are partners now.", "/register/pairs", "rg_store-partner")
+        ]
+        assert outbox["email"] == []
+
+    def test_profile_without_push_gets_the_email(self, outbox: dict[str, list]) -> None:
+        self._player(email="bea@example.com", profile_id="prof")
+        self._send(ps.PartnerNotice("left", "bea", "Ana"))
+        assert len(outbox["email"]) == 1
+
+    def test_no_address_no_message_and_unknown_player_is_skipped(self, outbox: dict[str, list]) -> None:
+        self._player()
+        self._send(ps.PartnerNotice("left", "bea", "Ana"), ps.PartnerNotice("left", "gone", "Ana"))
+        assert outbox["email"] == []
+
+    def test_the_sixth_message_in_an_hour_is_skipped(self, outbox: dict[str, list]) -> None:
+        self._player(email="bea@example.com")
+        for _ in range(6):
+            self._send(ps.PartnerNotice("request", "bea", "Ana"))
+        assert len(outbox["email"]) == 5

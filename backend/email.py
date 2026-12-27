@@ -956,6 +956,69 @@ def render_waitlist_spot_email(
     return subject, body
 
 
+def partner_text(kind: str, other_name: str, lang: str = "en") -> str:
+    """One plain sentence about a partner change; the push text, and the body of the email."""
+    texts = {
+        "request": (
+            f"{other_name} wants to play with you.",
+            f"{other_name} quiere jugar contigo.",
+            f"{other_name} хочет играть с вами.",
+        ),
+        "confirmed": (
+            f"{other_name} confirmed. You are partners now.",
+            f"{other_name} ha confirmado. Ya sois pareja.",
+            f"{other_name} теперь ваш партнёр.",
+        ),
+        "declined": (
+            f"{other_name} did not confirm. You can name another partner.",
+            f"{other_name} no ha confirmado. Puedes indicar otro compañero.",
+            f"{other_name} не подтверждает пару. Вы можете указать другого партнёра.",
+        ),
+        "left": (
+            f"{other_name} is not your partner any more.",
+            f"{other_name} ya no es tu compañero.",
+            f"{other_name} больше не ваш партнёр.",
+        ),
+    }
+    return _tx(lang, *texts[kind])
+
+
+def render_partner_email(
+    *,
+    kind: str,
+    lobby_name: str,
+    player_name: str,
+    other_name: str,
+    token: str,
+    lobby_alias: str | None = None,
+    lobby_id: str = "",
+    reply_to: str = "",
+    lang: str = "en",
+) -> tuple[str, str]:
+    """Return ``(subject, html_body)`` for a partner sign-up message."""
+    base = _site_url()
+    lobby_path = f"/register/{lobby_alias or lobby_id}"
+    login_url = f"{base}{lobby_path}?token={token}" if base else ""
+
+    subject = _tx(
+        lang,
+        f"Your partner — {lobby_name}",
+        f"Tu compañero — {lobby_name}",
+        f"Ваш партнёр — {lobby_name}",
+    )
+    greeting = _tx(lang, "Hi", "Hola", "Здравствуйте")
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <h2 style="margin-top:0">{_esc(lobby_name)}</h2>
+  <p>{greeting}, <strong>{_esc(player_name)}</strong>.</p>
+  <p>{_esc(partner_text(kind, other_name, lang))}</p>
+  {f'<p style="text-align:center"><a href="{_esc(login_url)}" style="{_BUTTON_STYLE}">{_tx(lang, "Open your sign-up", "Abrir tu inscripción", "Открыть вашу регистрацию")}</a></p>' if login_url else ""}
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_footer(reply_to, lang)}
+</div>"""
+    return subject, body
+
+
 # ────────────────────────────────────────────────────────────────────────────
 # Tiny HTML escape (avoid importing markupsafe just for emails)
 # ────────────────────────────────────────────────────────────────────────────
