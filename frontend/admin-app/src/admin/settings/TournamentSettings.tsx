@@ -6,6 +6,7 @@ import { t as tx, useLocale } from '../../i18n';
 import type { TournamentStatus, TvSettings, WorkspaceTournament } from '../../types';
 import { ErrorState, Loading } from '../../components';
 import { PairingBalance, WalkoverWinSwitch } from '../../features/mexicano/MexicanoOptions';
+import { LeagueSetup } from '../../features/mexicano/LeagueSetup';
 import { DialogEscapeLock } from '../../features/mexicano/FindSetup';
 import { Notice, Section, SectionHelp } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
@@ -246,6 +247,16 @@ export function TournamentSettings({
                     title={tx('Opponents')}
                     description={tx('Applies from the next draft or regenerated round.')}
                   >
+                    <LeagueSetup
+                      league={status.league_config}
+                      onLeague={(values) => leagueSettings.mutate(values)}
+                      players={status.players?.length ?? 0}
+                      rounds={status.num_rounds ?? 0}
+                      // Fixed pairs in padel; tennis leagues with fixed sides are singles.
+                      teams={status.sport !== 'tennis'}
+                      fixedSides
+                      running
+                    />
                     <PairingBalance
                       value={status.league_config.pairing_closeness}
                       disabled={leagueSettings.isPending}

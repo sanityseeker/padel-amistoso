@@ -1,7 +1,7 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { expectFooter, fillNames, loginAdmin } from './helpers';
+import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { adminHeaders, expectFooter, fillNames, loginAdmin } from './helpers';
 
-// "Find your setup" of a Dynamic League: situation cards, a made-up league that shows what the
+// "Find your setup" of a Dynamic League: setting cards, a made-up league that shows what the
 // pairing balance does, and a review. Nothing changes before "Use these values".
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Find your setup' });
@@ -46,20 +46,16 @@ const asked = (page: Page, match: Record<string, number>) =>
 test('cards, the live example, apply, undo and the created league', async ({ page }) => {
   await leagueForm(page);
   await openButton(page).click();
-  for (const card of [
-    'Meet many opponents',
-    'Closer matches, few rematches',
-    'Close matches first',
-    'Some players miss rounds',
-  ])
+  for (const card of ['Balance between new opponents and similar level', 'Minimum participation'])
     await expect(sheet(page).getByRole('button', { name: new RegExp(`^${card}`) })).toBeVisible();
 
   // Four entries are under the limit of the example: it starts with 6 players and the form's rounds.
-  const first = asked(page, { players: 6, rounds: 6, pairing_closeness: 75 });
-  await pick(page, 'Close matches first');
+  const first = asked(page, { players: 6, rounds: 6, pairing_closeness: 25 });
+  await pick(page, 'Balance between new opponents and similar level');
   await first;
   await expect(number(page, 'Players')).toHaveValue('6');
   await sheet(page).getByRole('button', { name: '8 players, 6 rounds' }).click();
+  for (let i = 0; i < 10; i += 1) await slider(sheet(page)).press('ArrowRight');
   await expect(sheet(page).getByTestId('example-rematches')).toContainText('4.4');
   await expect(sheet(page).getByText('Average of 5 simulated leagues')).toBeVisible();
   await expect(sheet(page).getByTestId('example-season').getByRole('row')).toHaveCount(7);
@@ -78,11 +74,11 @@ test('cards, the live example, apply, undo and the created league', async ({ pag
   await expect(slider(page)).toHaveAttribute('aria-valuenow', '0');
 
   await openButton(page).click();
-  await pick(page, 'Closer matches');
+  await pick(page, 'Balance between new opponents and similar level');
   await review(page);
   await use(page);
   await openButton(page).click();
-  await pick(page, 'Some players miss rounds');
+  await pick(page, 'Minimum participation');
   const table = sheet(page).getByTestId('participation-example');
   // The strongest player missed rounds: below the minimum, at the bottom.
   await expect(table.getByRole('row').last()).toContainText('Too few matches');
@@ -110,7 +106,7 @@ test('the organizer changes the size of the example, never the form', async ({ p
   await page.getByRole('textbox', { name: 'Rounds' }).fill('9');
   await openButton(page).click();
   const start = asked(page, { players: 11, rounds: 9 });
-  await pick(page, 'Meet many opponents');
+  await pick(page, 'Balance between new opponents and similar level');
   await start;
   await expect(number(page, 'Players')).toHaveValue('11');
   await expect(number(page, 'Rounds')).toHaveValue('9');
@@ -154,16 +150,16 @@ test('a refused request keeps the last example', async ({ page }) => {
   );
   await leagueForm(page, '');
   await openButton(page).click();
-  await pick(page, 'Meet many opponents');
+  await pick(page, 'Balance between new opponents and similar level');
   // No entries yet: 8 players, 6 rounds.
   await expect(number(page, 'Players')).toHaveValue('8');
-  await expect(sheet(page).getByTestId('example-rematches')).toContainText('0.0');
+  await expect(sheet(page).getByTestId('example-rematches')).toContainText('0.2');
   refuse = true;
   await slider(sheet(page)).press('ArrowRight');
   await expect(
     sheet(page).getByText('Too many example requests. Try again in a moment.'),
   ).toBeVisible();
-  await expect(sheet(page).getByTestId('example-rematches')).toContainText('0.0');
+  await expect(sheet(page).getByTestId('example-rematches')).toContainText('0.2');
 });
 
 test('a changed value stays unticked; usual values reset only the two settings', async ({
@@ -173,7 +169,8 @@ test('a changed value stays unticked; usual values reset only the two settings',
   await slider(page).press('ArrowRight');
   await page.getByRole('textbox', { name: 'Win', exact: true }).fill('5');
   await openButton(page).click();
-  await pick(page, 'Close matches first');
+  await pick(page, 'Balance between new opponents and similar level');
+  await slider(sheet(page)).press('ArrowRight');
   await review(page);
   await expect(sheet(page).getByTestId('change-pairing_closeness')).not.toBeChecked();
   await expect(sheet(page).getByText('You changed this')).toHaveCount(1);
@@ -189,25 +186,118 @@ test('a changed value stays unticked; usual values reset only the two settings',
   await expectFooter(page);
 });
 
-test('rotating partners: no button, the example sits next to the setting', async ({ page }) => {
+test('rotating partners: the settings that apply to them, apply and undo', async ({ page }) => {
   await leagueForm(page, '', 'Padel');
-  await expect(openButton(page)).toHaveCount(0);
-  const table = page.getByTestId('participation-example');
-  await expect(table.getByRole('row').nth(1)).not.toContainText('Too few matches');
-  await page.getByRole('textbox', { name: 'Minimum participation (%)' }).fill('50');
-  await expect(table.getByRole('row').last()).toContainText('Too few matches');
-  // Fixed pairs have the button and no table next to the setting.
-  await radio(page, 'Entries', 'Team');
-  await expect(openButton(page)).toBeVisible();
-  await expect(table).toHaveCount(0);
   await openButton(page).click();
-  await pick(page, 'Meet many opponents');
+  const card = (name: string) => sheet(page).getByRole('button', { name: new RegExp(`^${name}`) });
+  await expect(card('Balance between')).toHaveCount(0);
+  await expect(card('Minimum participation')).toBeVisible();
+  await pick(page, 'Skill gap limit');
+  await review(page);
+  await expect(sheet(page).getByText('Now: No limit. New: 1.')).toBeVisible();
+  await use(page);
+  await openButton(page).click();
+  await pick(page, 'Teammate repeat weight');
+  await review(page);
+  await use(page);
+  await page.getByRole('button', { name: 'Advanced settings' }).click();
+  const gap = page.getByRole('textbox', { name: 'Skill gap limit' });
+  const repeat = page.getByRole('textbox', { name: 'Teammate repeat weight' });
+  await expect(gap).toHaveValue('1');
+  await expect(repeat).toHaveValue('3');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(repeat).toHaveValue('2');
+  await expect(gap).toHaveValue('1');
+  await openButton(page).click();
+  await sheet(page).getByRole('button', { name: 'Back to usual values' }).click();
+  await use(page);
+  await expect(gap).toHaveValue('');
+
+  // Fixed pairs have the balance instead of the weights.
+  await radio(page, 'Entries', 'Team');
+  await openButton(page).click();
+  await expect(card('Skill gap limit')).toHaveCount(0);
+  await pick(page, 'Balance between');
   await expect(number(page, 'Teams')).toBeVisible();
+});
+
+async function runningLeague(
+  page: Page,
+  request: APIRequestContext,
+  extra: Record<string, unknown>,
+) {
+  const headers = await adminHeaders(request);
+  const created = await request.post('/api/tournaments/mexicano', {
+    headers,
+    data: {
+      name: `Setup league ${Date.now()}`,
+      league: true,
+      player_names: names(8).split('\n'),
+      num_rounds: 6,
+      ...extra,
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const { id } = await created.json();
+  await loginAdmin(page);
+  await page.goto(`/admin/t/${id}`);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Tournament settings' });
+  await drawer.getByRole('tab', { name: 'Pairing' }).click();
+  const status = async () =>
+    (await request.get(`/api/tournaments/${id}/mex/status`, { headers })).json();
+  return { drawer, status };
+}
+
+test('settings of a running league, rotating partners: Save decides', async ({ page, request }) => {
+  const { drawer, status } = await runningLeague(page, request, { sport: 'padel' });
+  const open = drawer.getByRole('button', { name: 'Find your setup' });
+  await expect(open).toHaveCount(1);
+  await open.click();
+  // The minimum participation is fixed once the league exists.
+  await expect(sheet(page).getByRole('button', { name: /^Teammate repeat/ })).toBeVisible();
+  await expect(sheet(page).getByRole('button', { name: /^Minimum/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  // Tennis "Team" is 2 v 2 with rotating partners.
-  await radio(page, 'Sport', 'Tennis');
-  await expect(openButton(page)).toHaveCount(0);
-  await expect(table).toBeVisible();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await open.click();
+  await pick(page, 'Skill gap limit');
+  await review(page);
+  await use(page);
+  const gap = drawer.getByRole('textbox', { name: 'Skill gap limit' });
+  await expect(gap).toHaveValue('1');
+  await drawer.getByRole('button', { name: 'Undo' }).click();
+  await expect(gap).toHaveValue('');
+  await open.click();
+  await pick(page, 'Teammate repeat weight');
+  await review(page);
+  await use(page);
+  expect((await status()).teammate_repeat_weight).toBe(2);
+  await drawer.getByRole('button', { name: 'Save settings' }).click();
+  await expect.poll(async () => (await status()).teammate_repeat_weight).toBe(3);
+});
+
+test('settings of a running league, singles: the balance saves at once, with undo', async ({
+  page,
+  request,
+}) => {
+  const { drawer, status } = await runningLeague(page, request, {
+    sport: 'tennis',
+    team_mode: true,
+  });
+  const open = drawer.getByRole('button', { name: 'Find your setup' });
+  const closeness = async () => (await status()).league_config.pairing_closeness;
+  await expect(open).toHaveCount(1);
+  await open.click();
+  await expect(sheet(page).getByRole('button', { name: /^Minimum/ })).toHaveCount(0);
+  await pick(page, 'Balance between');
+  await expect(number(page, 'Players')).toHaveValue('8');
+  await review(page);
+  await use(page);
+  await expect.poll(closeness).toBe(25);
+  await expect(slider(drawer)).toHaveAttribute('aria-valuenow', '25');
+  await drawer.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(closeness).toBe(0);
 });
 
 test('keyboard only, and 320 px without sideways scroll', async ({ page }) => {
@@ -237,9 +327,13 @@ test('keyboard only, and 320 px without sideways scroll', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(sheet(page)).toBeVisible();
   await fits();
-  await tabTo(sheet(page).getByRole('button', { name: /^Close matches first/ }));
+  await tabTo(
+    sheet(page).getByRole('button', { name: /^Balance between new opponents and similar level/ }),
+  );
   await page.keyboard.press('Enter');
-  await expect(sheet(page).getByRole('heading', { name: 'Close matches first' })).toBeFocused();
+  await expect(
+    sheet(page).getByRole('heading', { name: 'Balance between new opponents and similar level' }),
+  ).toBeFocused();
   await expect(example(page).getByTestId('example-season')).toBeVisible();
   await fits();
   await tabTo(sheet(page).getByRole('button', { name: 'Review changes' }));

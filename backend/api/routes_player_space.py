@@ -64,6 +64,7 @@ from .routes_registration import _parse_tids
 from .state import bump_tournament_version, get_tournament_data
 from .elo_recalc import mark_elo_dirty
 from .elo_store import (
+    DEFAULT_COMMUNITY_ID,
     DEFAULT_RATING,
     get_live_profile_elo_stats,
     get_profile_elo,
@@ -2163,7 +2164,23 @@ def _leaderboard_for_sport(
     ]
 
 
-def _get_player_communities(profile_id: str, clubs: list[PlayerClubSummary]) -> list[dict]:
+def _uses_open_community(entries: list[PlayerSpaceEntry]) -> bool:
+    """Whether the Hub has something to show in the built-in open community.
+
+    That is a tournament finished there without a club, or an event still in
+    progress there (it is not reachable from another scope).  A rating, an
+    archived sign-up or a deleted tournament would only open an empty list.
+    """
+    return any(
+        e.community_id == DEFAULT_COMMUNITY_ID
+        and (e.status == ParticipationStatus.ACTIVE or (e.entity_type == EntityType.TOURNAMENT and e.club_id is None))
+        for e in entries
+    )
+
+
+def _get_player_communities(
+    profile_id: str, clubs: list[PlayerClubSummary], entries: list[PlayerSpaceEntry]
+) -> list[dict]:
     """Return the communities the player takes part in, by name (the open one last).
 
     A community counts when the player has a rated match there or a linked
@@ -2171,7 +2188,10 @@ def _get_player_communities(profile_id: str, clubs: list[PlayerClubSummary]) -> 
     belong to ``clubs`` (the player's listed clubs): the clubs show everything
     then.  Every event stays reachable, because the Hub has no all-communities
     view: an event without a club, or in a club that is not listed, keeps its
-    community in the list -- including the built-in open community.
+    community in the list.
+
+    The built-in open community follows ``entries`` (every Hub entry of the
+    player, whatever scope is picked) instead: see ``_uses_open_community``.
     """
     with get_db() as conn:
         events = conn.execute(
@@ -2198,6 +2218,9 @@ def _get_player_communities(profile_id: str, clubs: list[PlayerClubSummary]) -> 
         in_clubs = {e["community_id"] for e in events if e["club_id"] in club_ids}
         outside = {e["community_id"] for e in events if e["club_id"] not in club_ids}
         shown = outside | ({r["community_id"] for r in rated} - in_clubs)
+        shown.discard(DEFAULT_COMMUNITY_ID)
+        if _uses_open_community([e for e in entries if e.club_id not in club_ids]):
+            shown.add(DEFAULT_COMMUNITY_ID)
         rows = conn.execute("SELECT id, name FROM communities ORDER BY id = 'open', name").fetchall()
     return [{"id": r["id"], "name": r["name"]} for r in rows if r["id"] in shown]
 
@@ -2541,14 +2564,15 @@ async def create_profile(req: ProfileCreateRequest, request: Request) -> PlayerS
     mark_elo_dirty([profile_id])
     active = _build_active_entries(profile_id)
     history = _build_history_entries(profile_id)
+    entries = _annotate_counterpart_identities(_deduplicate_entries(active + history))
 
     player_clubs = _get_player_clubs(profile_id)
     return PlayerSpaceResponse(
         profile=profile_out,
         access_token=token,
-        entries=_annotate_counterpart_identities(_deduplicate_entries(active + history)),
+        entries=entries,
         elo_history=_build_elo_history(profile_id),
-        player_communities=_get_player_communities(profile_id, player_clubs),
+        player_communities=_get_player_communities(profile_id, player_clubs, entries),
         player_clubs=player_clubs,
     )
 
@@ -2853,7 +2877,7 @@ def get_player_space(
             limit=elo_history_limit,
             scope=scope,
         ),
-        player_communities=_get_player_communities(identity.profile_id, player_clubs),
+        player_communities=_get_player_communities(identity.profile_id, player_clubs, all_entries),
         player_clubs=player_clubs,
         elo_change=_scope_elo_change(identity.profile_id, scope),
     )

@@ -626,9 +626,9 @@
           },
           {
             "text": {
-              "en": "Enter your courts. Enter the number of rounds. Enter the points for each match. For two hours, use 5 rounds of 24 points.",
-              "es": "Escribe tus pistas. Escribe el número de rondas. Escribe los puntos de cada partido. Para dos horas, usa 5 rondas de 24 puntos.",
-              "ru": "Введите корты. Введите число раундов. Введите очки за матч. На два часа возьмите 5 раундов по 24 очка."
+              "en": "Enter your courts. Enter the number of rounds. Enter the points for each match.",
+              "es": "Escribe tus pistas. Escribe el número de rondas. Escribe los puntos de cada partido.",
+              "ru": "Введите корты. Введите число раундов. Введите очки за матч."
             },
             "shot": "s-o-rounds"
           },

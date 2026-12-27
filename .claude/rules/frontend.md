@@ -70,7 +70,8 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
 - `ScopePicker` (a row of pills, plus a sheet with the full list when they do not fit) narrows every list. Each pill counts its active tournaments and
   unpaid fees from `liveEntries`, so the player sees what the picked one hides.
   The server leaves out a community whose events all belong to the player's listed clubs
-  (`_get_player_communities`). With nothing picked, the Hub opens on a place with a live tournament.
+  (`_get_player_communities`), and the open community unless the player finished a tournament
+  there without a club or has an event in progress there. With nothing picked, the Hub opens on a place with a live tournament.
 - A closed sign-up stays in the Hub until it is archived or the player is placed in a tournament
   (also when the organizer added them by hand).
 - The login step offers "Continue as {name}" from the entry saved at sign-up (`player/entryTokens.ts`);
@@ -94,9 +95,10 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   comes from `POST /api/explain/mexicano`. A dialog that holds the button must honour `DialogEscapeLock`,
   or Esc closes both.
 
-- `SetupButton` (button, sheet, Undo) is shared. A league in singles or with fixed pairs uses
+- `SetupButton` (button, sheet, Undo) is shared. A league uses
   `LeagueSetup` / `LeagueSetupSheet` (`leagueSituations.ts`); its example size never writes to the form.
-  Rotating partners get `ParticipationExample` next to the setting and no button. No text may promise
+  Singles and fixed pairs get the balance card, rotating partners the skill gap and teammate repeat cards.
+  Cards are named after the settings they change; the description says the effect in play. No text may promise
   that the example numbers move in one direction.
 - `features/info/EloCalculator` calls the anonymous `/api/explain/elo` with a plain `fetch`
   (`eloExample.ts`), never `api()` or `playerApi()`.

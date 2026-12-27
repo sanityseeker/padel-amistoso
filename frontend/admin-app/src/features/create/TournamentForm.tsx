@@ -668,15 +668,18 @@ export function TournamentForm({
                     checked={rolling}
                     onChange={(e) => setRolling(e.currentTarget.checked)}
                   />
-                  {league && rules.teamMode && (
+                  {league && (
                     <LeagueSetup
-                      value={leagueConfig}
-                      onChange={(values) =>
+                      league={leagueConfig}
+                      options={mex}
+                      onOptions={(values) => setMex((current) => ({ ...current, ...values }))}
+                      onLeague={(values) =>
                         setLeagueConfig((current) => ({ ...current, ...values }))
                       }
                       players={entries.length}
                       rounds={rolling ? 0 : Number(rounds) || 0}
                       teams={rules.builder}
+                      fixedSides={rules.teamMode}
                     />
                   )}
                   {league && (

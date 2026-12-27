@@ -68,10 +68,10 @@ function Steps({ onApply, value, context, fixedTeams, savedScores }: Props) {
   const rolling = !context.rounds;
   const title =
     step.at === 'list'
-      ? tx('Select a situation')
+      ? tx('Select what to change')
       : step.id === 'usual'
         ? tx('Back to usual values')
-        : situationText(step.id, fixedTeams).title;
+        : situationText(step.id, fixedTeams, rolling).title;
 
   const valuesOf = (id: SituationId, knobs: Knobs): SetupValues => {
     if (id !== 'many')
@@ -90,7 +90,7 @@ function Steps({ onApply, value, context, fixedTeams, savedScores }: Props) {
         <>
           <Stack gap="xs">
             {availableSituations(context).map((id) => {
-              const card = situationText(id, fixedTeams);
+              const card = situationText(id, fixedTeams, rolling);
               return (
                 <NavLink
                   key={id}
@@ -223,7 +223,7 @@ function Detail({
   onReview: () => void;
 }) {
   const { reason, cost } = tradeOff(id, knobs, fixedTeams);
-  // "Too many players" has advice only when some number of rounds gives equal rests.
+  // The "Rounds" card has advice only when some number of rounds gives equal rests.
   const helps = id !== 'many' || restPlan(context, fixedTeams).kind === 'equal';
   return (
     <Stack gap="md">
