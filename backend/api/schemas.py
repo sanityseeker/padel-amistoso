@@ -1625,6 +1625,8 @@ class RepeatSettings(MexicanoOptions):
     shuffle_every: int = 1
     time_limit_minutes: int | None = None
     round_timer_minutes: int | None = None  # None = no timer
+    # Fixed teams. `team_mode` alone does not say so: it is also true for 1 v 1.
+    has_team_roster: bool = False
 
 
 class ConvertRegistrationRequest(EventDetailsIn):

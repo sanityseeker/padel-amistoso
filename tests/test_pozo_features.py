@@ -12,8 +12,9 @@ from backend.api import db as db_mod
 from backend.api import player_secret_store as store
 from backend.api import push_events, routes_crud, routes_player_auth, routes_pozo, routes_registration
 from backend.api import state as state_mod
+from backend.api.elo_integration import elo_recalculate_tournament
 from backend.auth.security import create_access_token, create_profile_token
-from backend.models import TournamentType
+from backend.models import Sport, TournamentType
 from backend.tournaments.pozo import PozoTournament
 
 # conftest stubs persistence and secrets; these features need the real ones.
@@ -751,6 +752,94 @@ class TestRepeat:
         tid = _teams(client)
         s = client.get(f"/api/tournaments/{tid}/repeat-settings", headers=_owner()).json()
         assert (s["team_mode"], s["shuffle_every"], s["round_timer_minutes"]) == (True, 0, None)
+
+
+# ── Tennis ───────────────────────────────────────────────────────────────────
+
+
+def _tennis_teams(client: TestClient) -> str:
+    pairs = [[f"T{n}a", f"T{n}b"] for n in range(4)]
+    return _create(
+        client,
+        sport=Sport.TENNIS,
+        player_names=[name for pair in pairs for name in pair],
+        court_names=["A", "B"],
+        team_mode=True,
+        teams=pairs,
+    )
+
+
+def _rating_rows(tid: str) -> list[dict]:
+    with db_mod.get_db() as conn:
+        rows = conn.execute(
+            "SELECT match_id, player_id, elo_before, elo_after FROM player_elo_log"
+            " WHERE tournament_id = ? AND is_manual = 0 ORDER BY match_id, player_id",
+            (tid,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+class TestTennis:
+    @pytest.mark.parametrize(
+        ("entry", "team_mode", "has_team_roster"),
+        [("singles", True, False), ("changing partners", False, False), ("fixed teams", True, True)],
+    )
+    def test_a_repeat_can_tell_the_three_entries_apart(
+        self, client: TestClient, entry: str, team_mode: bool, has_team_roster: bool
+    ) -> None:
+        if entry == "fixed teams":
+            tid = _tennis_teams(client)
+        else:
+            tid = _create(client, sport=Sport.TENNIS, team_mode=team_mode, court_names=["A", "B"])
+        s = client.get(f"/api/tournaments/{tid}/repeat-settings", headers=_owner()).json()
+        assert (s["sport"], s["team_mode"], s["has_team_roster"]) == ("tennis", team_mode, has_team_roster)
+        assert not any(p.name in str(s) for p in _engine(tid).players)
+        assert "T0a" not in str(s)
+
+    def test_a_lobby_becomes_doubles_with_changing_partners(self, client: TestClient) -> None:
+        rid, _ = _lobby(client, _SIGNED_UP, sport=Sport.TENNIS)
+        r = _convert(client, rid, sport=Sport.TENNIS, shuffle_every=3)
+        assert r.status_code == 200, r.text
+        t = _engine(r.json()["tournament_id"])
+        assert (t.team_mode, t.shuffle_every, t.team_roster) == (False, 3, {})
+        _draw(client, r.json()["tournament_id"])
+        assert [(len(m.team1), len(m.team2)) for m in t.rounds[0]] == [(2, 2), (2, 2)]
+
+    def test_a_lobby_becomes_doubles_with_fixed_teams(self, client: TestClient) -> None:
+        names = _SIGNED_UP[:8]
+        rid, entries = _lobby(client, names, sport=Sport.TENNIS)
+        teams = [names[i : i + 2] for i in range(0, 8, 2)]
+        r = _convert(client, rid, sport=Sport.TENNIS, player_names=names, team_mode=True, teams=teams)
+        assert r.status_code == 200, r.text
+        tid = r.json()["tournament_id"]
+        t = _engine(tid)
+        assert [t.team_member_names[team.id] for team in t.players] == teams
+        assert sorted(pid for ids in t.team_roster.values() for pid in ids) == sorted(
+            entry["player_id"] for entry in entries.values()
+        )
+        assert set(_secrets(tid)) == {entry["player_id"] for entry in entries.values()}
+
+    def test_fixed_teams_are_rated_and_shown_as_people(self, client: TestClient) -> None:
+        tid = _tennis_teams(client)
+        _draw(client, tid)
+        t = _engine(tid)
+        match = t.rounds[0][0]
+        teams = [match.team1[0].id, match.team2[0].id]
+        members = [pid for team in teams for pid in t.team_roster[team]]
+        hubs = {pid: _link(tid, pid, f"hub-{pid}") for pid in members}
+        r = _post(client, tid, "/pozo/record", {"match_id": match.id, "score1": 4, "score2": 2})
+        assert r.status_code == 200, r.text
+
+        live = _rating_rows(tid)
+        assert sorted(row["player_id"] for row in live) == sorted(members)
+        assert all(row["elo_after"] != row["elo_before"] for row in live)
+        for team in teams:
+            names = t.team_member_names[team]
+            for place, pid in enumerate(t.team_roster[team]):
+                (row,) = _path(client, tid, pid, hubs[pid])
+                assert row["partners"] == [names[1 - place]]
+        elo_recalculate_tournament(tid)
+        assert _rating_rows(tid) == live
 
 
 class TestPlayoffPush:
