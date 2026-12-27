@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, NumberInput, Stack, Text } from '@mantine/core';
+import { Button, NumberInput, Stack } from '@mantine/core';
 import { write } from '../../api';
 import { t as tx, useLocale } from '../../i18n';
 import type { TournamentStatus } from '../../types';
@@ -152,7 +152,9 @@ export function MexicanoSettings({ tid, status }: { tid: string; status: Tournam
       description={
         league
           ? tx('These settings apply from the next round.')
-          : tx('Pairing and scoring weights. They apply from the next round.')
+          : tx(
+              'Pairing changes apply from the next round. Scoring changes apply to the scores that you save from now on.',
+            )
       }
     >
       <Stack gap="sm">
@@ -166,13 +168,19 @@ export function MexicanoSettings({ tid, status }: { tid: string; status: Tournam
         />
         <MexicanoOptionFields
           value={form}
-          onChange={(next) => setForm({ ...form, ...next })}
+          onChange={(next) => setForm((current) => ({ ...current, ...next }))}
           fixedTeams={!!status.team_mode}
           league={league}
+          savedScores
+          setup={{
+            players: status.players?.length ?? 0,
+            courts: status.assign_courts === false ? null : (status.courts?.length ?? 0),
+            rounds: form.num_rounds,
+            points: status.total_points_per_match ?? 32,
+            playedRounds: status.current_round,
+            onRounds: (num_rounds) => setForm((current) => ({ ...current, num_rounds })),
+          }}
         />
-        <Text size="xs" c="dimmed">
-          {tx('Defaults suit most events. Change one value at a time.')}
-        </Text>
         <MutationError error={save.error} />
         <FormActions>
           <Button loading={save.isPending} onClick={() => save.mutate()}>

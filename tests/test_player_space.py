@@ -763,21 +763,95 @@ class TestGetPlayerSpace:
         entries = res.json()["entries"]
         assert not any(e["entity_id"] == rid and e["entity_type"] == "registration" for e in entries)
 
-    def test_dashboard_excludes_closed_registration_from_active_entries(self, client: TestClient) -> None:
-        created = _create_profile(client, name="Closed Lobby")
-        profile_id = created["profile"]["id"]
-
+    @pytest.mark.parametrize("is_open", [True, False])
+    def test_dashboard_includes_unconverted_registration_with_open_flag(
+        self, client: TestClient, is_open: bool
+    ) -> None:
+        created = _create_profile(client, name="Lobby Player")
         rid = str(uuid.uuid4())
-        pid = str(uuid.uuid4())
-        _insert_registration(rid, "Closed Lobby")
+        _insert_registration(rid)
         with db_mod.get_db() as conn:
-            conn.execute("UPDATE registrations SET open = 0 WHERE id = ?", (rid,))
-        _insert_registrant(rid, pid, "PlayerC", "calm-red-fox", "tok-jkl", profile_id)
+            conn.execute("UPDATE registrations SET open = ? WHERE id = ?", (int(is_open), rid))
+        _insert_registrant(rid, "p1", "PlayerC", "calm-red-fox", "tok-jkl", created["profile"]["id"])
 
-        token = created["access_token"]
+        res = client.get("/api/player-profile/space", headers=_headers(created["access_token"]))
+
+        entry = next(e for e in res.json()["entries"] if e["entity_id"] == rid)
+        assert entry["entity_type"] == "registration"
+        assert entry["registration_open"] is is_open
+
+    def _closed_converted_lobby(self, profile_id: str, *, legacy_column: bool = False) -> tuple[str, str]:
+        """A closed lobby with one linked registrant (``p1``) and one tournament made from it."""
+        rid, tid = str(uuid.uuid4()), str(uuid.uuid4())
+        _insert_registration(rid)
+        _insert_tournament(tid)
+        column, value = ("converted_to_tid", tid) if legacy_column else ("converted_to_tids", json.dumps([tid]))
+        with db_mod.get_db() as conn:
+            conn.execute(f"UPDATE registrations SET open = 0, {column} = ? WHERE id = ?", (value, rid))
+        _insert_registrant(rid, "p1", "PlayerC", f"pp-{rid}", f"tok-{rid}", profile_id)
+        return rid, tid
+
+    def _listed_ids(self, client: TestClient, token: str) -> list[str]:
         res = client.get("/api/player-profile/space", headers=_headers(token))
-        entries = res.json()["entries"]
-        assert not any(e["entity_id"] == rid and e["entity_type"] == "registration" for e in entries)
+        return [e["entity_id"] for e in res.json()["entries"]]
+
+    @pytest.mark.parametrize("legacy_column", [False, True])
+    def test_dashboard_hides_registration_once_player_is_placed(self, client: TestClient, legacy_column: bool) -> None:
+        created = _create_profile(client)
+        profile_id = created["profile"]["id"]
+        rid, tid = self._closed_converted_lobby(profile_id, legacy_column=legacy_column)
+        _insert_player_secret(tid, "p1", "PlayerC", "pp-placed", "tok-placed", profile_id)
+
+        ids = self._listed_ids(client, created["access_token"])
+
+        assert tid in ids
+        assert rid not in ids
+
+    def test_dashboard_keeps_registration_when_player_was_left_out(self, client: TestClient) -> None:
+        created = _create_profile(client)
+        rid, tid = self._closed_converted_lobby(created["profile"]["id"])
+        _insert_player_secret(tid, "someone-else", "Other", "pp-other", "tok-other")
+
+        assert rid in self._listed_ids(client, created["access_token"])
+
+    @pytest.mark.parametrize("source", ["secret", "history"])
+    def test_dashboard_hides_registration_when_player_was_added_by_hand(self, client: TestClient, source: str) -> None:
+        created = _create_profile(client)
+        profile_id = created["profile"]["id"]
+        rid, tid = self._closed_converted_lobby(profile_id)
+        # Added by hand to the running tournament: the same profile under a new player_id.
+        if source == "secret":
+            _insert_player_secret(tid, "by-hand", "PlayerC", "pp-hand", "tok-hand", profile_id)
+        else:
+            with db_mod.get_db() as conn:
+                conn.execute(
+                    "INSERT INTO player_history (profile_id, entity_type, entity_id, player_id, finished_at)"
+                    " VALUES (?, 'tournament', ?, 'by-hand', '2026-01-01')",
+                    (profile_id, tid),
+                )
+
+        ids = self._listed_ids(client, created["access_token"])
+
+        assert tid in ids
+        assert rid not in ids
+
+    @pytest.mark.parametrize("secrets_left", [True, False])
+    def test_dashboard_finished_tournament_does_not_bring_lobby_back(
+        self, client: TestClient, secrets_left: bool
+    ) -> None:
+        created = _create_profile(client)
+        profile_id = created["profile"]["id"]
+        rid, tid = self._closed_converted_lobby(profile_id)
+        _insert_player_secret(tid, "p1", "PlayerC", "pp-done", "tok-done", profile_id)
+        _real_delete_secrets(tid, entity_name="Done")
+        if not secrets_left:  # the retention purge, or a deleted tournament
+            with db_mod.get_db() as conn:
+                conn.execute("DELETE FROM player_secrets WHERE tournament_id = ?", (tid,))
+
+        ids = self._listed_ids(client, created["access_token"])
+
+        assert tid in ids
+        assert rid not in ids
 
     def test_dashboard_entry_has_auto_login_token(self, client: TestClient) -> None:
         created = _create_profile(client)

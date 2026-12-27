@@ -295,6 +295,7 @@
   display: inline-flex;
   gap: 0.2rem;
   align-items: center;
+  min-width: 24px;
   min-height: 2rem;
   cursor: pointer;
 }

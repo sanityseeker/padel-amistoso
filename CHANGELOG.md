@@ -1,3 +1,18 @@
+## v3.17.0 (2026-12-26)
+
+### Feat
+
+- add live examples for Dynamic League, group sizes and ELO
+- keep sign-ups visible to players and show play-off results in their history
+- add first-steps lists and a guided Mexicano setup
+- rank tied players by head-to-head in groups and Dynamic Leagues
+
+### Fix
+
+- make selected tabs readable and add a way back to the own sign-up
+- enlarge header buttons, stop sideways scrolling and retake guide pictures
+- require editor access for Mexicano pairing proposals
+
 ## v3.16.0 (2026-12-17)
 
 ### Feat

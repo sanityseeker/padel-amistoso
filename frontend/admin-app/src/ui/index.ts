@@ -35,3 +35,4 @@ export {
   type HistoryLimitValue,
 } from './historyLimit';
 export { DataTable, type DataColumn, type DataTableProps } from './DataTable';
+export { StepList, type Step } from './StepList';

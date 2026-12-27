@@ -32,7 +32,9 @@ import { EventMenu } from './EventMenu';
 import classes from './Hub.module.css';
 import { useStoredFilter } from './HubFilters';
 import { GhostPurgeField, purgeQuery, useGhostPurge } from '../tournaments/GhostPurge';
-import { fromLobby, fromTournament, type HubEvent } from './model';
+import { fromLobby, fromTournament, isMine, type HubEvent } from './model';
+import { OrganizerFirstSteps } from './OrganizerFirstSteps';
+import { firstStepsKey, useDismissed } from '../../firstSteps';
 import { TournamentCard } from './TournamentCard';
 
 const LIVE_CARDS = 6;
@@ -131,7 +133,8 @@ export function TournamentsHub() {
       ...(lobbies.data ?? []).filter(inHost).map(fromLobby),
     ];
   }, [tournaments.data, lobbies.data, host]);
-  const mine = (e: HubEvent) => !isAdmin || e.owner === user?.username || e.shared;
+  const mine = (e: HubEvent) => isMine(e, user);
+  const [stepsHidden, hideSteps] = useDismissed(firstStepsKey('organizer', user?.username ?? ''));
   const matches = (e: HubEvent) =>
     (ownership !== 'mine' || mine(e)) &&
     [e.name, e.scope, e.owner].join(' ').toLowerCase().includes(query);
@@ -149,6 +152,16 @@ export function TournamentsHub() {
     .slice(0, LIVE_CARDS);
   const featuredKeys = new Set(featured.map((e) => e.kind + e.id));
   const rest = listed.filter((e) => !featuredKeys.has(e.kind + e.id));
+  // A new organizer, who runs nothing yet, gets the first steps in place of the empty result. A
+  // search or a narrowing filter keeps the usual message. The club subdomain filter does not count.
+  const firstSteps =
+    !stepsHidden &&
+    !query &&
+    type === 'all' &&
+    status !== 'past' &&
+    ![...(tournaments.data ?? []).map(fromTournament), ...(lobbies.data ?? []).map(fromLobby)].some(
+      mine,
+    );
   const othersLive = isAdmin
     ? all.filter((e) => e.kind === 'tournament' && e.live && !mine(e)).length
     : 0;
@@ -314,7 +327,9 @@ export function TournamentsHub() {
                 })}
               </Text>
             )}
-            {!rest.length && featured.length ? null : !rest.length ? (
+            {!rest.length && featured.length ? null : !rest.length && firstSteps ? (
+              <OrganizerFirstSteps onDismiss={hideSteps} />
+            ) : !rest.length ? (
               <EmptyState
                 title={tx('No tournaments found')}
                 action={

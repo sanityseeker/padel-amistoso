@@ -9,9 +9,11 @@ Differences from session Mexicano (which is unchanged):
 * Matches are full matches scored in sets (``record_result_sets``); points scores
   are rejected.
 * Standings give league points: win 3, loss in the deciding set 1, loss 0
-  (configurable in :class:`LeagueConfig`).  Rank is points per match, then set
-  difference per match, game difference per match, Buchholz.  When everybody has
-  played the same number of matches, totals are used.
+  (configurable in :class:`LeagueConfig`).  Rank is points per match, then the
+  matches between level players (:mod:`..tiebreak`; leagues past their rounds
+  before this rule skip it), set difference per match, game difference per
+  match, Buchholz.  When everybody has played the same number of matches,
+  totals are used.
 * The pairing pool of a round is the available, active players.  When the pool
   does not fill whole matches, the extras are left out automatically: most
   matches played first, then lowest rank.  Nothing is tracked about it.
@@ -37,10 +39,11 @@ from __future__ import annotations
 import itertools
 import random
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
+from fractions import Fraction
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -50,6 +53,7 @@ from .. import pairing as pairing_mod
 from ..elo import compute_expected_score
 from ..errors import MatchClearBlocked
 from ..set_format import games_from_sets, totals_from_sets, validate_match_sets
+from ..tiebreak import TieRule, rank_ids, side_result
 from . import MexicanoTournament
 from .league_pairing import PairingProblem, RoundMatcher
 
@@ -217,11 +221,25 @@ class MexicanoLeague(MexicanoTournament):
         **kwargs: object,
     ):
         super().__init__(players, list(courts or []), **kwargs)  # type: ignore[arg-type]
+        self.tie_rule: TieRule = TieRule.HEAD_TO_HEAD
         self.league_config: LeagueConfig = league_config or LeagueConfig()
         self._round_info: dict[int, RoundInfo] = {}
         self._pending_flags: dict[int, dict[str, UnavailabilityFlag]] = {}
         self._pool_override: list[Player] | None = None
         self._recompute()
+
+    def __setstate__(self, state: dict) -> None:
+        """Choose the tie rule of a league pickled without one.
+
+        A league whose rounds are still open takes head-to-head; one past that
+        stage keeps its exact order.  Decided once at load, from the saved phase.
+        """
+        self.__dict__.update(state)
+        if "tie_rule" not in state:
+            open_stage = state.get("_phase", MexPhase.MEXICANO) == MexPhase.MEXICANO and not state.get(
+                "_mexicano_ended", False
+            )
+            self.tie_rule = TieRule.HEAD_TO_HEAD if open_stage else TieRule.DIFFERENCE
 
     def __getattr__(self, name: str) -> object:
         """Defaults for attributes missing from older pickles of this class."""
@@ -291,7 +309,7 @@ class MexicanoLeague(MexicanoTournament):
         try:
             self._league_stats, _ = self._derive_stats(done)
             self._est_cache = None
-            return {e["player_id"]: e["rank"] for e in self.leaderboard() if e["rank"] is not None}
+            return {e["player_id"]: e["rank"] for e in self._board(done) if e["rank"] is not None}
         finally:
             self._league_stats, self._est_cache = saved
 
@@ -475,6 +493,15 @@ class MexicanoLeague(MexicanoTournament):
 
     def leaderboard(self) -> list[dict]:
         """League standings; keeps the keys session Mexicano consumers read."""
+        return self._board([m for m in self.all_matches() if m.status == MatchStatus.COMPLETED and m.sets])
+
+    def _board(self, done: list[Match]) -> list[dict]:
+        """Ranked rows for the current stats; *done* are the matches behind them.
+
+        Points come first (after the participation minimum).  Under head-to-head
+        the matches between level players decide next, then set and game
+        difference, Buchholz and the estimate.
+        """
         cfg = self.league_config
         est = self._estimated_scores()
         absences = self._absence_counts()
@@ -494,7 +521,10 @@ class MexicanoLeague(MexicanoTournament):
                 return (not qualified(e), -e["points_per_match"], -e["set_diff"] / div, -e["game_diff"] / div, *tail)
             return (not qualified(e), -e["league_points"], -e["set_diff"], -e["game_diff"], *tail)
 
-        board.sort(key=key)
+        if self.tie_rule == TieRule.DIFFERENCE:
+            board.sort(key=key)
+        else:
+            board = self._head_to_head_order(board, done, ranked_by_avg, qualified)
         for i, e in enumerate(board):
             e["rank"] = i + 1
             e["ranked_by_avg"] = ranked_by_avg
@@ -504,6 +534,30 @@ class MexicanoLeague(MexicanoTournament):
             row.update(rank=None, ranked_by_avg=ranked_by_avg, qualified=False)
             board.append(row)
         return board
+
+    def _head_to_head_order(
+        self, board: list[dict], done: list[Match], ranked_by_avg: bool, qualified: Callable[[dict], bool]
+    ) -> list[dict]:
+        """*board* (entry order) ranked by points, then the matches between level players."""
+        rows = {e["player_id"]: e for e in board}
+
+        def per_match(field: str) -> dict[str, Fraction]:
+            return {
+                pid: Fraction(e[field], (e["matches_played"] or 1) if ranked_by_avg else 1) for pid, e in rows.items()
+            }
+
+        points = per_match("league_points")
+        primary = {pid: (qualified(e), points[pid]) for pid, e in rows.items()}
+        overall = [
+            per_match("set_diff"),
+            per_match("game_diff"),
+            {pid: e["buchholz"] for pid, e in rows.items()},
+            {pid: e["estimated_points"] for pid, e in rows.items()},
+        ]
+        # An uncounted walkover says nothing about the two players either.
+        counted = [m for m in done if self.league_config.walkover_win_counts or not m.walkover]
+        results = [r for m in counted if (r := side_result(m)) is not None]
+        return [rows[pid] for pid in rank_ids(list(rows), primary, results, overall, self.tie_rule)]
 
     # ------------------------------------------------------------------ #
     # Pool and leave-out

@@ -20,7 +20,6 @@ Rules:
 
 from __future__ import annotations
 
-import random
 from collections import defaultdict
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -686,7 +685,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin, SeedingMixin)
             fp = self._plan_fingerprint(plan)
             if fp not in seen:
                 seen.add(fp)
-                plan["option_id"] = f"prop-{random.randbytes(8).hex()}"
+                plan["option_id"] = f"prop-{self._rng.randbytes(8).hex()}"
                 balanced.append(plan)
 
         seeded_candidates = [
@@ -718,7 +717,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin, SeedingMixin)
                 if fp in seen:
                     continue
                 seen.add(fp)
-                plan["option_id"] = f"prop-{random.randbytes(8).hex()}"
+                plan["option_id"] = f"prop-{self._rng.randbytes(8).hex()}"
                 seeded.append(plan)
 
         if any(p.get("skill_gap_violations", 0) > 0 for p in (balanced + seeded)):
@@ -731,7 +730,7 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin, SeedingMixin)
                 fp = self._plan_fingerprint(plan)
                 if fp not in seen:
                     seen.add(fp)
-                    plan["option_id"] = f"prop-{random.randbytes(8).hex()}"
+                    plan["option_id"] = f"prop-{self._rng.randbytes(8).hex()}"
                     balanced.append(plan)
 
         return balanced, seeded

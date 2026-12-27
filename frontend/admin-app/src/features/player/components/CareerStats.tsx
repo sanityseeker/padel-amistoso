@@ -11,15 +11,13 @@ import {
   bestResults,
   careerStats,
   sortParticipants,
+  stageLabel,
   type CareerStats as Stats,
   type ParticipantRow,
   type ParticipantSort,
   type Ranked,
   type Sport,
 } from '../stats';
-
-/** "Champion", "3rd Place": the stored play-off stage, in the reader's language. */
-export const stageLabel = (stage: string) => tx(stage);
 
 const place = (rank: number) =>
   rank === 1

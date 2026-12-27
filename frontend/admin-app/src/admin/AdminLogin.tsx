@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Anchor,
   Button,
   Center,
   Divider,
@@ -29,13 +30,13 @@ function lastDemo(): string {
   }
 }
 
-interface PublicConfig {
+export interface PublicConfig {
   demo_url: string | null;
   demo_ttl_days: number;
 }
 
 // The demo site's admin page: a bare demo address gets /admin, because its root sends cold starts to /events.
-function demoLink(url: string): { href: string; host: string } {
+export function demoLink(url: string): { href: string; host: string } {
   try {
     const parsed = new URL(url);
     if (parsed.pathname === '/' || parsed.pathname === '') parsed.pathname = '/admin';
@@ -199,6 +200,9 @@ export function AdminLogin() {
             <Button component={Link} to="/events" variant="subtle" color="gray">
               {tx('Explore public events')}
             </Button>
+            <Anchor component={Link} to="/guide/organizers" size="sm" ta="center" py={4}>
+              {tx('Read the guide')}
+            </Anchor>
             <Text size="xs" c="dimmed" ta="center">
               <Link to="/admin/account/forgot">{tx('Forgot your password?')}</Link>
             </Text>

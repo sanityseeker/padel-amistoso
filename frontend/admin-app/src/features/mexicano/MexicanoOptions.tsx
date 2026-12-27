@@ -9,9 +9,14 @@ import {
   Switch,
   Text,
 } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, lazy, Suspense } from 'react';
 import { t as tx, useLocale } from '../../i18n';
+import { InfoHeading } from '../../ui/InfoHeading';
 import type { LeagueConfig } from '../../types';
+import { FindSetup } from './FindSetup';
+import type { SetupContext } from './situations';
+
+const ParticipationExample = lazy(() => import('./ParticipationExample'));
 
 // Every Mexicano scoring and pairing knob. The create form sends them with the new tournament and the
 // settings drawer sends them to PATCH /mex/settings; both use these fields, so the two cannot drift.
@@ -88,7 +93,7 @@ const GROUPS: FieldGroup[] = [
       {
         key: 'strength_weight',
         label: 'Rival strength',
-        hint: 'Boosts points for beating strong opponents (0 to 1). Higher is a stronger effect.',
+        hint: 'Extra points for playing stronger opponents (0 to 1). Higher is a stronger effect.',
         min: 0,
         max: 1,
         step: 0.05,
@@ -179,26 +184,63 @@ export function MexicanoOptionFields({
   onChange,
   fixedTeams = false,
   league = false,
+  setup,
+  savedScores,
 }: {
   value: MexicanoOptions;
   onChange: (next: MexicanoOptions) => void;
   fixedTeams?: boolean;
   league?: boolean;
+  /** Puts "Find your setup" on top. The create form places its own button outside the accordion. */
+  setup?: SetupContext;
+  /** These are the settings of a running event. */
+  savedScores?: boolean;
 }) {
   useLocale();
+  const skillGapId = useId();
   return (
     <Stack gap="lg">
-      <NumberInput
-        label={tx('Skill gap limit')}
-        description={tx(
-          'Largest rank distance allowed inside a team. Empty uses a snake draft with no limit.',
-        )}
-        min={0}
-        allowDecimal={false}
-        placeholder={tx('No limit')}
-        value={value.skill_gap}
-        onChange={(v) => onChange({ ...value, skill_gap: v === '' ? '' : Number(v) })}
-      />
+      {setup && !league && (
+        <FindSetup
+          value={value}
+          onChange={onChange}
+          context={setup}
+          fixedTeams={fixedTeams}
+          savedScores={savedScores}
+        />
+      )}
+      <Stack gap={4}>
+        {/* The heading labels the input. The info button has another name, so only one control is
+            found by the label. */}
+        <InfoHeading
+          title={tx('Skill gap limit')}
+          topic={tx('the soft limit')}
+          htmlFor={skillGapId}
+        >
+          {league
+            ? tx(
+                'This limit is not strict. If too few players fit, the pairing exceeds it. A new opponent can also have priority.',
+              )
+            : tx('This limit is not strict. If too few players fit, the pairing exceeds it.')}
+        </InfoHeading>
+        <NumberInput
+          id={skillGapId}
+          description={
+            league
+              ? tx(
+                  'Largest gap in league points per match (about 0 to 3) between players in one match. Empty means no limit.',
+                )
+              : tx(
+                  'Largest points difference between players on one court. Empty mixes all levels.',
+                )
+          }
+          min={0}
+          allowDecimal={false}
+          placeholder={tx('No limit')}
+          value={value.skill_gap}
+          onChange={(v) => onChange({ ...value, skill_gap: v === '' ? '' : Number(v) })}
+        />
+      </Stack>
       {GROUPS.filter((group) => !league || (group.title === 'Pairing' && !fixedTeams)).map(
         (group) => (
           <Stack key={group.title} gap="xs">
@@ -252,14 +294,18 @@ const BALANCE_HINTS = [
 ];
 
 /** Leagues in singles or with fixed pairs: new opponents against opponents of a similar level.
- *  `onChange` fires when the handle is released. */
+ *  `onChange` fires when the handle is released, `onDrag` on every move. */
 export function PairingBalance({
   value,
   onChange,
+  onDrag,
+  step = BALANCE_STEP,
   disabled,
 }: {
   value: number;
   onChange: (value: number) => void;
+  onDrag?: (value: number) => void;
+  step?: number;
   disabled?: boolean;
 }) {
   useLocale();
@@ -271,14 +317,17 @@ export function PairingBalance({
       <Slider
         min={0}
         max={100}
-        step={BALANCE_STEP}
+        step={step}
         marks={BALANCE_HINTS.map((_, i) => ({ value: i * BALANCE_STEP }))}
         label={null}
         thumbLabel={tx('Balance between new opponents and similar level')}
-        thumbProps={{ 'aria-valuetext': hint }}
+        thumbValueText={hint}
         disabled={disabled}
         value={shown}
-        onChange={setShown}
+        onChange={(v) => {
+          setShown(v);
+          onDrag?.(v);
+        }}
         onChangeEnd={onChange}
       />
       <Group justify="space-between" gap="sm" wrap="nowrap">
@@ -422,6 +471,13 @@ export function LeagueOptionFields({
         value={value.min_participation_pct}
         onChange={(v) => set('min_participation_pct', v)}
       />
+      {/* With rotating partners this is the only situation: no "Find your setup", the example is
+          here. */}
+      {!fixedSides && (
+        <Suspense fallback={null}>
+          <ParticipationExample minimum={value.min_participation_pct} />
+        </Suspense>
+      )}
       <WalkoverWinSwitch
         checked={value.walkover_win_counts}
         onChange={(walkover_win_counts) => onChange({ ...value, walkover_win_counts })}

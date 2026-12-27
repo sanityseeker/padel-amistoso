@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Drawer,
+  Fieldset,
   Input,
   Menu,
   Modal,
@@ -31,8 +32,15 @@ const variantClass = (prefix: string, variant: string | undefined) =>
 // Component defaults, variants and sizes. Variants are looked up by name in components.module.css:
 // <Paper variant="row" | "list" | "court-panel" | "dashed">, <Text variant="eyebrow" | "score" | "score-xl" | "mono">.
 export const components: MantineThemeComponents = {
-  Button: Button.extend({ defaultProps: { fw: 600 } }),
-  ActionIcon: ActionIcon.extend({ defaultProps: { variant: 'subtle', color: 'gray' } }),
+  Button: Button.extend({
+    defaultProps: { fw: 600 },
+    classNames: { root: classes.button, inner: classes.buttonInner, label: classes.buttonLabel },
+  }),
+  ActionIcon: ActionIcon.extend({
+    defaultProps: { variant: 'subtle', color: 'gray' },
+    // At the default interface size (95 %) Mantine's `sm` is 21 px: a tap target needs 24 px.
+    vars: (_theme, props) => ({ root: props.size === 'sm' ? { '--ai-size': '1.625rem' } : {} }),
+  }),
   Alert: Alert.extend({
     defaultProps: { radius: 'md' },
     classNames: {
@@ -43,6 +51,8 @@ export const components: MantineThemeComponents = {
       title: classes.alertTitle,
     },
   }),
+  // A browser never makes a fieldset narrower than its content: allow it, or large text widens the page.
+  Fieldset: Fieldset.extend({ classNames: { root: classes.fieldset } }),
   Badge: Badge.extend({ defaultProps: { size: 'sm', tt: 'none', radius: 'xl', fw: 600 } }),
   // Surfaces are bordered but flat; only floating layers cast a shadow.
   Paper: Paper.extend({

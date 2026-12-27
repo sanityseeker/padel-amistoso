@@ -5,6 +5,7 @@ import type { Entry } from '../../../player/types';
 import { EmptyState, PageHeader } from '../../../ui';
 import { ActiveEmpty } from '../components/ActiveEmpty';
 import { TournamentNavCard } from '../components/ActiveTournaments';
+import { FirstSteps, useFirstSteps } from '../components/FirstSteps';
 import { isMe, useLeaderboard } from '../components/Leaderboard';
 import { PastTournaments } from '../components/PastTournaments';
 import { PlayerCard } from '../components/PlayerCard';
@@ -27,6 +28,7 @@ export default function Hub() {
   // An event with an open payment stays in view whatever the sport filter says: the badge is the
   // only place the player can pay it.
   const payments = usePayments();
+  const firstSteps = useFirstSteps();
   const inView = (e: Entry) => inSport(e) || !!openPaymentOf(payments.data, e);
   // Active tournaments follow the picked community or club, like Past, the rating and history below.
   const isActive = (e: Entry) =>
@@ -51,7 +53,7 @@ export default function Hub() {
           <Title order={2} id="hub-active" size="h3">
             {tx('Your active tournaments')}
           </Title>
-          <Anchor component={Link} to="/player/matches" size="sm">
+          <Anchor component={Link} to="/player/matches" size="sm" py={4}>
             {tx('All my events')}
           </Anchor>
         </Group>
@@ -77,6 +79,8 @@ export default function Hub() {
         )}
       </Stack>
 
+      {firstSteps.visible && <FirstSteps onDismiss={firstSteps.dismiss} />}
+
       <SignUps
         entries={space.entries.filter(
           (e) =>
@@ -95,7 +99,7 @@ export default function Hub() {
             {tx('Rating')}
           </Title>
           {/* Statistics, form and the leaderboard live on the Stats page. */}
-          <Anchor component={Link} to="/player/ratings" size="sm">
+          <Anchor component={Link} to="/player/ratings" size="sm" py={4}>
             {tx('All my stats')}
           </Anchor>
         </Group>
@@ -110,7 +114,8 @@ export default function Hub() {
         )}
       </Stack>
 
-      <TodoCards profile={space.profile} />
+      {/* The first steps ask for the same things, so the to-do cards wait for them. */}
+      {!firstSteps.loading && !firstSteps.visible && <TodoCards profile={space.profile} />}
     </Stack>
   );
 }

@@ -2,7 +2,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api';
 import { playerApi } from '../../player/api';
 import type { Entry, PlayerMatch, TvPlayerSettings } from '../../player/types';
-import type { LeagueConfig, LeagueRound, Standing } from '../../types';
+import type { LeagueConfig, LeagueRound, Standing, TournamentStatus } from '../../types';
 import type { MatchShape } from '../../admin/tournament/scoring';
 import { leagueShape } from '../tournaments/league/model';
 
@@ -27,6 +27,7 @@ interface StatusPayload {
   courts?: { id: string; name: string }[];
   /** Mexicano League (`/mex/status`). Draft rounds are never sent to players. */
   mode?: 'league' | 'session';
+  tie_rule?: TournamentStatus['tie_rule'];
   league_config?: LeagueConfig | null;
   current_round_info?: LeagueRound | null;
   deadline_passed?: boolean;

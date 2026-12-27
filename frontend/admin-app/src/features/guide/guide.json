@@ -1302,7 +1302,7 @@
             "es": "Revisa la siembra antes de empezar. Puedes cambiarla con [[Edit seeding]] hasta el primer resultado de los play-offs.",
             "ru": "Проверьте посев перед началом. До первого результата плей-офф его можно изменить: [[Edit seeding]]."
           },
-          "shot": "o-playoffs"
+          "shot": "o-seeding"
         },
         {
           "text": {

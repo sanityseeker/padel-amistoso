@@ -817,6 +817,30 @@ class TestMexicanoAPI:
         assert r.status_code == 200
         assert r.json()["current_round"] == 0
 
+    def test_propose_pairings_requires_editor(self, client, alice_headers, bob_headers):
+        """Refused callers must not replace the options the organizer is choosing from."""
+        tid = self._create(client, alice_headers)
+        url = f"/api/tournaments/{tid}/mex/propose-pairings"
+        proposals = client.get(url, headers=alice_headers).json()["proposals"]
+
+        assert client.get(url).status_code == 401
+        assert client.get(url, headers=bob_headers).status_code == 403
+
+        r = client.post(
+            f"/api/tournaments/{tid}/mex/next-round",
+            json={"option_id": proposals[0]["option_id"]},
+            headers=alice_headers,
+        )
+        assert r.status_code == 200
+
+    def test_propose_pairings_allows_co_editor(self, client, alice_headers, bob_headers):
+        tid = self._create(client, alice_headers)
+        r = client.post(f"/api/tournaments/{tid}/collaborators", json={"username": "bob"}, headers=alice_headers)
+        assert r.status_code == 200
+        r = client.get(f"/api/tournaments/{tid}/mex/propose-pairings", headers=bob_headers)
+        assert r.status_code == 200
+        assert r.json()["proposals"]
+
     def test_bad_player_count_too_few(self, client, auth_headers):
         body = {**self.MEX_BODY, "player_names": ["A", "B", "C"]}
         r = client.post("/api/tournaments/mexicano", json=body, headers=auth_headers)

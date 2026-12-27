@@ -312,16 +312,8 @@ def extract_history_stats(t_data: dict) -> dict[str, dict]:
                 _apply_playoff_stages(stats, playoff_matches, champion_ids, total, winner_label=winner_label)
         elif t_type == TournamentType.GROUP_PLAYOFF:
             all_standings = t.group_standings()
-            rows = [row for grp_rows in all_standings.values() for row in grp_rows]
-            rows.sort(
-                key=lambda r: (
-                    r.get("withdrawn", False),  # withdrawn entries rank last
-                    -r["wins"],
-                    -r.get("sets_diff", 0),
-                    -r.get("point_diff", 0),
-                    -r.get("points_for", 0),
-                )
-            )
+            # The same cross-group order as the play-off selection; a group's own order is never changed.
+            rows = t.recommend_playoff_participants()
             total = len(rows)
             for i, row in enumerate(rows):
                 stats[row["player_id"]] = {
@@ -669,10 +661,11 @@ def upsert_live_stats(
                    (profile_id, entity_type, entity_id, entity_name,
                     player_id, player_name, finished_at,
                     rank, total_players, wins, losses, draws, points_for, points_against,
-                    sport, top_partners, top_rivals, all_partners, all_rivals)
+                    sport, top_partners, top_rivals, all_partners, all_rivals,
+                    playoff_stage, playoff_stage_rank)
                    VALUES (?, 'tournament', ?, ?, ?, ?, '',
                            ?, ?, ?, ?, ?, ?, ?,
-                           ?, '[]', '[]', '[]', '[]')""",
+                           ?, '[]', '[]', '[]', '[]', ?, ?)""",
                 [
                     (
                         row["profile_id"],
@@ -688,6 +681,8 @@ def upsert_live_stats(
                         ps.get(row["player_id"], {}).get("points_for", 0),
                         ps.get(row["player_id"], {}).get("points_against", 0),
                         sport,
+                        ps.get(row["player_id"], {}).get("playoff_stage"),
+                        ps.get(row["player_id"], {}).get("playoff_stage_rank"),
                     )
                     for row in linked
                 ],
@@ -744,14 +739,27 @@ def delete_secrets_for_tournament(
                 (tournament_id,),
             ).fetchall()
             if participants:
+                # INSERT OR REPLACE rewrites the row: a player missing from the snapshot keeps the stored result.
+                stored = {
+                    r["player_id"]: dict(r)
+                    for r in conn.execute(
+                        "SELECT player_id, playoff_stage, playoff_stage_rank FROM player_history"
+                        " WHERE entity_type = 'tournament' AND entity_id = ?",
+                        (tournament_id,),
+                    ).fetchall()
+                }
+                results = {
+                    row["player_id"]: ps.get(row["player_id"]) or stored.get(row["player_id"], {})
+                    for row in participants
+                }
                 conn.executemany(
                     """INSERT OR REPLACE INTO player_history
                        (profile_id, entity_type, entity_id, entity_name,
                         player_id, player_name, finished_at,
                         rank, total_players, wins, losses, draws, points_for, points_against,
                         sport, top_partners, top_rivals, all_partners, all_rivals,
-                        club_id, community_id)
-                       VALUES (?, 'tournament', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        club_id, community_id, playoff_stage, playoff_stage_rank)
+                       VALUES (?, 'tournament', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     [
                         (
                             row["profile_id"],
@@ -774,6 +782,8 @@ def delete_secrets_for_tournament(
                             json.dumps(pr.get(row["player_id"], {}).get("all_rivals", [])),
                             club_id,
                             community_id,
+                            results[row["player_id"]].get("playoff_stage"),
+                            results[row["player_id"]].get("playoff_stage_rank"),
                         )
                         for row in participants
                     ],
@@ -816,6 +826,31 @@ def delete_secrets_for_tournament(
         logger.warning("Could not delete player secrets for %s: %s", tournament_id, exc)
     finally:
         invalidate_secrets_cache(tournament_id)
+
+
+def store_playoff_results(tournament_id: str, player_stats: dict[str, dict]) -> None:
+    """Fill in the play-off result on a tournament's history rows, leaving the other columns alone.
+
+    For a tournament about to be deleted: rows written before the result was stored
+    (and no longer backed by ``player_secrets``) can only take it from the live data.
+    Errors are logged, never raised, so the delete goes on.
+    """
+    params = [
+        (s["playoff_stage"], s.get("playoff_stage_rank"), tournament_id, player_id)
+        for player_id, s in player_stats.items()
+        if s.get("playoff_stage")
+    ]
+    if not params:
+        return
+    try:
+        with get_db() as conn:
+            conn.executemany(
+                "UPDATE player_history SET playoff_stage = ?, playoff_stage_rank = ?"
+                " WHERE entity_type = 'tournament' AND entity_id = ? AND player_id = ?",
+                params,
+            )
+    except sqlite3.Error as exc:
+        logger.warning("Could not store play-off results for %s: %s", tournament_id, exc)
 
 
 SECRET_RETENTION_DAYS = 360

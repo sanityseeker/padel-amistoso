@@ -69,3 +69,9 @@ export function fromLobby(l: Lobby): HubEvent {
 }
 
 export const sportLabel = (sport: string) => tx(sport === 'tennis' ? 'Tennis' : 'Padel');
+
+/** Events the organizer runs: their own and shared ones. Only a platform admin sees anyone else's. */
+export const isMine = (
+  e: { owner: string; shared: boolean },
+  user: { username: string; role: string } | null,
+) => user?.role !== 'admin' || e.owner === user.username || e.shared;

@@ -145,6 +145,17 @@ export const groupSizes = (n: number, count: number) =>
     (_, i) => Math.floor(n / Math.max(1, count)) + (i < n % Math.max(1, count) ? 1 : 0),
   );
 
+/** Matches of each fixed side in the group stage, as "3" or "2–3": everyone else in its group. */
+export function matchesPerSide(sizes: number[]): string {
+  const counts = (sizes.length ? sizes : [0]).map((size) => Math.max(0, size - 1));
+  const low = Math.min(...counts);
+  const high = Math.max(...counts);
+  return low === high ? String(low) : `${low}–${high}`;
+}
+
+/** Players who rest in one round of rotating-partner groups: those left over after fours. */
+export const restsPerRound = (sizes: number[]) => sizes.reduce((sum, size) => sum + (size % 4), 0);
+
 export const nextPowerOfTwo = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
 
 export type BracketFormat = 'single' | 'double' | 'espejo';

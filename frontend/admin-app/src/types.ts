@@ -402,6 +402,8 @@ export interface TournamentStatus {
   withdraw_unavailable_ids?: string[];
   /** Mexicano: `league` is the multi-day variant scored in sets (`/mex/status`). */
   mode?: 'league' | 'session';
+  /** Groups and leagues: how level rows are ordered. `difference`: events from before head-to-head. */
+  tie_rule?: 'head_to_head' | 'difference' | null;
   league_config?: LeagueConfig | null;
   round_info?: LeagueRound[];
   current_round_info?: LeagueRound | null;

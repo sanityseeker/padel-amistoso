@@ -71,8 +71,35 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   unpaid fees from `liveEntries`, so the player sees what the picked one hides.
   The server leaves out a community whose events all belong to the player's listed clubs
   (`_get_player_communities`). With nothing picked, the Hub opens on a place with a live tournament.
+- A closed sign-up stays in the Hub until it is archived or the player is placed in a tournament
+  (also when the organizer added them by hand).
+- The login step offers "Continue as {name}" from the entry saved at sign-up (`player/entryTokens.ts`);
+  see `public-pages.md`.
 - The nav dots are worked out in `PlayerLayout` and shared with the phone tab bar through `player/dots.ts`.
 - `HubPushToggle` (all events) is for the Hub, `PushToggle` (one tournament) for the TV page.
+
+## First steps (onboarding lists)
+
+- `ui/StepList` draws them: sign-up result (`register`), Hub (`player/components/FirstSteps`, only before
+  the first played match), empty admin home (`hub/OrganizerFirstSteps`) and the workspace (until the
+  organizer has a finished event). Progress comes from real state; only "hide" is stored (`firstSteps.ts`,
+  keys `amistoso-first-steps:*`). The guide page restores hidden lists.
+- A step's action button must not contain the name of a workspace button (`Next round`, `Continue`):
+  both are on the screen at once.
+
+## Find your setup (Mexicano)
+
+- `features/mexicano/FindSetup` (button, apply and Undo) lazy-loads `SetupSheet`; the situations and their
+  values are in `situations.ts`. It only writes into the caller's form, after the review step. The example
+  comes from `POST /api/explain/mexicano`. A dialog that holds the button must honour `DialogEscapeLock`,
+  or Esc closes both.
+
+- `SetupButton` (button, sheet, Undo) is shared. A league in singles or with fixed pairs uses
+  `LeagueSetup` / `LeagueSetupSheet` (`leagueSituations.ts`); its example size never writes to the form.
+  Rotating partners get `ParticipationExample` next to the setting and no button. No text may promise
+  that the example numbers move in one direction.
+- `features/info/EloCalculator` calls the anonymous `/api/explain/elo` with a plain `fetch`
+  (`eloExample.ts`), never `api()` or `playerApi()`.
 
 ## Dynamic League (Mexicano League in the code)
 
@@ -87,9 +114,11 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   `league/model.ts withLeagueDecider`. Helpers (round status, window text, error
   translation, `leagueScoreLock` for draft rounds) are in `features/tournaments/league/`.
 - League matches are best of 1 or 3 (`MatchShape.bestOf: 1 | 3`); score entry always has three set rows.
-- Standings (`StandingsTable`) show columns by table width. At phone width a league keeps #, Player, Pts
-  and Pts/M; a session Mexicano keeps Pts (plus Avg when it decides the rank); a group keeps W–L and the
-  difference that decides the rank (sets, else points). The other values open in the row details.
+- Standings (`StandingsTable`) show columns by table width. At phone width a league keeps #, Player, the
+  deciding column (Pts, or Pts/M when match counts differ), SD and GD; the other points column joins from
+  380 px. A session Mexicano keeps Pts (plus Avg when it decides the rank); a set-scored group keeps W–L, SD
+  and GD, a points group W–L and PD. The other values open in the row details. Under a group or league table,
+  `TieBreakInfo` explains the order (`status.tie_rule`); never re-sort the server order.
 - Player League calls ("I can't play", my-availability) go through `leaguePlayerApi` in
   `player/api.ts` with the tournament player token, never the admin token.
 

@@ -21,7 +21,8 @@ import { ErrorState, Loading } from '../../components';
 import { currentLanguage, t as tx, useLocale } from '../../i18n';
 import { isDemoInstance } from '../../shell/env';
 import { sportProps } from '../../theme';
-import { ConfirmAction, FormActions, QrSheet } from '../../ui';
+import { ConfirmAction, FormActions, QrSheet, StepList, type Step } from '../../ui';
+import { money } from '../../api';
 import { Markdown } from '../public/Markdown';
 import {
   FeeNotice,
@@ -43,14 +44,18 @@ import {
   isNotFound,
   kindOf,
   lobbyPath,
-  readEntryToken,
   readHub,
   saveHub,
-  writeEntryToken,
   type Answer,
   type Entry,
   type PublicLobby,
 } from './model';
+import {
+  forgetEntryToken,
+  readEntries,
+  readEntryToken,
+  writeEntryToken,
+} from '../../player/entryTokens';
 import { Notice } from '../../ui/Notice';
 import { PageContainer } from '../../ui/PageContainer';
 
@@ -84,6 +89,7 @@ function SignUp({
   hubProfile,
   profilePassphrase,
   forceReturning,
+  another,
   onRegistered,
   onEntry,
   onHubLogin,
@@ -94,6 +100,8 @@ function SignUp({
   hubProfile: ReturnType<typeof readHub>['profile'];
   profilePassphrase: string | null;
   forceReturning: number;
+  /** Signing up someone else from this phone: nothing is prefilled from or linked to the Hub profile. */
+  another: boolean;
   onRegistered: (entry: Entry, email: string) => void;
   onEntry: (entry: unknown) => void;
   onHubLogin: (session: { access_token: string; profile: unknown }) => void;
@@ -102,21 +110,22 @@ function SignUp({
   useLocale();
   const questions = lobby.questions ?? [];
   const mode = lobby.email_requirement ?? 'optional';
-  const [name, setName] = useState(hubProfile?.name ?? '');
-  const [email, setEmail] = useState(hubProfile?.email ?? '');
+  const own = another ? null : hubProfile;
+  const [name, setName] = useState(own?.name ?? '');
+  const [email, setEmail] = useState(own?.email ?? '');
   const [code, setCode] = useState('');
   const [values, setValues] = useState<Record<string, Answer>>(() =>
     Object.fromEntries(
       questions.map((q) => [
         q.key,
-        q.key === 'contact' && hubProfile?.contact ? hubProfile.contact : draftValue(q),
+        q.key === 'contact' && own?.contact ? own.contact : draftValue(q),
       ]),
     ),
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [bump, setBump] = useState(0);
-  const prefilled = !!(hubProfile?.name || hubProfile?.email);
+  const prefilled = !!(own?.name || own?.email);
   const submit = async () => {
     setError('');
     if (!name.trim()) return setError(tx('Please enter your name.'));
@@ -132,7 +141,7 @@ function SignUp({
     if (lobby.join_code_required) body.join_code = code.trim();
     if (Object.keys(collected.answers).length) body.answers = collected.answers;
     // A signed-in Player Hub profile is linked to the new entry.
-    if (profilePassphrase) body.profile_passphrase = profilePassphrase;
+    if (profilePassphrase && !another) body.profile_passphrase = profilePassphrase;
     setBusy(true);
     try {
       const result = await call<Entry>(`${lobbyPath(lobby.id)}/register`, body, 'POST');
@@ -140,10 +149,13 @@ function SignUp({
     } catch (e) {
       const status = (e as { status?: number }).status;
       if (status === 409) {
+        // A signed-in Hub profile has no "Returning?" section to point at.
         setError(
-          tx(
-            'A player with this name is already registered. If that\'s you, use "Played before?" below to recover your entry.',
-          ),
+          profilePassphrase
+            ? tx('This name is already registered. Add an initial or surname.')
+            : tx(
+                'This name is already registered. If it\'s you, use "Returning? Log in to autofill or edit" above. If not, add an initial or surname.',
+              ),
         );
         setBump((n) => n + 1);
       } else setError(tx((e as Error).message) || tx('Something went wrong. Please try again.'));
@@ -163,7 +175,7 @@ function SignUp({
       <FeeNotice payment={lobby.payment} />
       <PlayerChips lobby={lobby} />
       <LinkedTournaments lobby={lobby} entryToken={readEntryToken([lobby.id, rid])} />
-      {!isDemoInstance() && (
+      {!isDemoInstance() && !(another && profilePassphrase) && (
         <IdentityStrip
           name={hubProfile?.name || hubProfile?.email || ''}
           signedIn={!!profilePassphrase}
@@ -256,6 +268,8 @@ function EntryView({
   hub,
   onEntry,
   onWithdrawn,
+  onAnother,
+  onSignUpAs,
   onHubCreated,
   onHubLogout,
 }: {
@@ -266,12 +280,21 @@ function EntryView({
   hub: ReturnType<typeof readHub>;
   onEntry: (entry: Entry) => void;
   onWithdrawn: () => void;
+  onAnother: () => void;
+  /** Set when the signed-in Hub profile has no entry here: sign up as that player. */
+  onSignUpAs?: () => void;
   onHubCreated: () => void;
   onHubLogout: () => void;
 }) {
   useLocale();
   const questions = lobby.questions ?? [];
   const canManage = !!entry.passphrase && lobby.open;
+  // An entry under the profile's name is most likely this person's own, not yet linked: the name is taken.
+  const hubName = hub.profile?.name?.trim() ?? '';
+  const signUpAs =
+    hubName && hubName.toLowerCase() !== entry.player_name.trim().toLowerCase()
+      ? onSignUpAs
+      : undefined;
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [qr, setQr] = useState(false);
@@ -374,6 +397,9 @@ function EntryView({
             .join(' · ')}
         </Text>
       </Stack>
+      {!lobby.open && !isStarted(lobby) && (
+        <Notice tone="neutral">{tx('Sign-ups are closed.')}</Notice>
+      )}
       {hub.jwt && !isDemoInstance() && (
         <IdentityStrip
           name={hub.profile?.name || hub.profile?.email || ''}
@@ -428,6 +454,7 @@ function EntryView({
           </Text>
         </Stack>
       </Paper>
+      <NextSteps lobby={lobby} entry={entry} signedIn={!!hub.jwt} />
       {entry.token && (
         <QrSheet
           opened={qr}
@@ -490,18 +517,42 @@ function EntryView({
         </Stack>
       )}
       {entry.payment && (
-        <PaymentPanel
-          rid={rid}
-          payment={entry.payment}
-          credential={
-            entry.passphrase ? { passphrase: entry.passphrase } : { token: entry.token ?? '' }
-          }
-          onChange={(payment) => onEntry({ ...entry, payment })}
-        />
+        <Box id={PAYMENT_ID}>
+          <PaymentPanel
+            rid={rid}
+            payment={entry.payment}
+            credential={
+              entry.passphrase ? { passphrase: entry.passphrase } : { token: entry.token ?? '' }
+            }
+            onChange={(payment) => onEntry({ ...entry, payment })}
+          />
+        </Box>
       )}
-      <Button component={Link} to="/events" variant="light" w="fit-content">
-        {tx('Back to registrations')}
-      </Button>
+      {!isDemoInstance() && (
+        <Box id={PROFILE_ID}>
+          <HubSections
+            entry={entry}
+            email={submittedEmail}
+            emailSent={!!lobby.auto_send_email}
+            lobbyRid={rid}
+            hub={hub}
+            onCreated={onHubCreated}
+          />
+        </Box>
+      )}
+      <Group gap="xs">
+        {signUpAs && (
+          <Button onClick={signUpAs}>{tx('Sign up as {name}', { name: hubName })}</Button>
+        )}
+        {lobby.open && (
+          <Button variant="default" onClick={onAnother}>
+            {tx('Sign up another player')}
+          </Button>
+        )}
+        <Button component={Link} to="/events" variant="light">
+          {tx('Back to registrations')}
+        </Button>
+      </Group>
       {lobby.description && <Markdown source={lobby.description} />}
       <OrganizerMessage message={lobby.message} />
       <PlayerChips lobby={lobby} open={false} />
@@ -509,18 +560,68 @@ function EntryView({
         lobby={lobby}
         entryToken={entry.token ?? readEntryToken([lobby.id, rid])}
       />
-      {!isDemoInstance() && (
-        <HubSections
-          entry={entry}
-          email={submittedEmail}
-          emailSent={!!lobby.auto_send_email}
-          lobbyRid={rid}
-          hub={hub}
-          onCreated={onHubCreated}
-        />
-      )}
     </Stack>
   );
+}
+
+/** Closed because its tournament has started (or was converted), not only closed to sign-ups. */
+const isStarted = (l: PublicLobby) =>
+  !l.open && !!(l.converted || l.converted_to_tids?.length || l.converted_to_tid);
+
+const PAYMENT_ID = 'entry-payment';
+const PROFILE_ID = 'entry-profile';
+const reveal = (id: string) =>
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+// What a new entry still has ahead: the fee, the Player Hub profile, then the first match.
+function NextSteps({
+  lobby,
+  entry,
+  signedIn,
+}: {
+  lobby: PublicLobby;
+  entry: Entry;
+  signedIn: boolean;
+}) {
+  useLocale();
+  const due = entry.payment?.status === 'unpaid' ? entry.payment : null;
+  // The organizer has started: the links to the tournaments are further down this page.
+  const started = !!lobby.linked_tournaments?.length;
+  const steps: Step[] = [
+    { id: 'signed-up', label: tx('You are signed up'), done: true },
+    ...(due
+      ? [
+          {
+            id: 'pay',
+            label: tx('Pay the entry fee'),
+            done: false,
+            action: (
+              <Button onClick={() => reveal(PAYMENT_ID)}>
+                {tx('Pay {amount}', { amount: money(due.amount_cents, due.currency) })}
+              </Button>
+            ),
+          },
+        ]
+      : []),
+    ...(isDemoInstance()
+      ? []
+      : [
+          {
+            id: 'profile',
+            label: tx('Save your profile'),
+            done: !!entry.profile_linked || signedIn,
+            action: <Button onClick={() => reveal(PROFILE_ID)}>{tx('Set up profile')}</Button>,
+          },
+        ]),
+    {
+      id: 'match',
+      label: started
+        ? tx('Play your first match')
+        : tx('The link to your matches appears here when the tournament starts.'),
+      done: false,
+    },
+  ];
+  return <StepList title={tx('What happens next')} steps={steps} />;
 }
 
 // "Save your player profile" (one passphrase for all events) and, once there is a profile, the finder
@@ -671,6 +772,11 @@ function Register({ slug }: { slug: string }) {
   const [submittedEmail, setSubmittedEmail] = useState('');
   const [hub, setHub] = useState(readHub);
   const [returning, setReturning] = useState(0);
+  const [another, setAnother] = useState(false);
+  // The entry the form took the place of, so that the visitor can go back to it.
+  const [previous, setPrevious] = useState<{ entry: Entry; email: string } | null>(null);
+  // Whether the signed-in Hub profile has an entry in this lobby, as the server answered for that login.
+  const [hubHere, setHubHere] = useState<{ jwt: string; here: boolean } | null>(null);
   const [booting, setBooting] = useState(true);
   const handled = useRef(false);
   const redirected = useRef(false);
@@ -698,25 +804,31 @@ function Register({ slug }: { slug: string }) {
         profile_linked: d.profile_linked,
         passphrase_differs_from_profile: d.passphrase_differs_from_profile,
       });
-      if (d.token && lobby) writeEntryToken(lobby.id, d.token);
+      if (d.token && lobby)
+        writeEntryToken(lobby.id, { token: d.token, name: d.player_name, event: lobby.name });
     },
     [lobby],
   );
 
-  // The entry of the Player Hub profile saved in this browser, if it is registered here.
+  // The entry of the Player Hub profile saved in this browser, if it is registered here. A started
+  // tournament is left alone: showing an entry there redirects to the last tournament, maybe not theirs.
   const findEntry = useCallback(
-    async (l: PublicLobby) => {
-      if (!l.open) return;
+    async (l: PublicLobby): Promise<boolean> => {
+      if (isStarted(l)) return false;
       const { jwt, profile } = readHub();
-      if (!jwt && !profile?.passphrase) return;
+      if (!jwt && !profile?.passphrase) return false;
+      const found = (here: boolean) => jwt && setHubHere({ jwt, here });
+      let none = false;
       // Preferred: the profile token finds the entry through the profile link, even with a stale passphrase.
       try {
         if (jwt) {
           adopt(await call(`${lobbyPath(slug)}/my-entry`, undefined, 'GET', jwt));
-          return;
+          found(true);
+          return true;
         }
-      } catch {
+      } catch (e) {
         /* No linked entry, or the token expired. */
+        none = isNotFound(e);
       }
       if (profile?.passphrase)
         try {
@@ -727,15 +839,40 @@ function Register({ slug }: { slug: string }) {
               'POST',
             ),
           );
+          found(true);
+          return true;
         } catch {
           /* The profile is not registered here: show the form. */
         }
+      // Only a clear "no entry" counts: after a failed lookup the profile may well be registered.
+      if (none) found(false);
+      return false;
     },
     [slug, adopt],
   );
 
-  // First load: the e-mailed entry link (`?token=`), a Hub magic link (`#hub_token=`), then the Hub
-  // profile saved in this browser. Credentials are taken out of the address bar before anything else.
+  // The entries saved in this browser at sign-up, latest first. A refused token is dropped and the next one
+  // tried; anything else ends the search, so it is normally one call (the endpoint is rate limited per address).
+  const findSavedEntry = useCallback(
+    async (l: PublicLobby) => {
+      if (isStarted(l)) return;
+      for (const { token } of readEntries([l.id, slug])) {
+        try {
+          adopt(await call(`${lobbyPath(slug)}/player-login`, { token }, 'POST'));
+          return;
+        } catch (e) {
+          // Only a refused token is dead; a network error, 429 or 5xx can succeed next time.
+          if ((e as { status?: number }).status !== 401) return;
+          forgetEntryToken([l.id, slug], token);
+        }
+      }
+    },
+    [slug, adopt],
+  );
+
+  // First load: the e-mailed entry link (`?token=`), a Hub magic link (`#hub_token=`), the Hub profile
+  // saved in this browser, then the entry token saved at sign-up. Credentials are taken out of the
+  // address bar before anything else.
   useEffect(() => {
     if (!lobby || handled.current) return;
     handled.current = true;
@@ -784,12 +921,12 @@ function Register({ slug }: { slug: string }) {
             /* An invalid or expired link falls through to the normal page. */
           }
         }
-        await findEntry(lobby);
+        if (!(await findEntry(lobby))) await findSavedEntry(lobby);
       } finally {
         setBooting(false);
       }
     })();
-  }, [lobby, params, setParams, slug, adopt, refreshHub, findEntry]);
+  }, [lobby, params, setParams, slug, adopt, refreshHub, findEntry, findSavedEntry]);
 
   // The lobby closed while the visitor was looking: a started tournament takes them to it.
   useEffect(() => {
@@ -813,11 +950,30 @@ function Register({ slug }: { slug: string }) {
     return () => window.clearTimeout(timer);
   }, [lobby, entry, slug, navigate]);
 
+  // An entry can be shown without the Hub profile having been looked up (the e-mailed link, a sign-up or a
+  // withdrawal): ask then, without replacing what is shown.
+  const hubRegistered = hubHere && hubHere.jwt === hub.jwt ? hubHere.here : null;
+  const shownId = entry?.player_id;
+  const lobbyOpen = !!lobby?.open;
+  useEffect(() => {
+    const jwt = hub.jwt;
+    if (!jwt || !shownId || !lobbyOpen || booting || hubRegistered !== null) return;
+    let stale = false;
+    call(`${lobbyPath(slug)}/my-entry`, undefined, 'GET', jwt).then(
+      () => !stale && setHubHere({ jwt, here: true }),
+      (e: unknown) => !stale && isNotFound(e) && setHubHere({ jwt, here: false }),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [hub.jwt, shownId, lobbyOpen, booting, hubRegistered, slug]);
+
   const profilePassphrase = hub.jwt ? (hub.profile?.passphrase ?? null) : null;
   const onHubLogin = useCallback(
     (session: { access_token: string; profile: unknown }) => {
       if (session.access_token) saveHub(session.access_token, session.profile);
       refreshHub();
+      setAnother(false);
       // A registered Hub player lands on their entry, not on the form.
       if (lobby) void findEntry(lobby);
     },
@@ -845,12 +1001,38 @@ function Register({ slug }: { slug: string }) {
     );
   }
   if (!lobby) return lobbyQuery.isPending ? <Loading /> : <ErrorState error={null} />;
-  if (booting && lobby.open) return <Loading />;
+  if (booting) return <Loading />;
+
+  const showForm = (forAnother: boolean) => {
+    setPrevious(entry && { entry, email: submittedEmail });
+    setAnother(forAnother);
+    setSubmittedEmail('');
+    setEntry(null);
+    void client.invalidateQueries({ queryKey: ['public', 'registration', slug] });
+    window.scrollTo(0, 0);
+  };
+
+  const backToEntry = previous && (
+    <Button
+      variant="light"
+      w="fit-content"
+      onClick={() => {
+        setAnother(false);
+        setSubmittedEmail(previous.email);
+        setEntry(previous.entry);
+        setPrevious(null);
+        window.scrollTo(0, 0);
+      }}
+    >
+      {tx('Back to my sign-up')}
+    </Button>
+  );
 
   let body;
   if (entry) {
     body = (
       <EntryView
+        key={entry.player_id}
         lobby={lobby}
         rid={slug}
         entry={entry}
@@ -858,9 +1040,23 @@ function Register({ slug }: { slug: string }) {
         hub={hub}
         onEntry={setEntry}
         onWithdrawn={() => {
+          if (entry.token) forgetEntryToken([lobby.id, slug], entry.token);
+          setAnother(false);
+          setPrevious(null);
+          setHubHere(null);
+          setSubmittedEmail('');
           setEntry(null);
           void client.invalidateQueries({ queryKey: ['public', 'registration', slug] });
+          // Another sign-up made on this phone takes its place; with none, the form.
+          setBooting(true);
+          void findSavedEntry(lobby).finally(() => setBooting(false));
         }}
+        onAnother={() => showForm(true)}
+        onSignUpAs={
+          lobby.open && hub.jwt && hubRegistered === false && !isDemoInstance()
+            ? () => showForm(false)
+            : undefined
+        }
         onHubCreated={refreshHub}
         onHubLogout={() => {
           clearHub();
@@ -886,6 +1082,7 @@ function Register({ slug }: { slug: string }) {
         ) : (
           <Notice tone="neutral">{tx('Registration is closed.')}</Notice>
         )}
+        {backToEntry}
       </Stack>
     );
   } else {
@@ -899,11 +1096,19 @@ function Register({ slug }: { slug: string }) {
           hubProfile={hub.profile}
           profilePassphrase={profilePassphrase}
           forceReturning={returning}
+          another={another}
           onRegistered={(result, email) => {
             setSubmittedEmail(email);
             setReturning(0);
+            setHubHere(null);
+            setPrevious(null);
             setEntry(result);
-            if (result.token) writeEntryToken(lobby.id, result.token);
+            if (result.token)
+              writeEntryToken(lobby.id, {
+                token: result.token,
+                name: result.player_name,
+                event: lobby.name,
+              });
             lobby.registrant_count += 1;
           }}
           onEntry={(data) => {
@@ -916,6 +1121,7 @@ function Register({ slug }: { slug: string }) {
             refreshHub();
           }}
         />
+        {backToEntry}
       </Stack>
     );
   }

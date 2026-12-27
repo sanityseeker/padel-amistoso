@@ -6,6 +6,23 @@
   outline-offset: 2px;
 }
 
+/* ---- Buttons: a label that does not fit wraps, and the button grows with it ------------------ */
+.button {
+  height: auto;
+  min-height: var(--button-height);
+}
+/* Keeps the label of a link button centred: its 100 % height has no fixed height to refer to. */
+.buttonInner {
+  min-height: calc(var(--button-height) - 0.125rem * var(--mantine-scale));
+}
+.buttonLabel {
+  height: auto;
+  /* Keeps a wrapped label off the edges; one line still fits the button's own height. */
+  padding-block: 0.2em;
+  line-height: 1.2;
+  white-space: normal;
+}
+
 /* ---- Surfaces ------------------------------------------------------------------------------- */
 .surface {
   background: var(--app-surface);
@@ -40,6 +57,7 @@
   border-color: transparent;
   color: #fff;
   --mantine-color-dimmed: color-mix(in srgb, #fff 72%, transparent);
+  --color-text-muted: color-mix(in srgb, #fff 72%, transparent);
 }
 .paperDashed {
   background: transparent;
@@ -65,7 +83,11 @@
   }
 }
 .segmentedRoot {
+  max-width: 100%;
   background: var(--app-surface-2);
+  /* Options that do not fit scroll inside the control. */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .segmentedIndicator {
   background: var(--app-surface);
@@ -111,6 +133,11 @@
   border-bottom-color: var(--sport-accent);
   color: var(--color-text);
   font-weight: 600;
+}
+/* Pills: the tint of an active navigation link, with text that reads on it. */
+.tab[data-variant='pills'][data-active] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
 }
 
 /* ---- Type: headings use Geologica at a calm weight; h3 and below use the body face -------------- */
@@ -209,4 +236,8 @@
 .alertBody {
   gap: 2px;
   justify-content: center;
+}
+
+.fieldset {
+  min-inline-size: 0;
 }

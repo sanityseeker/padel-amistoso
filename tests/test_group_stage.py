@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import pytest
 
@@ -895,3 +895,21 @@ class TestMatchTiebreakDeciderStandings:
         rows = {row.player.id: row for row in group.standings()}
         assert rows[m.team1[0].id].points_for == 19
         assert rows[m.team2[0].id].points_for == 18
+
+
+class TestMatchesForEachSide:
+    """The create form states these numbers next to the group sizes."""
+
+    @pytest.mark.parametrize("size", range(2, 9))
+    def test_each_fixed_side_plays_size_minus_one_matches(self, size):
+        players = [Player(name=f"P{i}") for i in range(size)]
+        matches = Group(name="A", players=players, team_mode=True).generate_round_robin()
+        played = Counter(p.id for m in matches for p in [*m.team1, *m.team2])
+        assert [played[p.id] for p in players] == [size - 1] * size
+
+    @pytest.mark.parametrize("size", range(4, 10))
+    def test_a_rotating_round_has_one_match_for_each_four_players(self, size):
+        players = [Player(name=f"P{i}") for i in range(size)]
+        matches = Group(name="A", players=players).generate_next_round()
+        assert len(matches) == size // 4
+        assert size - len({p.id for m in matches for p in [*m.team1, *m.team2]}) == size % 4

@@ -17,7 +17,7 @@ import {
 import { IconChevronRight, IconInfoCircle, IconTrophy } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../../i18n';
 import { formatRoundLabel, queueRoundLabel } from '../../roundLabel';
-import type { Match, Standing } from '../../types';
+import type { Match, Standing, TournamentStatus } from '../../types';
 import type { PlayerMatch } from '../../player/types';
 import type { Ctx } from '../../admin/tournament/scoring';
 import { MatchActions } from '../player/MatchActions';
@@ -65,11 +65,14 @@ function Legend({
   sets = false,
   draws = false,
   columns,
+  tieRule,
 }: {
   kind: 'standings' | 'leaderboard' | 'league' | 'double';
   sets?: boolean;
   draws?: boolean;
   columns?: string[];
+  /** Groups and leagues; `difference` keeps the order of events from before head-to-head. */
+  tieRule?: TournamentStatus['tie_rule'];
 }) {
   useLocale();
   const record: LegendRow[] = [
@@ -100,8 +103,8 @@ function Legend({
             ['leaguePoints', 'Pts', 'League points'],
             ...record,
             ['ppm', 'Pts/M', 'League points per match'],
-            ['setDiff', 'Sets ±', 'Set difference'],
-            ['gameDiff', 'Games ±', 'Game difference'],
+            ['setDiff', 'SD', 'Set difference'],
+            ['gameDiff', 'GD', 'Game difference'],
             ['absences', 'Abs', 'Rounds flagged as unavailable'],
           ]
         : [
@@ -161,11 +164,19 @@ function Legend({
               <b>{tx('Tiebreaker order')}</b>
               <br />
               {kind === 'standings'
-                ? tx('1. Wins  2. Sets diff (sets scoring)  3. Point diff  4. Points for')
-                : kind === 'league'
-                  ? tx(
-                      '1. League points (per match when match counts differ)  2. Set difference  3. Game difference',
+                ? tieRule === 'difference'
+                  ? tx('1. Wins  2. Sets diff (sets scoring)  3. Point diff  4. Points for')
+                  : tx(
+                      '1. Wins  2. Fewer losses  3. Matches between level players  4. Sets diff (sets scoring)  5. Point diff  6. Points for',
                     )
+                : kind === 'league'
+                  ? tieRule === 'difference'
+                    ? tx(
+                        '1. League points (per match when match counts differ)  2. Set difference  3. Game difference',
+                      )
+                    : tx(
+                        '1. League points (per match when match counts differ)  2. Matches between level players  3. Set difference  4. Game difference',
+                      )
                   : tx('1. Total points  2. Buchholz (opponent strength)')}
             </Text>
           </Stack>
@@ -285,7 +296,7 @@ function ScoreBreakdown({
   const [open, setOpen] = useState(false);
   return (
     <Box mt="xs">
-      <UnstyledButton onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <UnstyledButton mih={28} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <Text size="sm" c="court" fw={600}>
           {tx('Score breakdown')}
         </Text>
@@ -429,7 +440,7 @@ function PendingList({
           const open = state.isOpen(id);
           return (
             <Box key={name}>
-              <UnstyledButton aria-expanded={open} onClick={() => state.toggle(id)}>
+              <UnstyledButton mih={28} aria-expanded={open} onClick={() => state.toggle(id)}>
                 <Group gap="xs">
                   <IconChevronRight
                     size={18}
@@ -638,7 +649,11 @@ function PastMatches({
           const open = state.isOpen(rid, index === 0);
           return (
             <Box key={key}>
-              <UnstyledButton aria-expanded={open} onClick={() => state.toggle(rid, index === 0)}>
+              <UnstyledButton
+                mih={28}
+                aria-expanded={open}
+                onClick={() => state.toggle(rid, index === 0)}
+              >
                 <Group gap="xs">
                   <IconChevronRight
                     size={18}
@@ -723,7 +738,15 @@ function GroupStandings({
       id="standings"
       title={title ?? tx('Group standings')}
       state={state}
-      info={<Legend kind="standings" sets={sets} draws={hasDraws(all)} columns={columns} />}
+      info={
+        <Legend
+          kind="standings"
+          sets={sets}
+          draws={hasDraws(all)}
+          columns={columns}
+          tieRule={status.tie_rule}
+        />
+      }
     >
       <div className={classes.groups}>
         {groups.map(([name, rows]) => (
@@ -782,7 +805,12 @@ function Leaderboard({
       title={tx('Leaderboard')}
       state={state}
       info={
-        <Legend kind={league ? 'league' : 'leaderboard'} draws={hasDraws(rows)} columns={columns} />
+        <Legend
+          kind={league ? 'league' : 'leaderboard'}
+          draws={hasDraws(rows)}
+          columns={columns}
+          tieRule={status.tie_rule}
+        />
       }
     >
       <StandingsTable

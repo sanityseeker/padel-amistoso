@@ -130,7 +130,7 @@ When you create a tournament, select a **format** and a **sport** (Padel or Tenn
 
 **Group + Play-off:**
 
-1. The app puts the players or teams into groups. Each group plays a round-robin.
+1. The app puts the players or teams into groups. Each group plays a round-robin. With individual padel entries the partners change every round, so a group has no fixed number of matches.
 2. The top N of each group go to a bracket (single elimination or double elimination).
 3. In double elimination, a team is out after two losses. The champion of the winners' bracket and the champion of the losers' bracket play a Grand Final.
 
@@ -323,8 +323,8 @@ You can set all the settings below when you create the tournament. You can chang
 
 This setting sets the maximum difference in estimated score between two players on the same court.
 
-- `null` — the app groups players with a **snake draft** (rank 1 and rank 2 in the same group, then rank 3 and rank 4, and so on). The score difference has no effect.
-- Example: `skill_gap = 10` — the engine puts two players on the same court only if the difference between their estimated scores is 10 points or less. If the top player has 60 points and a different player has 75 points, they do not play on the same court.
+- `null` — the app groups players with a **snake draft**, which mixes levels on each court. With 8 players, the courts are ranks 1, 4, 5, 8 and ranks 2, 3, 6, 7. The score difference has no effect.
+- Example: `skill_gap = 10` — the engine tries to put two players on the same court only if the difference between their estimated scores is 10 points or less. If the top player has 75 points and a different player has 60 points, the engine tries to keep them on different courts. The limit is soft: when too few players fit inside the gap, the engine takes the next players in the ranking.
 
 > Sometimes many players are near the top and some players are far behind. In this case, a `skill_gap` prevents matches between beginners and much stronger players in the later rounds.
 
@@ -332,9 +332,11 @@ This setting sets the maximum difference in estimated score between two players 
 
 The cross-group optimizer moves players between courts to decrease repeated pairings. This setting limits the score imbalance that the optimizer can add to get new pairings.
 
-- `0.2` — the optimizer accepts a move only if the total court imbalance increases by 20% or less above the initial proposal.
-- `0.0` — the optimizer never accepts a move that increases the imbalance (very conservative).
-- `1.0` — the optimizer accepts up to 100% more imbalance to prevent repeats.
+The limit for the total court imbalance is `initial × (1 + balance_tolerance) + 2` points. The 2 extra points always apply.
+
+- `0.2` — the imbalance can increase by 20% above the initial proposal, plus 2 points.
+- `0.0` — the imbalance can increase by 2 points only (very conservative).
+- `1.0` — the imbalance can increase by 100%, plus 2 points.
 
 #### Scoring modifiers
 
@@ -353,11 +355,11 @@ Example with `total_points_per_match = 32` and `win_bonus = 3`:
 
 **`strength_weight`** (default: `0.0`, range `0.0–1.0`)
 
-This setting increases the points for a win against a stronger opponent. The multiplier is `1.0 + strength_weight × relative_strength`. The relative strength is how much higher the average per match of the opponents is than the average of your team. The value is clamped to `[0, 1]`.
+This setting increases the points for a match against stronger opponents. The multiplier is `1.0 + strength_weight × relative_strength × outcome_factor` (see the factors below). The relative strength is `(opponent average − your team average) / best average in the event`, where each average is in points per match. It is 0 when the opponents are not stronger.
 
 - `0.0` — disabled. The app uses the points without change.
-- `0.5` — if the average of your opponents is approximately 50% higher than your average, the app multiplies your points by approximately 1.5.
-- `1.0` — maximum effect. Against much stronger opponents, your points are approximately two times higher.
+- `0.5` — if the gap between your opponents and your team is half of the best average in the event, a win multiplies your points by 1.25.
+- `1.0` — maximum effect. The same win multiplies your points by 1.5. The multiplier is never more than 2.
 
 > Use this setting in open-level events to give more value to unexpected wins. Without it, players who play weaker opponents can get an advantage.
 
@@ -420,11 +422,11 @@ These settings set the penalty for a repeated **partnership** or a repeated **op
 
 **`repeat_decay`** (default: `0.5`)
 
-This setting makes old repeats count less than recent repeats. A repeat from K rounds before has the weight `decay^K`, not the full weight.
+This setting makes old repeats count less than recent repeats. A repeat from K rounds before has the weight `1 / (1 + decay × K)`.
 
-- `0.5` — a repeat from 2 rounds before has `0.25×` the weight of a repeat from the last round.
-- `1.0` — all past repeats have the same penalty, at all ages.
-- `0.0` — the engine uses only the pairings of the last round.
+- `0.0` — no fading. All past repeats have the same penalty, at all ages.
+- `0.5` — a repeat from 1 round before has the weight 0.67, and a repeat from 4 rounds before has 0.33.
+- A higher value fades old repeats faster.
 
 > With many players (12 or more), repeats are less important, so you can decrease these weights. With 8 players and many rounds, these weights are very important. Without them, the same players often play on the same court.
 
@@ -436,7 +438,7 @@ An extra penalty for two partners of very different strength in one team. An exa
 - `0.5` — in the pairing quality score, the partner balance in each team has 50% of the weight of the balance between the teams.
 - `2.0` — a strong preference for partners of similar strength.
 
-> This setting has no effect in team mode, because the partners are fixed. In individual mode, it adds to `skill_gap`. `skill_gap` is a hard limit on court assignment. `partner_balance_weight` is a soft preference for partners of equal strength on a court.
+> This setting has no effect in team mode, because the partners are fixed. In individual mode, it adds to `skill_gap`. `skill_gap` is a soft limit on court assignment: when too few players fit, the engine goes over it. `partner_balance_weight` is a soft preference for partners of equal strength on a court.
 
 ### Dynamic League
 
@@ -470,7 +472,7 @@ The app also looks ahead: it prevents a pairing that would force a rematch in a 
 - Between `0` and `100`: a rematch has a price. The app selects the pairing with the lowest total of `c × strength difference ÷ win points + (1 − c) × rematch price`, with `c` = `pairing_closeness` ÷ 100. The rematch price is the sum of `1 ÷ rounds since the meeting` for all earlier meetings. Thus a rematch of the last round is expensive, and an old one is cheap. At `50`, a rematch of the last round must make the strength difference smaller by one win per match.
 - `100`: only the strength counts. The same match can occur in consecutive rounds.
 
-Above `0`, `skill_gap` applies before the balance, and the app does not look ahead. In simulated leagues of 12 players and 8 rounds (48 matches), the mean number of rematches was 0 at `0`, 1 at `25`, 5 at `50`, 8 at `75` and 14 at `100`.
+Above `0`, `skill_gap` applies before the balance, and the app does not look ahead. In simulated leagues of 12 players and 8 rounds (48 matches), the mean number of rematches was 0 at `0`, 2 at `25`, 5 at `50`, 8 at `75` and 14 at `100`.
 
 In 2v2 with individual players, the app uses the Mexicano grouping and its repeat weights. The same two pairs do not play against each other again while the round can avoid it.
 
@@ -493,8 +495,12 @@ In a published round, the players of the new matches get a "match ready" alert.
 The points are configurable. The ranking order is:
 
 1. Players below the minimum participation rank below all others (if it is enabled).
-2. League points **per match**, then set difference per match, then game difference per match. When all players have the same number of matches, the totals are used instead of the averages.
-3. Buchholz (the sum of the opponents' league points), then the pairing estimate.
+2. League points **per match**. When all players have the same number of matches, the totals are used instead of the averages (also in step 4).
+3. The matches between the level players (see [Group and league tie-breaks](#group-and-league-tie-breaks)). A walkover counts here only when `walkover_win_counts` is on.
+4. Set difference per match, then game difference per match.
+5. Buchholz (the sum of the opponents' league points), then the pairing estimate.
+
+A league that had already ended its rounds before step 3 existed keeps its old order (without step 3).
 
 Per-match averages make the ranking fair when players miss rounds or are left out. **Minimum participation** (`min_participation_pct`, default 0 = off): a player with fewer matches than this percentage of the matches of the busiest player ranks below the players who qualify.
 
@@ -541,6 +547,23 @@ All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor 
 | `POST` | `/{tid}/mex/record-tennis` | Editor or player | Record a set score (`sets`). Players use it with their tournament token. |
 | `GET` | `/{tid}/mex/status` | Anyone | Status with `mode: "league"`, `league_config`, `round_info`, `current_round_info`, the standings. Editors also get `league_flags` and `affected_match_ids`. |
 
+**Find your setup (singles and fixed pairs).** The button above the league settings shows four situations. Three set the pairing balance and one sets the minimum participation. An example shows made-up leagues of 6 to 32 players and 2 to 16 rounds: the average number of rematches, the average level difference between opponents, and the season of one player. It uses the real pairing engine (`POST /api/explain/league`, organizer login). The app simulates 5 leagues with fixed seeds, or 3 when players × rounds is more than 200. The example never changes the form. With rotating partners, only a small example table shows next to the minimum participation (`POST /api/explain/league/participation`).
+
+
+### Group and league tie-breaks
+
+A group table ranks by wins, then by fewer losses. A Dynamic League table ranks by league points. Players who are level are then ordered by the matches between them:
+
+1. Only matches in which the level players were opponents count. With three or more level players, this is a small table of these matches.
+2. The order is: share of matches won (a draw counts as half), set difference per match, then game or point difference per match.
+3. If two of the level players have not played each other, or the matches between them do not decide, the overall set difference, game or point difference and games or points won decide (in a league: see the list above).
+4. Each time a step separates some players, the app starts again at step 1 for each group that is still level.
+5. If everything is equal, the order in which the players entered the tournament decides.
+
+Withdrawn entries rank last. A regular (session) Mexicano does not use this rule. Events whose group stage was already over before this rule existed keep their old order.
+
+The list across groups (play-off selection, results email, history) merges the group tables: the best remaining group leader comes next, by wins, set difference, point difference and points. Thus the second of a group never comes before its winner.
+
 ### Starting seeding (new tournaments)
 
 The create form has a **Seeding** choice. It sets the starting strength of each player. The starting strength is on the ELO scale.
@@ -570,6 +593,9 @@ A player without a value starts at 1000. A fixed team of two gets `0.4 × strong
 ### ELO rating system
 
 An ELO rating measures the relative skill of each player across tournaments. The rating changes after each completed match. The **Player Hub** shows it in the career stats.
+
+**Calculator.** "About ELO ratings" in the Player Hub and the ELO section of `/admin/info` show what one score would do to a rating. It calls `POST /api/explain/elo`, which needs no login and reads no data: it rates the numbers in the request with the formula below. The partner and the opponents count as established players. A third set that reaches 10 is a match tie-break. The calculator does not use a personal K value, and it does not use the Mexicano points-length factor. The limit is 240 requests per minute for each client address.
+
 
 #### Core formula
 

@@ -6,6 +6,7 @@ import { t as tx, useLocale } from '../../i18n';
 import type { TournamentStatus, TvSettings, WorkspaceTournament } from '../../types';
 import { ErrorState, Loading } from '../../components';
 import { PairingBalance, WalkoverWinSwitch } from '../../features/mexicano/MexicanoOptions';
+import { DialogEscapeLock } from '../../features/mexicano/FindSetup';
 import { Notice, Section, SectionHelp } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import type { TournamentPrefix } from '../tournament/query';
@@ -56,6 +57,7 @@ export function TournamentSettings({
   const phone = !!useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
   const [tab, setTab] = useState<string>(initialTab);
   const [help, setHelp] = useState(readHelp);
+  const [escapeLocked, setEscapeLocked] = useState(false);
   const id = tournament.id;
   const invalidate = [
     ['admin', 'tournaments'],
@@ -94,6 +96,7 @@ export function TournamentSettings({
     <Drawer
       opened
       onClose={onClose}
+      closeOnEscape={!escapeLocked}
       position={phone ? 'bottom' : 'right'}
       size={phone ? '92%' : 'min(860px, 100vw)'}
       title={tx('Tournament settings')}
@@ -114,177 +117,179 @@ export function TournamentSettings({
           }
         }}
       />
-      <SectionHelp.Provider value={help}>
-        <Tabs
-          value={tab}
-          onChange={(v) => setTab(v ?? 'general')}
-          keepMounted={false}
-          orientation={phone ? 'horizontal' : 'vertical'}
-          variant={phone ? 'default' : 'pills'}
-        >
-          <Tabs.List
-            mr={phone ? 0 : 'lg'}
-            mb={phone ? 'md' : 0}
-            miw={phone ? undefined : 170}
-            w={phone ? '100%' : undefined}
-            style={{
-              alignSelf: 'flex-start',
-              flexWrap: phone ? 'wrap' : undefined,
-            }}
+      <DialogEscapeLock.Provider value={setEscapeLocked}>
+        <SectionHelp.Provider value={help}>
+          <Tabs
+            value={tab}
+            onChange={(v) => setTab(v ?? 'general')}
+            keepMounted={false}
+            orientation={phone ? 'horizontal' : 'vertical'}
+            variant={phone ? 'default' : 'pills'}
           >
-            {sections.map((s) => (
-              <Tabs.Tab
-                key={s.value}
-                value={s.value}
-                style={{
-                  justifyContent: 'flex-start',
-                  flex: phone ? '1 1 30%' : undefined,
-                  minWidth: phone ? 0 : undefined,
-                  whiteSpace: phone ? 'normal' : undefined,
-                }}
-              >
-                {s.label}
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-          <Tabs.Panel flex={1} miw={0} value="general">
-            <Stack gap="md">
-              <Section
-                title={tx('Visibility')}
-                description={tx('Public events are listed on the Events page.')}
-              >
-                <Switch
-                  label={tx('List publicly')}
-                  checked={tournament.public}
-                  disabled={visibility.isPending}
-                  onChange={(e) => visibility.mutate(e.currentTarget.checked)}
-                />
-                <Switch
-                  label={tx('Hide the schedule from players')}
-                  description={tx(
-                    'Players and the TV screen see only played matches. Groups and the bracket stay hidden until you turn this off.',
-                  )}
-                  checked={settings.hide_schedule ?? false}
-                  disabled={tvPatch.isPending}
-                  onChange={(e) => tvPatch.mutate({ hide_schedule: e.currentTarget.checked })}
-                />
-              </Section>
-              <Section title={tx('Public address')}>
-                <AliasEditor
-                  base={`/tournaments/${id}`}
-                  publicPath="tv"
-                  alias={tournament.alias}
-                  id={id}
-                  invalidate={invalidate}
-                />
-              </Section>
-              <Section
-                title={tx('Community, club and season')}
-                description={tx(
-                  'Moving a tournament changes whose ratings and leaderboards it counts for.',
-                )}
-              >
-                <ScopeEditor
-                  base={`/tournaments/${id}`}
-                  scope={{
-                    community_id: tournament.community_id,
-                    club_id: tournament.club_id,
-                    season_id: tournament.season_id ?? null,
+            <Tabs.List
+              mr={phone ? 0 : 'lg'}
+              mb={phone ? 'md' : 0}
+              miw={phone ? undefined : 170}
+              w={phone ? '100%' : undefined}
+              style={{
+                alignSelf: 'flex-start',
+                flexWrap: phone ? 'wrap' : undefined,
+              }}
+            >
+              {sections.map((s) => (
+                <Tabs.Tab
+                  key={s.value}
+                  value={s.value}
+                  style={{
+                    justifyContent: 'flex-start',
+                    flex: phone ? '1 1 30%' : undefined,
+                    minWidth: phone ? 0 : undefined,
+                    whiteSpace: phone ? 'normal' : undefined,
                   }}
-                  invalidate={invalidate}
-                  canMoveCommunity={isOwnerOrAdmin}
-                />
-              </Section>
-              <Section
-                title={tx('Co-editors')}
-                description={tx('Other organizers who can run this tournament with you.')}
-              >
-                <Collaborators base={`/tournaments/${id}`} canManage={isOwnerOrAdmin} />
-              </Section>
-              {isOwnerOrAdmin && <RatingSection tid={id} inClub={!!tournament.club_id} />}
-            </Stack>
-          </Tabs.Panel>
-          <Tabs.Panel flex={1} miw={0} value="scoring">
-            <Stack gap="md">
-              {status.league_config && (
-                <Section
-                  title={tx('League standings')}
-                  description={tx('Applies at once, also to walkovers already in the table.')}
                 >
-                  <WalkoverWinSwitch
-                    checked={status.league_config.walkover_win_counts}
-                    disabled={leagueSettings.isPending}
-                    onChange={(value) => leagueSettings.mutate({ walkover_win_counts: value })}
-                  />
-                </Section>
-              )}
-              <ScoringSection tid={id} prefix={prefix} settings={settings} />
-            </Stack>
-          </Tabs.Panel>
-          <Tabs.Panel flex={1} miw={0} value="tv">
-            <TvSection
-              tid={id}
-              settings={settings}
-              hasCourts={(status.courts?.length ?? 0) > 0}
-              hasPlayoffs={hasPlayoffs}
-              mexicano={prefix === 'mex'}
-              groups={prefix === 'gp'}
-            />
-          </Tabs.Panel>
-          <Tabs.Panel flex={1} miw={0} value="courts">
-            <Stack gap="md">
-              {/* A league has no courts (PATCH /mex/courts is refused). */}
-              {status.mode !== 'league' && (
-                <CourtsSection tid={id} prefix={prefix} status={status} />
-              )}
-              {status.league_config && status.team_mode && (
-                <Section
-                  title={tx('Opponents')}
-                  description={tx('Applies from the next draft or regenerated round.')}
-                >
-                  <PairingBalance
-                    value={status.league_config.pairing_closeness}
-                    disabled={leagueSettings.isPending}
-                    onChange={(value) => leagueSettings.mutate({ pairing_closeness: value })}
-                  />
-                </Section>
-              )}
-              {prefix === 'mex' && <MexicanoSettings tid={id} status={status} />}
-            </Stack>
-          </Tabs.Panel>
-          <Tabs.Panel flex={1} miw={0} value="communicate">
-            <CommunicateSection kind="tournament" id={id} />
-          </Tabs.Panel>
-          <Tabs.Panel flex={1} miw={0} value="payments">
-            {payments.isPending ? (
-              <Loading />
-            ) : payments.error ? (
-              <ErrorState error={payments.error} retry={() => void payments.refetch()} />
-            ) : (
+                  {s.label}
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+            <Tabs.Panel flex={1} miw={0} value="general">
               <Stack gap="md">
-                {payments.data.settings.fee_cents > 0 && onOpenPayments && (
-                  <Notice>
-                    <Group justify="space-between" gap="sm">
-                      <Text size="sm">
-                        {tx('Track who paid in the Payments tab of the tournament.')}
-                      </Text>
-                      <Button variant="default" size="compact-sm" onClick={onOpenPayments}>
-                        {tx('Open payments')}
-                      </Button>
-                    </Group>
-                  </Notice>
-                )}
-                <PaymentSettingsForm
-                  key={JSON.stringify(payments.data.settings)}
-                  base={`/tournaments/${id}`}
-                  scope="tournament"
-                  data={payments.data.settings}
-                />
+                <Section
+                  title={tx('Visibility')}
+                  description={tx('Public events are listed on the Events page.')}
+                >
+                  <Switch
+                    label={tx('List publicly')}
+                    checked={tournament.public}
+                    disabled={visibility.isPending}
+                    onChange={(e) => visibility.mutate(e.currentTarget.checked)}
+                  />
+                  <Switch
+                    label={tx('Hide the schedule from players')}
+                    description={tx(
+                      'Players and the TV screen see only played matches. Groups and the bracket stay hidden until you turn this off.',
+                    )}
+                    checked={settings.hide_schedule ?? false}
+                    disabled={tvPatch.isPending}
+                    onChange={(e) => tvPatch.mutate({ hide_schedule: e.currentTarget.checked })}
+                  />
+                </Section>
+                <Section title={tx('Public address')}>
+                  <AliasEditor
+                    base={`/tournaments/${id}`}
+                    publicPath="tv"
+                    alias={tournament.alias}
+                    id={id}
+                    invalidate={invalidate}
+                  />
+                </Section>
+                <Section
+                  title={tx('Community, club and season')}
+                  description={tx(
+                    'Moving a tournament changes whose ratings and leaderboards it counts for.',
+                  )}
+                >
+                  <ScopeEditor
+                    base={`/tournaments/${id}`}
+                    scope={{
+                      community_id: tournament.community_id,
+                      club_id: tournament.club_id,
+                      season_id: tournament.season_id ?? null,
+                    }}
+                    invalidate={invalidate}
+                    canMoveCommunity={isOwnerOrAdmin}
+                  />
+                </Section>
+                <Section
+                  title={tx('Co-editors')}
+                  description={tx('Other organizers who can run this tournament with you.')}
+                >
+                  <Collaborators base={`/tournaments/${id}`} canManage={isOwnerOrAdmin} />
+                </Section>
+                {isOwnerOrAdmin && <RatingSection tid={id} inClub={!!tournament.club_id} />}
               </Stack>
-            )}
-          </Tabs.Panel>
-        </Tabs>
-      </SectionHelp.Provider>
+            </Tabs.Panel>
+            <Tabs.Panel flex={1} miw={0} value="scoring">
+              <Stack gap="md">
+                {status.league_config && (
+                  <Section
+                    title={tx('League standings')}
+                    description={tx('Applies at once, also to walkovers already in the table.')}
+                  >
+                    <WalkoverWinSwitch
+                      checked={status.league_config.walkover_win_counts}
+                      disabled={leagueSettings.isPending}
+                      onChange={(value) => leagueSettings.mutate({ walkover_win_counts: value })}
+                    />
+                  </Section>
+                )}
+                <ScoringSection tid={id} prefix={prefix} settings={settings} />
+              </Stack>
+            </Tabs.Panel>
+            <Tabs.Panel flex={1} miw={0} value="tv">
+              <TvSection
+                tid={id}
+                settings={settings}
+                hasCourts={(status.courts?.length ?? 0) > 0}
+                hasPlayoffs={hasPlayoffs}
+                mexicano={prefix === 'mex'}
+                groups={prefix === 'gp'}
+              />
+            </Tabs.Panel>
+            <Tabs.Panel flex={1} miw={0} value="courts">
+              <Stack gap="md">
+                {/* A league has no courts (PATCH /mex/courts is refused). */}
+                {status.mode !== 'league' && (
+                  <CourtsSection tid={id} prefix={prefix} status={status} />
+                )}
+                {status.league_config && status.team_mode && (
+                  <Section
+                    title={tx('Opponents')}
+                    description={tx('Applies from the next draft or regenerated round.')}
+                  >
+                    <PairingBalance
+                      value={status.league_config.pairing_closeness}
+                      disabled={leagueSettings.isPending}
+                      onChange={(value) => leagueSettings.mutate({ pairing_closeness: value })}
+                    />
+                  </Section>
+                )}
+                {prefix === 'mex' && <MexicanoSettings tid={id} status={status} />}
+              </Stack>
+            </Tabs.Panel>
+            <Tabs.Panel flex={1} miw={0} value="communicate">
+              <CommunicateSection kind="tournament" id={id} />
+            </Tabs.Panel>
+            <Tabs.Panel flex={1} miw={0} value="payments">
+              {payments.isPending ? (
+                <Loading />
+              ) : payments.error ? (
+                <ErrorState error={payments.error} retry={() => void payments.refetch()} />
+              ) : (
+                <Stack gap="md">
+                  {payments.data.settings.fee_cents > 0 && onOpenPayments && (
+                    <Notice>
+                      <Group justify="space-between" gap="sm">
+                        <Text size="sm">
+                          {tx('Track who paid in the Payments tab of the tournament.')}
+                        </Text>
+                        <Button variant="default" size="compact-sm" onClick={onOpenPayments}>
+                          {tx('Open payments')}
+                        </Button>
+                      </Group>
+                    </Notice>
+                  )}
+                  <PaymentSettingsForm
+                    key={JSON.stringify(payments.data.settings)}
+                    base={`/tournaments/${id}`}
+                    scope="tournament"
+                    data={payments.data.settings}
+                  />
+                </Stack>
+              )}
+            </Tabs.Panel>
+          </Tabs>
+        </SectionHelp.Provider>
+      </DialogEscapeLock.Provider>
     </Drawer>
   );
 }

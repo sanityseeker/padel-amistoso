@@ -10,6 +10,7 @@ import {
   MatchCard,
   MatchListFrame,
   StandingsTable,
+  TieBreakInfo,
   groupHighlight,
   toPlayerMatchView,
   toStandingRows,
@@ -168,11 +169,17 @@ function EventView({ kind, id }: { kind: string; id: string }) {
         {notice(
           entry.entity_deleted
             ? tx('This event was removed by its organizer.')
-            : tx('You are signed up. Your matches appear here when the tournament starts.'),
+            : entry.registration_open === false
+              ? tx(
+                  'Sign-ups are closed and you are signed up. Your matches appear here when the organizer adds you to a tournament.',
+                )
+              : tx('You are signed up. Your matches appear here when the tournament starts.'),
         )}
         {!entry.entity_deleted && (
           <Button component="a" href={eventUrl(entry)} variant="light" w="fit-content">
-            {tx('See or change my sign-up')}
+            {entry.registration_open === false
+              ? tx('See my sign-up')
+              : tx('See or change my sign-up')}
           </Button>
         )}
       </Stack>
@@ -319,6 +326,16 @@ function EventView({ kind, id }: { kind: string; id: string }) {
           />
         </Paper>
       ))}
+      {data && standings[0] && standings[0].preset !== 'mexicano' && (
+        <TieBreakInfo
+          rule={data.status.tie_rule}
+          sets={
+            standings[0].preset === 'league' ||
+            data.tv.score_mode['gp-group'] === 'sets' ||
+            standings.some((s) => toStandingRows(s.rows).some((r) => r.setsWon || r.setsLost))
+          }
+        />
+      )}
     </Stack>
   );
   // In the play-offs the earlier stage's table sits inside that stage's (folding) section.

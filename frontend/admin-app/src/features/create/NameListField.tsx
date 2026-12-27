@@ -130,6 +130,7 @@ export function NameListField({
                 }}
               />
               <ActionIcon
+                size="input-sm"
                 variant="subtle"
                 color="gray"
                 aria-label={removeLabel(i + 1)}

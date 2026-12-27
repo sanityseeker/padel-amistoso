@@ -76,7 +76,7 @@ test('standings fit a phone and reveal the hidden statistics', async ({ page, re
   ).toBeTruthy();
 });
 
-test('set-scored standings on a 360px phone keep the record and the set difference', async ({
+test('set-scored standings on a 360px phone keep the record and both differences', async ({
   page,
   request,
 }) => {
@@ -103,12 +103,12 @@ test('set-scored standings on a 360px phone keep the record and the set differen
   await page.goto(`/player/matches/tournament/${id}`);
   const table = page.getByRole('table').filter({ hasText: 'Ana' });
   await expect(table).toBeVisible();
-  for (const title of [/Wins and losses/, /Set difference/])
+  for (const title of [/Wins and losses/, /Set difference/, /Game difference/])
     await expect(table.getByRole('columnheader', { name: title })).toBeVisible();
-  for (const title of ['Matches played', 'Game difference', 'Points for', 'Games for'])
+  for (const title of ['Matches played', 'Points for', 'Games for'])
     await expect(table.getByRole('columnheader', { name: new RegExp(title) })).toHaveCount(0);
   await table.getByRole('button', { name: 'Ana', exact: true }).click();
-  for (const title of ['Matches played', 'Sets won', 'Game difference'])
+  for (const title of ['Matches played', 'Sets won'])
     await expect(table.getByText(title, { exact: true })).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

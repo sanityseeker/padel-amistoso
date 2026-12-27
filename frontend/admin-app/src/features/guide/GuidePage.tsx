@@ -1,5 +1,7 @@
-import { Box, Stack, Tabs } from '@mantine/core';
+import { useState } from 'react';
+import { Box, Button, Stack, Tabs } from '@mantine/core';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { clearDismissals, hasDismissal } from '../../firstSteps';
 import { t as tx, useLocale } from '../../i18n';
 import { PageHeader } from '../../ui';
 import { ROLES, type Role, type Selection } from './guide';
@@ -11,6 +13,8 @@ export function GuidePage() {
   const { role } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  // Bumped after "Show first steps again", to read the storage anew.
+  const [, setRestored] = useState(0);
   if (!ROLES.includes(role as Role)) return <Navigate to="/guide/players" replace />;
   // The open task or stage is in the address, so the phone's back button closes it.
   const task = params.get('task');
@@ -33,6 +37,18 @@ export function GuidePage() {
             <Tabs.Tab value="organizers">{tx('For organizers')}</Tabs.Tab>
           </Tabs.List>
         </Tabs>
+        {hasDismissal(role === 'organizers' ? 'organizer' : 'player') && (
+          <Button
+            variant="default"
+            w="fit-content"
+            onClick={() => {
+              clearDismissals(role === 'organizers' ? 'organizer' : 'player');
+              setRestored((n) => n + 1);
+            }}
+          >
+            {tx('Show first steps again')}
+          </Button>
+        )}
         <GuideRole
           key={role}
           role={role as Role}

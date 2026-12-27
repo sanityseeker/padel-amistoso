@@ -1,3 +1,4 @@
+import { t as tx } from '../../i18n';
 import type { Counterpart, EloMatch, Entry, Space } from '../../player/types';
 
 export type Sport = 'padel' | 'tennis';
@@ -284,13 +285,25 @@ export function bestResults(entries: Entry[]): BestResults {
   return best;
 }
 
+/** "Champion", "3rd Place": the stored play-off stage, in the reader's language. */
+export const stageLabel = (stage: string) => tx(stage);
+
 /** One line for an event card: place (of N) or play-off result, W-L, rating change. */
 export function entrySummary(e: Entry): {
   place: string | null;
   record: string | null;
   elo: number | null;
 } {
-  const place = e.rank && e.rank > 0 ? `#${e.rank}` : null;
+  // After play-offs the rank is still the one from before them, so a finished event shows the result.
+  const place =
+    e.status === 'finished' && e.playoff_stage
+      ? // A winner's stage is "Champion" or "Winner", so reaching a final here means it was lost.
+        ['Final', 'Grand Final', 'Grand Final Reset'].includes(e.playoff_stage)
+        ? tx('Finalist')
+        : stageLabel(e.playoff_stage)
+      : e.rank && e.rank > 0
+        ? `#${e.rank}`
+        : null;
   const games = (e.wins || 0) + (e.losses || 0) + (e.draws || 0);
   return {
     place,

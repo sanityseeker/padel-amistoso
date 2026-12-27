@@ -9,3 +9,4 @@ export {
   type StandingRow,
   type StandingsTableProps,
 } from './StandingsTable';
+export { TieBreakInfo } from './TieBreakInfo';

@@ -38,12 +38,13 @@ from ..auth.security import (
 from ..email import is_valid_email, render_player_space_magic_link, render_player_space_welcome, send_email_background
 from .schemas import EmailLang
 from ..models import EntityType, MatchStatus, ParticipationStatus, ScoreMode, Sport, TournamentType
+from ..tournaments.group_stage import Group
 from ..tournaments.player_secrets import generate_passphrase
 from ..tournaments.set_format import format_sets, games_from_sets, match_decider
 from .club_elo import get_club_elo_spans
 from .db import get_db
 from .helpers import is_league, is_league_draft_match, is_league_tournament
-from .player_merge import reassign_profile_data, resolve_current_identities
+from .player_merge import profile_tournament_ids, reassign_profile_data, resolve_current_identities
 from .player_secret_store import (
     extract_history_stats,
     extract_partner_rival_stats,
@@ -59,6 +60,7 @@ from .routes_clubs import (
     project_club_board,
     require_club_card_access,
 )
+from .routes_registration import _parse_tids
 from .state import bump_tournament_version, get_tournament_data
 from .elo_recalc import mark_elo_dirty
 from .elo_store import (
@@ -201,6 +203,7 @@ class PlayerSpaceEntry(BaseModel):
     sport: str
     tournament_type: str | None  # None for registration-only entries
     league: bool = False  # A Mexicano League (tournament_type is "mexicano" for both)
+    registration_open: bool | None = None  # Whether sign-ups are open (registration entries only)
     entity_deleted: bool = False
     finished_at: str | None  # ISO string, only for history rows
     # Per-tournament stats (only populated for finished history entries)
@@ -591,6 +594,29 @@ def _send_email_verification(
     send_email_background(email, subject, html_body)
 
 
+def _placed_players(conn: sqlite3.Connection, tids: set[str], player_ids: set[str]) -> set[tuple[str, str]]:
+    """Return the ``(tournament_id, player_id)`` pairs that are, or were, in one of *tids*.
+
+    ``player_secrets`` rows are purged some time after the finish and removed with a
+    deleted tournament, so the durable ``player_history`` rows count too.
+    """
+    if not tids or not player_ids:
+        return set()
+    tid_marks = ",".join("?" * len(tids))
+    pid_marks = ",".join("?" * len(player_ids))
+    params = [*tids, *player_ids]
+    rows = conn.execute(
+        f"""SELECT tournament_id, player_id FROM player_secrets
+             WHERE tournament_id IN ({tid_marks}) AND player_id IN ({pid_marks})
+            UNION
+            SELECT entity_id, player_id FROM player_history
+             WHERE entity_type = 'tournament'
+               AND entity_id IN ({tid_marks}) AND player_id IN ({pid_marks})""",
+        params + params,
+    ).fetchall()
+    return {(r[0], r[1]) for r in rows}
+
+
 def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
     """Aggregate active tournament and registration participations for a profile."""
     entries: list[PlayerSpaceEntry] = []
@@ -672,17 +698,27 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
             SELECT rn.player_id, rn.player_name, rn.token,
                    r.id AS rid, r.name AS rname, r.alias AS ralias,
                    r.sport, r.community_id AS rcommunity_id,
-                   r.club_id AS rclub_id
+                   r.club_id AS rclub_id, r.open AS ropen,
+                   r.converted_to_tid, r.converted_to_tids
             FROM registrants rn
             JOIN registrations r ON r.id = rn.registration_id
             WHERE rn.profile_id = ?
-                            AND COALESCE(r.open, 0) = 1
               AND COALESCE(r.archived, 0) = 0
             """,
             (profile_id,),
         ).fetchall()
 
+        # A closed lobby stays listed until this registrant is placed in one of its tournaments. A player the
+        # organizer added by hand there has another player_id, so the profile's own tournaments count as well.
+        lobby_tids = {
+            r["rid"]: {*_parse_tids(r["converted_to_tids"]), *filter(None, [r["converted_to_tid"]])} for r in r_rows
+        }
+        placed = _placed_players(conn, set().union(*lobby_tids.values()), {r["player_id"] for r in r_rows})
+        own_tids = set(profile_tournament_ids(conn, profile_id))
+
         for row in r_rows:
+            if any(tid in own_tids or (tid, row["player_id"]) in placed for tid in lobby_tids[row["rid"]]):
+                continue
             entries.append(
                 PlayerSpaceEntry(
                     entity_type=EntityType.REGISTRATION,
@@ -695,6 +731,7 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     auto_login_token=row["token"],
                     sport=row["sport"] or Sport.PADEL,
                     tournament_type=None,
+                    registration_open=bool(row["ropen"]),
                     entity_deleted=False,
                     finished_at=None,
                     community_id=row["rcommunity_id"],
@@ -795,8 +832,9 @@ def _backfill_history_for_profile(profile_id: str) -> int:
                                (profile_id, entity_type, entity_id, entity_name,
                                 player_id, player_name, finished_at,
                                 rank, total_players, wins, losses, draws,
-                                points_for, points_against, sport, top_partners, top_rivals, all_partners, all_rivals)
-                               VALUES (?, 'tournament', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                points_for, points_against, sport, top_partners, top_rivals, all_partners, all_rivals,
+                                playoff_stage, playoff_stage_rank)
+                               VALUES (?, 'tournament', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             profile_id,
@@ -817,6 +855,8 @@ def _backfill_history_for_profile(profile_id: str) -> int:
                             json.dumps(pr_data.get("top_rivals", [])),
                             json.dumps(pr_data.get("all_partners", [])),
                             json.dumps(pr_data.get("all_rivals", [])),
+                            stats.get("playoff_stage"),
+                            stats.get("playoff_stage_rank"),
                         ),
                     )
                     inserted += conn.execute("SELECT changes()").fetchone()[0]
@@ -867,7 +907,7 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                    ph.rank, ph.total_players,
                    ph.wins, ph.losses, ph.draws, ph.points_for, ph.points_against,
                    ph.sport, ph.top_partners, ph.top_rivals, ph.all_partners, ph.all_rivals,
-                   ph.elo_before, ph.elo_after
+                   ph.elo_before, ph.elo_after, ph.playoff_stage, ph.playoff_stage_rank
             FROM player_history ph
             WHERE ph.profile_id = ?
               AND ph.finished_at != ''
@@ -941,8 +981,8 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     draws=fresh["draws"] if fresh else (row["draws"] or 0),
                     points_for=fresh["points_for"] if fresh else (row["points_for"] or 0),
                     points_against=fresh["points_against"] if fresh else (row["points_against"] or 0),
-                    playoff_stage=fresh["playoff_stage"] if fresh else None,
-                    playoff_stage_rank=fresh["playoff_stage_rank"] if fresh else None,
+                    playoff_stage=fresh["playoff_stage"] if fresh else row["playoff_stage"],
+                    playoff_stage_rank=fresh["playoff_stage_rank"] if fresh else row["playoff_stage_rank"],
                     top_partners=top_partners,
                     top_rivals=top_rivals,
                     all_partners=all_partners,
@@ -1250,27 +1290,6 @@ def _names_from_ids(ids: list[str], name_map: dict[str, str]) -> list[str]:
     return [name_map.get(pid) or f"ID {pid[:8]}" for pid in ids]
 
 
-def _rank_order_by_points(points_by_id: dict[str, int], cohort_ids: list[str]) -> list[str]:
-    """Return participant IDs sorted by cumulative points descending."""
-    return sorted(cohort_ids, key=lambda pid: (-points_by_id.get(pid, 0), pid))
-
-
-def _mex_rank_order(points_by_id: dict[str, int], played_by_id: dict[str, int], cohort_ids: list[str]) -> list[str]:
-    """Return Mexicano rank order, mirroring leaderboard avg-vs-total behavior."""
-    played_counts = {played_by_id.get(pid, 0) for pid in cohort_ids}
-    ranked_by_avg = len(played_counts) > 1
-
-    def _avg(pid: str) -> float:
-        played = played_by_id.get(pid, 0)
-        if played <= 0:
-            return 0.0
-        return float(points_by_id.get(pid, 0)) / float(played)
-
-    if ranked_by_avg:
-        return sorted(cohort_ids, key=lambda pid: (-_avg(pid), -points_by_id.get(pid, 0), pid))
-    return sorted(cohort_ids, key=lambda pid: (-points_by_id.get(pid, 0), -_avg(pid), pid))
-
-
 def _rank_for_id(ranked_ids: list[str], target_id: str) -> int | None:
     """Return 1-based rank position for an ID in an ordered ranking list."""
     for idx, pid in enumerate(ranked_ids, start=1):
@@ -1280,128 +1299,16 @@ def _rank_for_id(ranked_ids: list[str], target_id: str) -> int | None:
 
 
 def _group_rank_and_points_for_round(
-    group: object,
+    group: Group,
     up_to_round: int,
 ) -> tuple[dict[str, int], dict[str, int], bool, dict[str, int], dict[str, int]]:
     """Return exact group rank and cumulative metric maps for one round snapshot."""
-    table: dict[str, dict] = {}
-    for player in getattr(group, "players", []) or []:
-        pid = getattr(player, "id", "")
-        if pid:
-            table[pid] = {
-                "player": player,
-                "wins": 0,
-                "draws": 0,
-                "losses": 0,
-                "sets_won": 0,
-                "sets_lost": 0,
-                "points_for": 0,
-                "points_against": 0,
-            }
-
-    uses_sets = False
-    for match in getattr(group, "matches", []) or []:
-        rn = int(getattr(match, "round_number", 0) or 0)
-        if rn <= 0 or rn > up_to_round or not _is_completed_match(match):
-            continue
-
-        team1_ids = [getattr(p, "id", "") for p in getattr(match, "team1", []) or []]
-        team2_ids = [getattr(p, "id", "") for p in getattr(match, "team2", []) or []]
-        if any(pid not in table for pid in team1_ids + team2_ids):
-            continue
-
-        sets = getattr(match, "sets", None)
-        if sets:
-            uses_sets = True
-            games1, games2 = games_from_sets(sets, match_decider(match))
-            sets1 = sum(1 for s in sets if int(s[0]) > int(s[1]))
-            sets2 = sum(1 for s in sets if int(s[1]) > int(s[0]))
-            if sets1 > sets2:
-                team1_won: bool | None = True
-            elif sets2 > sets1:
-                team1_won = False
-            else:
-                team1_won = None
-
-            for pid in team1_ids:
-                row = table[pid]
-                row["points_for"] += games1
-                row["points_against"] += games2
-                row["sets_won"] += sets1
-                row["sets_lost"] += sets2
-                if team1_won is True:
-                    row["wins"] += 1
-                elif team1_won is False:
-                    row["losses"] += 1
-                else:
-                    row["draws"] += 1
-
-            for pid in team2_ids:
-                row = table[pid]
-                row["points_for"] += games2
-                row["points_against"] += games1
-                row["sets_won"] += sets2
-                row["sets_lost"] += sets1
-                if team1_won is True:
-                    row["losses"] += 1
-                elif team1_won is False:
-                    row["wins"] += 1
-                else:
-                    row["draws"] += 1
-            continue
-
-        score = getattr(match, "score", None)
-        if not score:
-            continue
-        s1, s2 = int(score[0]), int(score[1])
-
-        for pid in team1_ids:
-            row = table[pid]
-            row["points_for"] += s1
-            row["points_against"] += s2
-            if s1 > s2:
-                row["wins"] += 1
-            elif s1 < s2:
-                row["losses"] += 1
-            else:
-                row["draws"] += 1
-
-        for pid in team2_ids:
-            row = table[pid]
-            row["points_for"] += s2
-            row["points_against"] += s1
-            if s2 > s1:
-                row["wins"] += 1
-            elif s2 < s1:
-                row["losses"] += 1
-            else:
-                row["draws"] += 1
-
-    rows = list(table.values())
-    if uses_sets:
-        rows.sort(
-            key=lambda row: (
-                row["wins"],
-                row["sets_won"] - row["sets_lost"],
-                row["points_for"] - row["points_against"],
-                row["points_for"],
-            ),
-            reverse=True,
-        )
-    else:
-        rows.sort(
-            key=lambda row: (
-                row["wins"],
-                row["points_for"] - row["points_against"],
-                row["points_for"],
-            ),
-            reverse=True,
-        )
-
-    rank_map = {row["player"].id: idx for idx, row in enumerate(rows, start=1)}
-    points_map = {row["player"].id: int(row["points_for"]) for row in rows}
-    sets_diff_map = {row["player"].id: int(row["sets_won"] - row["sets_lost"]) for row in rows}
-    games_diff_map = {row["player"].id: int(row["points_for"] - row["points_against"]) for row in rows}
+    rows = group.standings(up_to_round=up_to_round)
+    uses_sets = any(m.sets and 0 < m.round_number <= up_to_round and _is_completed_match(m) for m in group.matches)
+    rank_map = {row.player.id: idx for idx, row in enumerate(rows, start=1)}
+    points_map = {row.player.id: row.points_for for row in rows}
+    sets_diff_map = {row.player.id: row.sets_diff for row in rows}
+    games_diff_map = {row.player.id: row.point_diff for row in rows}
     return rank_map, points_map, uses_sets, sets_diff_map, games_diff_map
 
 
@@ -2022,10 +1929,13 @@ def _backfill_finished_secrets(profile_id: str) -> None:
                     (profile_id, entity_type, entity_id, entity_name,
                      player_id, player_name, finished_at,
                      rank, total_players, wins, losses, draws, points_for, points_against,
-                     sport, top_partners, top_rivals, all_partners, all_rivals)
-                VALUES (?, 'tournament', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     sport, top_partners, top_rivals, all_partners, all_rivals,
+                     playoff_stage, playoff_stage_rank)
+                VALUES (?, 'tournament', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (player_id, entity_type, entity_id) DO UPDATE
-                    SET profile_id = excluded.profile_id
+                    SET profile_id = excluded.profile_id,
+                        playoff_stage = COALESCE(player_history.playoff_stage, excluded.playoff_stage),
+                        playoff_stage_rank = COALESCE(player_history.playoff_stage_rank, excluded.playoff_stage_rank)
                     WHERE player_history.profile_id IS NULL
                 """,
                 (
@@ -2047,6 +1957,8 @@ def _backfill_finished_secrets(profile_id: str) -> None:
                     json.dumps(top_rivals),
                     json.dumps(all_partners),
                     json.dumps(all_rivals),
+                    stats.get("playoff_stage"),
+                    stats.get("playoff_stage_rank"),
                 ),
             )
         conn.executemany(

@@ -145,7 +145,7 @@ export function EventsPage() {
           named={!getClubSubdomain()}
         />
         <Group gap="xs">
-          <Group gap="xs" wrap="nowrap" flex={1} miw={240}>
+          <Group gap="xs" wrap="nowrap" flex={1} miw="min(100%, 15rem)">
             <TextInput
               flex={1}
               miw={0}
@@ -161,7 +161,7 @@ export function EventsPage() {
               }}
             />
             <ActionIcon
-              size="touch"
+              size="input-sm"
               variant="default"
               aria-label={tx('Refresh events')}
               loading={events.isFetching}

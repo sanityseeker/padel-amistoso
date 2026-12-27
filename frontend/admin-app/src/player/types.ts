@@ -36,6 +36,8 @@ export interface Entry {
   tournament_type: string | null;
   /** A Dynamic League; its `tournament_type` is `mexicano`. */
   league?: boolean;
+  /** Whether sign-ups are open (registration entries only). */
+  registration_open?: boolean | null;
   entity_deleted: boolean;
   rank: number | null;
   total_players: number | null;

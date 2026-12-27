@@ -174,6 +174,9 @@ function columnsFor(
   // Mexicano (sessions and leagues) has more columns, so it splits the record later than a group does.
   const SPLIT = at(560);
   if (preset === 'league') {
+    // A phone shows the column that decides the rank, then set and game difference; the other points
+    // column joins from 380 px. Points per match decide when match counts differ.
+    const byAvg = !!rows[0]?.rankedByAvg;
     return [
       {
         key: 'leaguePoints',
@@ -181,6 +184,7 @@ function columnsFor(
         title: tx('League points'),
         get: (r) => r.leaguePoints ?? r.points ?? 0,
         score: true,
+        min: byAvg ? at(380) : 0,
       },
       { ...record, max: SPLIT },
       played,
@@ -192,24 +196,21 @@ function columnsFor(
         title: tx('League points per match'),
         get: (r) => r.pointsPerMatch ?? 0,
         digits: 2,
-        // Per-match points decide the rank when match counts differ: then the column never leaves.
-        min: rows[0]?.rankedByAvg ? 0 : at(300),
+        min: byAvg ? 0 : at(380),
       },
       {
         key: 'setDiff',
-        label: tx('Sets ±'),
+        label: tx('SD'),
         title: tx('Set difference'),
         get: num('setDiff'),
         signed: true,
-        min: at(440),
       },
       {
         key: 'gameDiff',
-        label: tx('Games ±'),
+        label: tx('GD'),
         title: tx('Game difference'),
         get: num('gameDiff'),
         signed: true,
-        min: at(520),
       },
       {
         key: 'absences',
@@ -257,15 +258,15 @@ function columnsFor(
   const sets = setsMode || rows.some((r) => (r.setsWon ?? 0) > 0 || (r.setsLost ?? 0) > 0);
   // These columns count games when matches are scored in sets, points otherwise.
   const games = sets ? { context: 'games' } : undefined;
-  // The columns that decide the order never leave the row: wins, then the set difference in sets, or
-  // the point difference otherwise (bold). In sets the game difference only breaks ties.
+  // The columns that order the table stay in the row: wins, then the set and game difference in sets
+  // (set difference bold), or the point difference otherwise (bold).
   const diff: Column = sets
     ? {
         key: 'diff',
         label: tx('GD'),
         title: tx('Game difference'),
         get: num('pointDiff'),
-        min: RECORD_FROM,
+        signed: true,
       }
     : {
         key: 'diff',
@@ -273,6 +274,7 @@ function columnsFor(
         title: tx('Point difference'),
         get: num('pointDiff'),
         score: true,
+        signed: true,
       };
   // With sets the row has one more column, so the others need a little more room.
   const split = sets ? at(500) : RECORD;
@@ -298,6 +300,7 @@ function columnsFor(
             title: tx('Set difference'),
             get: num('setsDiff'),
             score: true,
+            signed: true,
           },
         ]
       : []),

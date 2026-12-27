@@ -486,7 +486,7 @@ export function NameSearch({
                 {tx('Already connected to a profile — use your code or the email option.')}
               </Text>
             ) : (
-              <Button variant="default" size="compact-md" onClick={() => void claim(m)}>
+              <Button variant="default" size="compact-md" flex="none" onClick={() => void claim(m)}>
                 {tx('This is me')}
               </Button>
             )}

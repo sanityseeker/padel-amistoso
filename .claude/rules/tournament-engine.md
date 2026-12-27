@@ -46,6 +46,11 @@ these modules.
   - Pickle compatibility: new attributes get defaults in `MexicanoLeague.__getattr__`;
     new `LeagueConfig` fields need a default (its `__setstate__` fills them); new `Match`
     fields need a `state.setdefault` in `Match.__setstate__` (as `postponed`).
+- `tiebreak.py`: orders group and Dynamic League rows that are level (matches between them, then the
+  overall criteria; pure, `Fraction` per-match values). Session Mexicano must not use it. `tie_rule` is
+  `head_to_head`, or `difference` for events pickled past their group/round stage (set once in
+  `__setstate__`). The cross-group list (`recommend_playoff_participants()`) merges the group tables; use it
+  instead of sorting group rows again.
 - `pairing.py`: shared 2v2 pairing + partner/opponent history utilities.
 - `set_format.py`: set-score arithmetic, including the third-set decider (full set or
   match tie-break to 10).
