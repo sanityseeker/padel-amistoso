@@ -919,6 +919,9 @@ def init_db() -> None:
         pp_cols2 = {r[1] for r in conn.execute("PRAGMA table_info(player_profiles)").fetchall()}
         if pp_cols2 and "is_ghost" not in pp_cols2:
             conn.execute("ALTER TABLE player_profiles ADD COLUMN is_ghost INTEGER NOT NULL DEFAULT 0")
+        # Migrate: deleted_at marks the anonymous stand-in of a deleted profile (see profile_erasure).
+        if pp_cols2 and "deleted_at" not in pp_cols2:
+            conn.execute("ALTER TABLE player_profiles ADD COLUMN deleted_at TEXT")
         # Migrate: create club_shares table if missing
         all_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "club_shares" not in all_tables:

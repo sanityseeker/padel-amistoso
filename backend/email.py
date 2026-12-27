@@ -1008,6 +1008,37 @@ def render_player_space_magic_link(
     return subject, body
 
 
+def render_profile_deleted_email(*, name: str, lang: str = "en") -> tuple[str, str]:
+    """Return ``(subject, html_body)`` that confirms a player deleted their Player Hub profile."""
+    subject = _tx(
+        lang,
+        "Your Player Hub profile is deleted",
+        "Tu perfil de Player Hub se ha eliminado",
+        "Ваш профиль игрока удалён",
+    )
+    greeting = _tx(
+        lang,
+        f"Hi <strong>{_esc(name)}</strong>.",
+        f"Hola, <strong>{_esc(name)}</strong>.",
+        f"Здравствуйте, <strong>{_esc(name)}</strong>.",
+    )
+    notice = _tx(
+        lang,
+        "Your Player Hub profile is deleted. If this was not you, contact the organizer of your events.",
+        "Tu perfil de Player Hub se ha eliminado. Si no has sido tú, habla con el organizador de tus eventos.",
+        "Ваш профиль игрока удалён. Если это были не вы, свяжитесь с организатором ваших событий.",
+    )
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <h2 style="margin-top:0">{subject}</h2>
+  <p>{greeting}</p>
+  <p>{notice}</p>
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_no_reply_footer(lang)}
+</div>"""
+    return subject, body
+
+
 def _render_contacts(contacts: list[dict[str, str]]) -> str:
     """Render a compact contact list for match participants.
 

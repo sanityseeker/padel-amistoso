@@ -90,6 +90,7 @@ from .schemas import (
     SetCommunityRequest,
 )
 from .organizer_alerts import notify_signup, notify_signup_cancelled
+from .profile_erasure import drop_deleted, is_deleted_name, is_deleted_profile
 from .sse import notify_global
 from .state import allocate_tournament_id, _tournaments
 
@@ -2682,6 +2683,7 @@ async def find_participations_by_name(
                     )
 
     await asyncio.to_thread(_search_blocking)
+    matches = drop_deleted(matches)
 
     # Exact-name matches first, claimable before already-linked, tournaments
     # before registrations before context-free profile rows; then cap so a
@@ -2724,7 +2726,7 @@ async def claim_participation(rid: str, req: ClaimParticipationRequest, request:
             # Claim a whole ghost profile (internal tracking identity) — approval
             # merges its participations + ELO into the claimant's profile.
             prow = conn.execute(
-                "SELECT name, is_ghost FROM player_profiles WHERE id = ?",
+                "SELECT name, is_ghost FROM player_profiles WHERE id = ? AND deleted_at IS NULL",
                 (req.entity_id,),
             ).fetchone()
             if prow is None or not prow["is_ghost"]:
@@ -2750,6 +2752,10 @@ async def claim_participation(rid: str, req: ClaimParticipationRequest, request:
                     "SELECT name FROM registrations WHERE id = ?", (req.entity_id,)
                 ).fetchone()
             if row is None:
+                raise HTTPException(404, "Participation not found")
+            if is_deleted_name(conn, row["player_name"] or "") or (
+                row["profile_id"] and is_deleted_profile(conn, row["profile_id"])
+            ):
                 raise HTTPException(404, "Participation not found")
             if row["profile_id"]:
                 raise HTTPException(409, "This participation is already linked to a profile")
