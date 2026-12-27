@@ -6,6 +6,7 @@ import { t as tx, useLocale } from '../../../i18n';
 import { useAuth } from '../../../auth';
 import { usePlayerSession } from '../../../player/session';
 import { PlayerAccount } from '../components/Account';
+import { DeleteProfile } from '../components/DeleteProfile';
 import { HubPushToggle } from '../components/PushToggle';
 import { PageHeader, StatusBadge } from '../../../ui';
 import { usePlayerSpace } from '../context';
@@ -16,7 +17,7 @@ import { usePlayerSpace } from '../context';
 export default function Me() {
   const gap = useMatches({ base: 'md', sm: 'lg' });
   useLocale();
-  const { space } = usePlayerSpace();
+  const { space, liveEntries } = usePlayerSpace();
   const { logout } = usePlayerSession();
   const auth = useAuth();
   const [editing, setEditing] = useState(false);
@@ -78,6 +79,7 @@ export default function Me() {
           {tx('Log out')}
         </Button>
       </Group>
+      <DeleteProfile names={[profile.name, ...liveEntries.map((entry) => entry.player_name)]} />
     </Stack>
   );
 }
