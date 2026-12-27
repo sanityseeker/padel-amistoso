@@ -1,0 +1,485 @@
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  adminHeaders,
+  createTournament,
+  expectFooter,
+  openTournament,
+  patchTvSettings,
+} from './helpers';
+
+// Scores that survive a bad network: kept on the device, sent once, never over somebody else's.
+
+interface Match {
+  id: string;
+  score: [number, number] | null;
+  team1_ids: string[];
+  team2_ids: string[];
+}
+
+const RECORD = '**/api/tournaments/*/mex/record';
+const WORKSPACE = '**/api/tournaments/*/workspace';
+const stamp = () => `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+const matchOf = async (request: APIRequestContext, id: string) =>
+  (await (await request.get(`/api/tournaments/${id}/mex/matches`)).json())
+    .current_matches[0] as Match;
+
+const historyOf = async (request: APIRequestContext, id: string, mid: string) =>
+  (
+    await (
+      await request.get(`/api/tournaments/${id}/matches/${mid}/history`, {
+        headers: await adminHeaders(request),
+      })
+    ).json()
+  ).history as { action: string }[];
+
+const stored = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('amistoso-score-outbox:'))
+      .map((key) => localStorage.getItem(key)!),
+  );
+
+/** A Mexicano of four (one match of 24 points) open in the organizer workspace. */
+async function workspace(page: Page, request: APIRequestContext, name: string) {
+  const full = `${name} ${stamp()}`;
+  const { id } = await createTournament(request, 'mex', full);
+  await openTournament(page, id, full);
+  const match = await matchOf(request, id);
+  return { id, match, name: full };
+}
+
+async function quickScore(page: Page, a: number, b: number) {
+  await page.getByTestId('quick-score-1').fill(String(a));
+  await page.getByTestId('quick-score-2').fill(String(b));
+  await page.getByTestId('quick-score-save').click();
+}
+
+const unsent = (page: Page) => page.getByTestId('unsent-score');
+const banner = (page: Page) => page.getByTestId('unsent-banner');
+const serverScore = (request: APIRequestContext, id: string) => async () =>
+  (await matchOf(request, id)).score;
+
+test('an organizer score entered offline is sent by itself when the network returns', async ({
+  page,
+  context,
+  request,
+}) => {
+  const { id } = await workspace(page, request, 'Outbox offline');
+  await context.setOffline(true);
+  await quickScore(page, 15, 9);
+  await expect(unsent(page)).toContainText('Not sent yet: 15-9');
+  await expect(banner(page)).toContainText('1 score is not sent yet');
+  await expect(page.getByText(/The score is kept on this device/)).toBeVisible();
+  await expect(page.getByTestId('quick-score')).toHaveCount(0);
+  await context.setOffline(false);
+  await expect.poll(serverScore(request, id)).toEqual([15, 9]);
+  await expect(unsent(page)).toHaveCount(0);
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByText(/^Score sent:/)).toBeVisible();
+});
+
+test('the unsent score survives a reload', async ({ page, request }) => {
+  const { id } = await workspace(page, request, 'Outbox reload');
+  await page.route(RECORD, (route) => route.abort());
+  await quickScore(page, 14, 10);
+  await expect(unsent(page)).toBeVisible();
+  await page.reload();
+  await expect(unsent(page)).toContainText('14-10');
+  // No credential is kept with the score.
+  const [item] = await stored(page);
+  const token = await page.evaluate(() => localStorage.getItem('padel-auth-token'));
+  expect(item).not.toContain(token);
+  await page.unroute(RECORD);
+  await unsent(page).getByRole('button', { name: 'Send now' }).click();
+  await expect.poll(serverScore(request, id)).toEqual([14, 10]);
+  await expect(unsent(page)).toHaveCount(0);
+});
+
+test('a lost reply does not record the score twice', async ({ page, request }) => {
+  const { id, match } = await workspace(page, request, 'Outbox lost reply');
+  // The server gets the score, the browser never hears back and cannot refetch either.
+  await page.route(RECORD, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.route(WORKSPACE, (route) => route.abort());
+  await quickScore(page, 13, 11);
+  await expect(unsent(page)).toContainText('13-11');
+  await page.unroute(RECORD);
+  const replay = page.waitForResponse((r) => r.url().endsWith('/mex/record'));
+  await unsent(page).getByRole('button', { name: 'Send now' }).click();
+  expect(await (await replay).json()).toMatchObject({ ok: true, replayed: true });
+  await expect(unsent(page)).toHaveCount(0);
+  expect((await historyOf(request, id, match.id)).length).toBe(1);
+});
+
+test('an unsent score the server already has is dropped without a question', async ({
+  page,
+  request,
+}) => {
+  const { id, match } = await workspace(page, request, 'Outbox reconcile');
+  await page.route(RECORD, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await quickScore(page, 16, 8);
+  await expect.poll(serverScore(request, id)).toEqual([16, 8]);
+  await expect(unsent(page)).toHaveCount(0);
+  expect((await historyOf(request, id, match.id)).length).toBe(1);
+});
+
+for (const choice of ['Keep the recorded score', 'Use my score'] as const)
+  test(`another score in between is a conflict: ${choice}`, async ({ page, context, request }) => {
+    const { id, match } = await workspace(page, request, 'Outbox conflict');
+    await context.setOffline(true);
+    await quickScore(page, 15, 9);
+    await expect(unsent(page)).toBeVisible();
+    const other = await request.post(`/api/tournaments/${id}/mex/record`, {
+      headers: await adminHeaders(request),
+      data: { match_id: match.id, score1: 10, score2: 14 },
+    });
+    expect(other.ok()).toBeTruthy();
+    await context.setOffline(false);
+    await expect(unsent(page)).toHaveAttribute('data-state', 'conflict');
+    await expect(unsent(page)).toContainText('Recorded: 10-14');
+    await expect(unsent(page)).toContainText('Yours: 15-9');
+    expect(await serverScore(request, id)()).toEqual([10, 14]);
+    await unsent(page).getByRole('button', { name: choice }).click();
+    await expect(unsent(page)).toHaveCount(0);
+    await expect
+      .poll(serverScore(request, id))
+      .toEqual(choice === 'Use my score' ? [15, 9] : [10, 14]);
+    expect(await stored(page)).toHaveLength(0);
+  });
+
+test('a failed refetch keeps the workspace and its score form', async ({ page, request }) => {
+  const { id } = await workspace(page, request, 'Outbox refetch');
+  let aborted = 0;
+  await page.route(WORKSPACE, (route) => {
+    aborted += 1;
+    return route.abort();
+  });
+  // Coming back to the tab refetches; one retry follows before the query is in error.
+  await page.waitForTimeout(11_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => aborted).toBeGreaterThan(1);
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('match-row')).toHaveCount(1);
+  await quickScore(page, 12, 12);
+  await expect.poll(serverScore(request, id)).toEqual([12, 12]);
+});
+
+test('a reload without the server keeps the organizer logged in', async ({ page, request }) => {
+  await workspace(page, request, 'Outbox login kept');
+  await page.route('**/api/auth/me', (route) => route.abort());
+  await page.reload();
+  await expect(page.getByText('No connection. Check your network and try again.')).toBeVisible();
+  await expect(page.getByLabel(/^Password/)).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('padel-auth-token'))).toBeTruthy();
+  // A Wi-Fi login page answers 200 with HTML: that is no verdict on the login either.
+  await page.unroute('**/api/auth/me');
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<html>Sign in</html>' }),
+  );
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('No connection. Check your network and try again.')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('padel-auth-token'))).toBeTruthy();
+  await page.unroute('**/api/auth/me');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByTestId('match-row')).toHaveCount(1);
+});
+
+test('a real 401 still logs the organizer out', async ({ page, request }) => {
+  await workspace(page, request, 'Outbox 401');
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({ status: 401, json: { detail: 'Token has expired' } }),
+  );
+  await page.reload();
+  await expect(page.getByLabel(/^Password/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('padel-auth-token'))).toBeNull();
+});
+
+test('an expired organizer login keeps the score until the next log in', async ({
+  page,
+  request,
+}) => {
+  const { id } = await workspace(page, request, 'Outbox expired');
+  await page.route(RECORD, (route) =>
+    route.fulfill({
+      status: 403,
+      json: { detail: 'You do not have permission to record this score' },
+    }),
+  );
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({ status: 401, json: { detail: 'Token has expired' } }),
+  );
+  await quickScore(page, 17, 7);
+  await expect(page.getByLabel(/^Password/)).toBeVisible();
+  await expect(banner(page)).toContainText('1 score is not sent yet');
+  await page.unroute(RECORD);
+  await page.unroute('**/api/auth/me');
+  await page.getByLabel(/^Username/).fill('admin');
+  await page.getByLabel(/^Password/).fill('test-admin-2026');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect.poll(serverScore(request, id)).toEqual([17, 7]);
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test('a score for a match that is gone can only be discarded, with two taps', async ({
+  page,
+  context,
+  request,
+}) => {
+  await workspace(page, request, 'Outbox gone');
+  await context.setOffline(true);
+  await quickScore(page, 15, 9);
+  await expect(unsent(page)).toBeVisible();
+  await page.route(RECORD, (route) =>
+    route.fulfill({ status: 404, json: { detail: 'Match not found' } }),
+  );
+  await context.setOffline(false);
+  await expect(unsent(page)).toHaveAttribute('data-state', 'rejected');
+  await expect(unsent(page)).toContainText('Match not found');
+  await unsent(page).getByRole('button', { name: 'Discard', exact: true }).click();
+  expect(await stored(page)).toHaveLength(1);
+  await unsent(page).getByRole('button', { name: 'Confirm: discard' }).click();
+  await expect(unsent(page)).toHaveCount(0);
+  expect(await stored(page)).toHaveLength(0);
+});
+
+test('two tabs send one score once', async ({ page, context, request }) => {
+  const { id, match, name } = await workspace(page, request, 'Outbox tabs');
+  const second = await context.newPage();
+  await second.goto(`/admin/t/${id}`);
+  await expect(second.getByRole('heading', { name })).toBeVisible();
+  await context.setOffline(true);
+  await quickScore(page, 15, 9);
+  await expect(unsent(second)).toBeVisible();
+  await context.setOffline(false);
+  await expect.poll(serverScore(request, id)).toEqual([15, 9]);
+  await expect(banner(page)).toHaveCount(0);
+  await expect(banner(second)).toHaveCount(0);
+  expect((await historyOf(request, id, match.id)).length).toBe(1);
+});
+
+test('on a phone the banner and the match row do not scroll sideways', async ({
+  page,
+  context,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await workspace(page, request, 'Outbox phone');
+  await context.setOffline(true);
+  await page.getByRole('button', { name: /^Record score:/ }).click();
+  await page.getByTestId('score-1').fill('15');
+  await page.getByRole('button', { name: 'Save score' }).click();
+  await expect(unsent(page)).toBeVisible();
+  await banner(page).getByRole('button', { name: 'Show' }).click();
+  await expect(banner(page).getByTestId('unsent-item')).toContainText('15-9');
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  await expectFooter(page);
+  // Editing the unsent score starts from it and replaces it.
+  await unsent(page).getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByTestId('score-1')).toHaveValue('15');
+  await page.getByTestId('score-1').fill('11');
+  await page.getByRole('button', { name: 'Save score' }).click();
+  await expect(unsent(page)).toContainText('11-13');
+  expect(await stored(page)).toHaveLength(1);
+});
+
+// ---- Players ------------------------------------------------------------------------------------
+
+interface Secret {
+  name: string;
+  passphrase: string;
+  token: string;
+}
+
+async function playersOf(request: APIRequestContext, name: string) {
+  const { id } = await createTournament(request, 'mex', `${name} ${stamp()}`);
+  await patchTvSettings(request, id, { allow_player_scoring: true });
+  const secrets = (
+    await (
+      await request.get(`/api/tournaments/${id}/player-secrets`, {
+        headers: await adminHeaders(request),
+      })
+    ).json()
+  ).players as Record<string, Secret>;
+  const match = await matchOf(request, id);
+  const playerId = match.team1_ids[0]!;
+  return { id, match, secrets, playerId, me: secrets[playerId]! };
+}
+
+/** Signs in to the Player Hub as the first player of the match and opens the event page. */
+async function eventPage(page: Page, request: APIRequestContext, name: string) {
+  const setup = await playersOf(request, name);
+  const created = await request.post('/api/player-profile', {
+    data: {
+      participant_passphrase: setup.me.passphrase,
+      name: setup.me.name,
+      email: `outbox-${stamp()}@example.com`,
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const session = await created.json();
+  const hubLoaded = page.waitForResponse(
+    (r) => /\/api\/player-profile\/space\?/.test(r.url()) && r.ok(),
+  );
+  await page.goto(`/player#token=${encodeURIComponent(session.access_token)}`);
+  await hubLoaded;
+  await page.goto(`/player/matches/tournament/${setup.id}`);
+  await expect(page.getByRole('button', { name: 'Enter score' })).toBeVisible();
+  return setup;
+}
+
+async function playerScore(page: Page, a: number, b: number) {
+  await page.getByRole('button', { name: 'Enter score' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Submit your score' });
+  await sheet.getByLabel(/^First side/).fill(String(a));
+  await sheet.getByLabel(/^Second side/).fill(String(b));
+  await sheet.getByRole('button', { name: 'Submit score' }).click();
+  await sheet.getByRole('button', { name: 'Send this score' }).click();
+  await expect(sheet).not.toBeVisible();
+}
+
+test('a player score entered offline on the event page is sent later', async ({
+  page,
+  context,
+  request,
+}) => {
+  const { id } = await eventPage(page, request, 'Outbox hub');
+  await context.setOffline(true);
+  await playerScore(page, 14, 10);
+  await expect(unsent(page)).toContainText('Not sent yet: 14-10');
+  await expect(page.getByRole('button', { name: 'Enter score' })).toHaveCount(0);
+  await context.setOffline(false);
+  await expect.poll(serverScore(request, id)).toEqual([14, 10]);
+  await expect(unsent(page)).toHaveCount(0);
+});
+
+test('the opponent was first: the player sees both scores and can confirm theirs', async ({
+  page,
+  context,
+  request,
+}) => {
+  const { id, match, secrets } = await eventPage(page, request, 'Outbox hub conflict');
+  await patchTvSettings(request, id, { score_confirmation: 'required' });
+  await context.setOffline(true);
+  await playerScore(page, 14, 10);
+  const auth = await request.post(`/api/tournaments/${id}/player-auth`, {
+    data: { passphrase: secrets[match.team2_ids[0]!]!.passphrase },
+  });
+  const opponent = await request.post(`/api/tournaments/${id}/mex/record`, {
+    headers: { Authorization: `Bearer ${(await auth.json()).access_token}` },
+    data: { match_id: match.id, score1: 9, score2: 15 },
+  });
+  expect(opponent.ok()).toBeTruthy();
+  await context.setOffline(false);
+  await expect(unsent(page)).toContainText('Recorded: 9-15');
+  await expect(unsent(page)).toContainText('Yours: 14-10');
+  await expect(unsent(page)).toContainText('Correct the recorded score if it is wrong.');
+  await expect(page.getByRole('button', { name: 'Confirm score' })).toBeVisible();
+  await unsent(page).getByRole('button', { name: 'Keep the recorded score' }).click();
+  await expect(unsent(page)).toHaveCount(0);
+  expect(await serverScore(request, id)()).toEqual([9, 15]);
+});
+
+test('an expired player login gets one fresh token and sends', async ({ page, request }) => {
+  const { id } = await eventPage(page, request, 'Outbox player expired');
+  let posts = 0;
+  await page.route(RECORD, (route) =>
+    ++posts === 1
+      ? route.fulfill({
+          status: 403,
+          json: { detail: 'You do not have permission to record this score' },
+        })
+      : route.continue(),
+  );
+  const fresh = page.waitForRequest((r) => r.url().includes(`/${id}/player-auth`));
+  await playerScore(page, 14, 10);
+  await fresh;
+  await expect.poll(serverScore(request, id)).toEqual([14, 10]);
+  expect(posts).toBe(2);
+  expect(await stored(page)).toHaveLength(0);
+});
+
+test('a waiting player score never travels with the organizer login', async ({
+  page,
+  context,
+  request,
+}) => {
+  const organizer = await workspace(page, request, 'Outbox both');
+  const adminToken = await page.evaluate(() => localStorage.getItem('padel-auth-token'));
+  const posts: { url: string; authorization: string }[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/mex/record'))
+      posts.push({ url: r.url(), authorization: r.headers()['authorization'] ?? '' });
+  });
+  await page.route(`**/api/tournaments/${organizer.id}/mex/record`, (route) => route.abort());
+  await quickScore(page, 15, 9);
+  await expect(unsent(page)).toBeVisible();
+
+  const { id } = await eventPage(page, request, 'Outbox both player');
+  posts.length = 0;
+  await context.setOffline(true);
+  await playerScore(page, 14, 10);
+  await context.setOffline(false);
+  await expect.poll(serverScore(request, id)).toEqual([14, 10]);
+  expect(posts.length).toBeGreaterThan(0);
+  for (const post of posts) {
+    expect(post.url).toContain(id);
+    expect(post.authorization).toMatch(/^Bearer /);
+    expect(post.authorization).not.toContain(adminToken!);
+  }
+  // The organizer's score still waits for an organizer page.
+  expect(await stored(page)).toHaveLength(1);
+});
+
+test('a player scores offline from the spectator screen', async ({ page, context, request }) => {
+  const { id, me } = await playersOf(request, 'Outbox TV');
+  await page.goto(`/tv/${id}?player_token=${encodeURIComponent(me.token)}`);
+  await expect(page.getByRole('button', { name: 'Enter score' })).toBeVisible();
+  await context.setOffline(true);
+  await playerScore(page, 14, 10);
+  await expect(unsent(page)).toContainText('14-10');
+  await expect(banner(page)).toBeVisible();
+  await context.setOffline(false);
+  await expect.poll(serverScore(request, id)).toEqual([14, 10]);
+  await expect(unsent(page)).toHaveCount(0);
+});
+
+test('a final score in between stays on the event page with the way out', async ({
+  page,
+  context,
+  request,
+}) => {
+  const { id, match } = await eventPage(page, request, 'Outbox hub final');
+  await context.setOffline(true);
+  await playerScore(page, 14, 10);
+  const organizer = await request.post(`/api/tournaments/${id}/mex/record`, {
+    headers: await adminHeaders(request),
+    data: { match_id: match.id, score1: 9, score2: 15 },
+  });
+  expect(organizer.ok()).toBeTruthy();
+  await context.setOffline(false);
+  await expect(unsent(page)).toContainText('Recorded: 9-15');
+  await expect(unsent(page)).toContainText('Ask the organizer to change it.');
+  await unsent(page).getByRole('button', { name: 'Keep the recorded score' }).click();
+  await expect(unsent(page)).toHaveCount(0);
+  expect(await serverScore(request, id)()).toEqual([9, 15]);
+});
+
+test('a Wi-Fi login page is not taken for success', async ({ page, request }) => {
+  const { id } = await workspace(page, request, 'Outbox captive');
+  await page.route(RECORD, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<html>Sign in</html>' }),
+  );
+  await quickScore(page, 15, 9);
+  await expect(unsent(page)).toContainText('Not sent yet: 15-9');
+  await page.unroute(RECORD);
+  await unsent(page).getByRole('button', { name: 'Send now' }).click();
+  await expect.poll(serverScore(request, id)).toEqual([15, 9]);
+});

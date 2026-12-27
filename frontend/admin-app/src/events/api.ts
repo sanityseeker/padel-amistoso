@@ -1,5 +1,6 @@
 import { ApiError } from '../api';
 import type { EventDetails } from '../eventTime';
+import { request } from '../network';
 
 export interface PublicEvent extends EventDetails {
   max_players?: number | null;
@@ -26,7 +27,11 @@ export interface PublicEvent extends EventDetails {
 export async function publicApi<T>(path: string, signal?: AbortSignal): Promise<T> {
   // Revalidate even inside the endpoint's short HTTP cache window, otherwise
   // an SSE-triggered refresh can keep showing the previous visibility/state.
-  const response = await fetch(`/api${path}`, { signal, credentials: 'omit', cache: 'no-cache' });
+  const response = await request(`/api${path}`, {
+    signal,
+    credentials: 'omit',
+    cache: 'no-cache',
+  });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError(

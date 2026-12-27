@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS tournaments (
     starts_at        TEXT,
     ends_at          TEXT,
     timezone         TEXT,
-    location         TEXT
+    location         TEXT,
+    round_timer      TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tournaments_alias
@@ -867,6 +868,10 @@ def init_db() -> None:
         # notes routes, never by the save_tournament upsert.
         if "admin_notes" not in cols:
             conn.execute("ALTER TABLE tournaments ADD COLUMN admin_notes TEXT")
+        # Migrate: round countdown (JSON). Written only by the timer routes, never
+        # by the save_tournament upsert.
+        if "round_timer" not in cols:
+            conn.execute("ALTER TABLE tournaments ADD COLUMN round_timer TEXT")
         # Migrate: organizer announcements (JSON list), written by the save_tournament upsert.
         if "announcements" not in cols:
             conn.execute("ALTER TABLE tournaments ADD COLUMN announcements TEXT")

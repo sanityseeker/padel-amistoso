@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Any, Literal, get_args
 
 from email_validator import EmailNotValidError, validate_email as _validate_email
@@ -661,7 +662,22 @@ class SetSeasonRequest(BaseModel):
     season_id: str | None = Field(default=None, max_length=64)
 
 
-class RecordScoreRequest(BaseModel):
+class ExpectedMatchState(BaseModel):
+    """The match as the sender's screen showed it when the score was entered."""
+
+    activity_at: float | None = None  # Match.last_activity_at
+    team1_ids: list[str] = Field(max_length=8)
+    team2_ids: list[str] = Field(max_length=8)
+
+
+class ScoreSubmission(BaseModel):
+    """Optional fields for safe retries; old clients send neither."""
+
+    submission_id: str | None = Field(default=None, min_length=8, max_length=64)
+    expected: ExpectedMatchState | None = None
+
+
+class RecordScoreRequest(ScoreSubmission):
     match_id: str
     score1: int = Field(ge=0)
     score2: int = Field(ge=0)
@@ -692,7 +708,7 @@ def validate_set_scores(v: list[list[int]]) -> list[list[int]]:
     return v
 
 
-class RecordTennisScoreRequest(BaseModel):
+class RecordTennisScoreRequest(ScoreSubmission):
     """Record a match result using tennis-style set scores."""
 
     match_id: str
@@ -2017,3 +2033,38 @@ class UndoWithdrawalResponse(BaseModel):
     ok: bool = True
     phase: str
     elo_recalculated: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Round timer
+# ---------------------------------------------------------------------------
+
+
+class RoundTimer(BaseModel):
+    """Stored countdown of one round (``tournaments.round_timer``)."""
+
+    minutes: int
+    round_key: str
+    ends_at: float | None = None  # running (server clock)
+    remaining_seconds: float | None = None  # paused
+
+
+class RoundTimerAction(StrEnum):
+    START = "start"
+    PAUSE = "pause"
+    RESET = "reset"
+    OFF = "off"
+
+
+class RoundTimerRequest(BaseModel):
+    action: RoundTimerAction
+    minutes: int | None = Field(default=None, ge=1, le=180)
+
+
+class RoundTimerResponse(BaseModel):
+    """What the screens show. Time is sent as seconds left, never as a time of day."""
+
+    available: bool
+    state: Literal["off", "ready", "running", "paused", "finished"]
+    minutes: int | None = None
+    remaining_seconds: float | None = None

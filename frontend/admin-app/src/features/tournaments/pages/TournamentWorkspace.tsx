@@ -30,6 +30,7 @@ import {
   IconCheck,
   IconSettings,
   IconActivity,
+  IconClock,
   IconLayoutSidebarRightCollapse,
   IconLayoutSidebarRightExpand,
 } from '@tabler/icons-react';
@@ -72,6 +73,13 @@ import {
   type ScorePayload,
 } from '../../../admin/tournament/scoring';
 import { useRecordScore, useReviewActions } from '../../../admin/tournament/useScoreActions';
+import { useOutboxItems } from '../../outbox/useOutbox';
+import {
+  lastMinutes,
+  RoundTimerPanel,
+  useRoundTimerAction,
+} from '../../roundtimer/RoundTimerPanel';
+import { timerPossible, useRoundTimer } from '../../roundtimer/useRoundTimer';
 import type { LeagueRound, Match } from '../../../types';
 import {
   CloseRoundDialog,
@@ -128,13 +136,17 @@ interface MatchScope {
   roundKey: (m: Match) => string;
   group?: string;
   groupOf: Map<string, string>;
+  /** Matches whose unsent score needs a decision: listed under "To play" whatever their status. */
+  stuck?: ReadonlySet<string>;
 }
 
 const visibleMatches = (matches: Match[], scope: MatchScope) =>
   matches.filter(
     (m) =>
       (scope.filter === 'all' ||
-        (scope.filter === 'completed' ? m.status === 'completed' : m.status !== 'completed')) &&
+        (scope.filter === 'completed'
+          ? m.status === 'completed'
+          : m.status !== 'completed' || !!scope.stuck?.has(m.id))) &&
       (!scope.round || scope.round === 'all' || scope.roundKey(m) === scope.round) &&
       (!scope.group || scope.groupOf.get(m.id) === scope.group),
   );
@@ -243,6 +255,14 @@ function Workspace({ id }: { id: string }) {
   const filterRef = useRef<HTMLDivElement | null>(null);
   const standingsRef = useRef<HTMLDivElement | null>(null);
   const record = useRecordScore(id, page?.ctx ?? 'mex');
+  const unsent = useOutboxItems('admin');
+  const roundTimer = useRoundTimer(
+    id,
+    canEdit && timerPossible(page?.status, !!page?.tournament?.league),
+  );
+  const setRoundTimer = useRoundTimerAction(id);
+  // "Next to score" passes over matches whose score waits to be sent.
+  const hasUnsent = (matchId: string) => unsent.some((i) => i.tid === id && i.matchId === matchId);
   const saved = useRef(false);
   const closeEditor = (matchId: string) => {
     const afterSave = saved.current;
@@ -491,7 +511,10 @@ function Workspace({ id }: { id: string }) {
     loaded?.groupStage && groupNames.includes(view.state.group ?? '')
       ? view.state.group
       : undefined;
-  const scope: MatchScope = { filter, round, roundKey, group, groupOf };
+  const stuck = new Set(
+    unsent.filter((i) => i.tid === id && i.state !== 'pending').map((i) => i.matchId),
+  );
+  const scope: MatchScope = { filter, round, roundKey, group, groupOf, stuck };
   const visibleIds = (loaded ? visibleMatches(loadedMatches, scope) : []).map((m) => m.id);
   const scoreMatch = (matchId: string | undefined) => {
     if (!matchId || !canEdit) return;
@@ -515,7 +538,7 @@ function Workspace({ id }: { id: string }) {
       scoreNext: () => {
         setTab(firstView);
         setFilter('pending');
-        scoreMatch(loadedPending[0]?.id);
+        scoreMatch(loadedPending.find((m) => !hasUnsent(m.id))?.id);
       },
       scoreSelected: () => scoreMatch(selectedId ?? visibleIds[0]),
       moveSelection: (delta) => {
@@ -571,7 +594,8 @@ function Workspace({ id }: { id: string }) {
   }, [showStandingsPane, tab]);
 
   if (query.isPending) return <Loading />;
-  if (query.error && !missing)
+  // A failed refetch keeps the page: the data on screen is still usable.
+  if (query.error && !missing && !query.data)
     return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   if (!tournament || !query.data)
     return (
@@ -678,6 +702,16 @@ function Workspace({ id }: { id: string }) {
       onClick: () => itemActions.close(itemRef),
     },
   ];
+  if (roundTimer?.state === 'off')
+    menu.push({
+      key: 'round-timer',
+      label: tx('Round timer'),
+      icon: <IconClock size={16} />,
+      onClick: () => {
+        setTab(firstView);
+        setRoundTimer.mutate({ action: 'reset', minutes: lastMinutes() });
+      },
+    });
   if (canEdit && prefix === 'mex' && status.phase === 'mexicano') {
     if (status.mexicano_ended)
       menu.push(
@@ -829,6 +863,7 @@ function Workspace({ id }: { id: string }) {
         m.team1.length &&
         m.team2.length &&
         !m.walkover &&
+        !hasUnsent(m.id) &&
         !scoreLock?.(m),
     );
     const at = matches.findIndex((m) => m.id === currentId);
@@ -1007,6 +1042,7 @@ function Workspace({ id }: { id: string }) {
           )}
         </>,
       )}
+      {roundTimer && roundTimer.state !== 'off' && <RoundTimerPanel tid={id} timer={roundTimer} />}
       {loaded?.groupStage && groupNames.length > 1 && (
         <ScrollArea type="never" scrollbars="x">
           <SegmentedControl
@@ -1062,6 +1098,7 @@ function Workspace({ id }: { id: string }) {
         <EmptyState title={emptyTitle.title}>{emptyTitle.text}</EmptyState>
       ) : (
         <MatchList
+          tid={id}
           matches={visible}
           ctx={ctx}
           courts={status.assign_courts !== false}
@@ -1086,9 +1123,9 @@ function Workspace({ id }: { id: string }) {
               purpose="record"
               canClear={canClear}
               onClose={() => closeEditor(m.id)}
-              onSubmit={(payload) => {
+              onSubmit={(payload, expected) => {
                 saved.current = true;
-                void record.mutate({ match: m, payload });
+                void record.mutate({ match: m, payload, expected });
               }}
             />
           )}
@@ -1373,7 +1410,7 @@ function Workspace({ id }: { id: string }) {
                 }
               : undefined
           }
-          onSubmit={(payload) =>
+          onSubmit={(payload, expected) =>
             editing.purpose === 'resolve'
               ? review.resolve(
                   editingMatch,
@@ -1381,7 +1418,7 @@ function Workspace({ id }: { id: string }) {
                     ? { chosen: 'custom', sets: payload.sets }
                     : { chosen: 'custom', score1: payload.score[0], score2: payload.score[1] },
                 )
-              : void record.mutate({ match: editingMatch, payload })
+              : void record.mutate({ match: editingMatch, payload, expected })
           }
         />
       )}

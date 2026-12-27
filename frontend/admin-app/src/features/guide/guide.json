@@ -269,9 +269,9 @@
           },
           "shot": "p-score",
           "note": {
-            "en": "In a Mexicano, the two numbers together must be the total, for example 24.",
-            "es": "En un Mexicano, los dos números juntos deben dar el total, por ejemplo 24.",
-            "ru": "В Mexicano два числа в сумме должны дать итог, например 24."
+            "en": "In a Mexicano, the two numbers together must be the total, for example 24. No connection? The score stays on this phone and is sent later.",
+            "es": "En un Mexicano, los dos números juntos deben dar el total, por ejemplo 24. ¿Sin conexión? El resultado queda en este teléfono y se envía más tarde.",
+            "ru": "В Mexicano два числа в сумме должны дать итог, например 24. Нет связи? Счёт останется на телефоне и отправится позже."
           }
         }
       ],
@@ -990,7 +990,12 @@
             "es": "Anota el resultado de cada partido. Después toca [[Save]].",
             "ru": "Введите счёт каждого матча. Затем нажмите [[Save]]."
           },
-          "shot": "o-matches"
+          "shot": "o-matches",
+          "note": {
+            "en": "For rounds on time, open [[Round timer]] in the workspace menu.",
+            "es": "Para rondas con tiempo, abre [[Round timer]] en el menú.",
+            "ru": "Если раунды идут на время, откройте [[Round timer]] в меню."
+          }
         },
         {
           "text": {

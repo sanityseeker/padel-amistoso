@@ -154,3 +154,36 @@ def test_wide_table_scrollers_have_a_phone_branch() -> None:
         if any(w > 360 for w in widths) and "(max-width: 767px)" not in source:
             offenders.append(str(path.relative_to(SRC)))
     assert offenders == []
+
+
+def test_outbox_holds_no_token_and_keeps_the_two_sessions_apart() -> None:
+    folder = SRC / "features" / "outbox"
+    sources = {path.name: path.read_text() for path in folder.iterdir()}
+    assert {"store.ts", "send.ts", "adminSend.ts", "playerSend.ts"} <= set(sources)
+    for name, source in sources.items():
+        assert "padel-auth-token" not in source, name
+        assert "TOKEN_KEY" not in source, name
+        if name != "adminSend.ts":
+            # Only the organizer sender may use the organizer's client.
+            assert not re.search(r"import \{[^}]*\b(api|write|upload)\b[^}]*\} from '\.\./\.\./api'", source), name
+    assert "playerApi" not in sources["adminSend.ts"]
+    # A stored item carries no credential of either kind.
+    item = sources["store.ts"].split("export interface OutboxItem")[1].split("}")[0]
+    assert not re.search(r"token|jwt|passphrase|password", item, re.I)
+
+
+def test_outbox_conflict_texts_match_the_server_and_the_catalogs() -> None:
+    import json
+
+    source = (SRC / "features" / "outbox" / "send.ts").read_text()
+    helpers = (SRC.parents[2] / "backend" / "api" / "helpers.py").read_text()
+    texts = [
+        "The match changed before this score was sent",
+        "A score was already submitted for this match",
+        "A score for this match is awaiting organiser review",
+    ]
+    for text in texts:
+        assert f"'{text}'" in source
+        assert f'"{text}"' in helpers
+        for locale in ("es", "ru"):
+            assert text in json.loads((SRC / "locales" / f"{locale}.json").read_text())

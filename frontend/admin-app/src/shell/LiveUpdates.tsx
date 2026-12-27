@@ -26,6 +26,9 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     let timer: number | undefined;
     let stopped = false;
     const refresh = (data?: unknown) => {
+      // First, so the TV gets a start or pause in every refresh mode.
+      if (followed)
+        void client.invalidateQueries({ queryKey: ['public', 'round-timer', followed] });
       if (!tid && !playerTid && followed) {
         let version: unknown = null;
         try {

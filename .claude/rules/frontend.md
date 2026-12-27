@@ -125,6 +125,17 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
 - Player League calls ("I can't play", my-availability) go through `leaguePlayerApi` in
   `player/api.ts` with the tournament player token, never the admin token.
 
+## Score outbox (`features/outbox`)
+
+- First entries and organizer edits through the `record*` endpoints are stored in localStorage
+  (`amistoso-score-outbox:<role>:<tid>:<matchId>`, never a token) before the request and sent later.
+  Corrections, accept, escalate, resolve, clear, Undo, format changes and rounds are not queued: they
+  use `networkMode: 'always'` and fail with `NetworkError` (`network.ts`).
+- `OutboxHost` picks the role by path: `/admin` organizer (`adminSend.ts`, the only file that may use
+  `api()`), `/player` and `/tv/` player (`playerSend.ts`, tournament tokens only). Other pages send nothing.
+- A failed refetch must not replace a loaded page, and only a 401/403 from `/auth/me` drops the organizer
+  login.
+
 ## Sessions and API clients
 
 - `auth.tsx` (admin session, `padel-auth-*` keys, demo start) and `player/session.tsx` (Hub

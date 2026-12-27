@@ -220,6 +220,8 @@ The app gives each player a unique **passphrase** (for example, `brave-little-ti
 - **Confirmation of player scores**: select how the app processes scores from players:
   - **Immediate**: the app applies the score immediately.
   - **Required**: the score stays pending until the opponent team does one of these actions: it accepts the score, it sends a correction, or it sends the score to the organizer.
+- **Scores without a connection**: a score that cannot be sent stays on the device and the app sends it later, while a page of the app is open. The match and a banner show it until the server has it. If someone recorded another score in the meantime, nothing is overwritten: you see both and choose **Use my score** or **Keep the recorded score**. Corrections, confirmations, disputes, clearing and new rounds are not stored: they need a connection. A page must have loaded online first.
+- **Round timer**: for rounds played on time (session Mexicano and the group stage). Open **Round timer** in the workspace menu, set the minutes, then start, pause or reset. The TV view and the players' event page show the same countdown. It shows time only: no sound, and it never changes scores or rounds. A new round shows the full time again, not started.
 - **Match comments**: add a short note to a match (for example, "Moved to Court 2"). The public screen shows the note.
 - **Announcement banner**: show a message to all players on the public screen and on their Player Hub event page.
 - **Announcements**: post short Markdown messages during play from the tournament's **Announcements** tab (up to 1000 characters each; the app keeps the 20 newest, pinned ones are kept first). They show on each player's Player Hub event page and on the TV screen, newest first with the posting time, and update live. Pin a post to keep it on top, or delete it. With **Notify players** (on by default), players who turned notifications on get a push notification that opens their event page. The Hub card shows an *Announcement* badge, marked *New announcement* until the player opens the event page or marks it as seen.
@@ -259,6 +261,8 @@ Each tournament has a public TV view at `/tv/<id>`, or at a custom alias, for ex
 - The confirmation mode of player scores.
 
 Until the start time, the TV page also shows the date and place of the tournament.
+
+A [round timer](#during-the-tournament) that the organizer set shows above the sections in large digits. It updates live in every refresh mode.
 
 ### Exporting results
 
@@ -301,6 +305,8 @@ Players can enter the scores of their own matches without an admin account:
 1. On the public view, click **Login**. Enter your passphrase, or scan the QR code from the organizer.
 2. After you log in, a "Record Score" form shows on your pending matches.
 3. If score confirmation is **Required**, the opponent team examines the score. The team can accept it, send a correction, or send it to the organizer for a decision.
+
+With no connection, the score stays on the phone and is sent later, while a page of the app is open (on iPhone, open the app again). If the other team or the organizer recorded a score first, the player sees both and nothing is overwritten.
 
 The organizer can disable self-scoring at any time in Tournament settings → Scoring → Player scoring.
 
@@ -710,6 +716,18 @@ The app calculates the match counts and the current ratings from the ELO log of 
 ### Authentication & API
 
 All actions that change tournaments need authentication. Examples are: create a tournament, record a score, and start the next round. Read-only endpoints are public. Examples are: view a tournament, and get the standings.
+
+#### Safe retries of scores
+
+The score endpoints (`.../gp/record-*`, `.../mex/record*`, `.../po/record*`) accept two optional fields:
+
+- `submission_id` (8 to 64 characters): the same sender can send the request again. A score that is already recorded answers `{"ok": true, "replayed": true}` and changes nothing.
+- `expected` (`activity_at`, `team1_ids`, `team2_ids`): the match as the sender saw it (`last_activity_at` and the team ids). If the match changed, the answer is `409` and nothing is written.
+
+#### Round timer endpoints
+
+- `GET /api/tournaments/{id}/round-timer` (public): `available`, `state` (`off`, `ready`, `running`, `paused`, `finished`), `minutes`, `remaining_seconds`.
+- `POST /api/tournaments/{id}/round-timer` (editors): `{"action": "start" | "pause" | "reset" | "off", "minutes": 1-180}`.
 
 #### Default credentials
 
