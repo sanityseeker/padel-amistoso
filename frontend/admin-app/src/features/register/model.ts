@@ -19,7 +19,19 @@ export interface PaymentInfo {
   concept: string;
   reference?: string | null;
 }
+export interface PartnerChoice {
+  name: string;
+  status: 'pending' | 'confirmed' | 'declined' | 'left';
+  registered: boolean;
+}
+/** A player's own partner choice and the requests waiting for them. */
+export interface PartnerState {
+  partner: PartnerChoice | null;
+  requests: { player_id: string; player_name: string }[];
+}
 export interface PublicLobby extends EventDetails {
+  partner_signup?: boolean;
+  archived?: boolean;
   /** Player limit; `null` = no limit. */
   max_players?: number | null;
   full?: boolean;
@@ -59,6 +71,8 @@ export interface Entry {
   token: string | null;
   answers: Record<string, string>;
   payment: PaymentInfo | null;
+  /** `null` when the lobby has partner sign-up off. */
+  partner?: PartnerState | null;
   profile_linked?: boolean;
   passphrase_differs_from_profile?: boolean;
 }

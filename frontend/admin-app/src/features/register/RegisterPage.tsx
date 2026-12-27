@@ -35,6 +35,7 @@ import {
   QuestionField,
   ReturningPlayer,
 } from './Parts';
+import { PartnerCard, PartnerInput, usePartnerState } from './PartnerCard';
 import {
   call,
   clearHub,
@@ -119,6 +120,7 @@ function SignUp({
   const [name, setName] = useState(own?.name ?? '');
   const [email, setEmail] = useState(own?.email ?? '');
   const [code, setCode] = useState('');
+  const [partner, setPartner] = useState('');
   const [values, setValues] = useState<Record<string, Answer>>(() =>
     Object.fromEntries(
       questions.map((q) => [
@@ -146,6 +148,7 @@ function SignUp({
     const body: Record<string, unknown> = { player_name: name.trim(), lang: currentLanguage() };
     if (typed && mode !== 'disabled') body.email = typed;
     if (lobby.join_code_required) body.join_code = code.trim();
+    if (lobby.partner_signup && partner.trim()) body.partner_name = partner.trim();
     if (Object.keys(collected.answers).length) body.answers = collected.answers;
     // A signed-in Player Hub profile is linked to the new entry.
     if (profilePassphrase && !another) body.profile_passphrase = profilePassphrase;
@@ -247,6 +250,15 @@ function SignUp({
                 onChange={(e) => setEmail(e.currentTarget.value)}
               />
             )}
+            {lobby.partner_signup && (
+              <PartnerInput
+                label={tx('Partner (optional)')}
+                description={tx('Your partner must confirm.')}
+                value={partner}
+                onChange={setPartner}
+                names={(lobby.registrants ?? []).map((p) => p.player_name)}
+              />
+            )}
             {lobby.join_code_required && (
               <TextInput
                 label={tx('Join code')}
@@ -310,6 +322,8 @@ function EntryView({
 }) {
   useLocale();
   const questions = lobby.questions ?? [];
+  const partner = usePartnerState(rid, lobby, entry).data;
+  const paired = !!lobby.partner_signup && partner?.partner?.status === 'confirmed';
   const canManage = !!entry.passphrase && lobby.open;
   // An entry under the profile's name is most likely this person's own, not yet linked: the name is taken.
   const hubName = hub.profile?.name?.trim() ?? '';
@@ -477,6 +491,9 @@ function EntryView({
           </Text>
         </Stack>
       </Paper>
+      {lobby.partner_signup && partner && (
+        <PartnerCard rid={rid} lobby={lobby} entry={entry} state={partner} />
+      )}
       <NextSteps lobby={lobby} entry={entry} signedIn={!!hub.jwt} />
       {entry.token && (
         <QrSheet
@@ -528,7 +545,12 @@ function EntryView({
           <ConfirmAction
             opened={confirming}
             title={tx('Withdraw')}
-            description={tx('Withdraw from this lobby? Your spot will be released.')}
+            description={
+              <>
+                {tx('Withdraw from this lobby? Your spot will be released.')}
+                {paired && ` ${tx('Your partner stays signed up.')}`}
+              </>
+            }
             confirmLabel={tx('Yes, withdraw')}
             cancelLabel={tx('Keep my spot')}
             color="red"
@@ -824,6 +846,7 @@ function Register({ slug }: { slug: string }) {
         token: d.token ?? null,
         answers: d.answers || {},
         payment: d.payment ?? null,
+        partner: d.partner ?? null,
         profile_linked: d.profile_linked,
         passphrase_differs_from_profile: d.passphrase_differs_from_profile,
       });
