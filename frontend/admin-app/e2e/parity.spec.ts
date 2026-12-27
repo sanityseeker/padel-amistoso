@@ -797,7 +797,7 @@ test('the main site offers the demo sandbox when a demo site is configured', asy
 });
 
 test.describe('demo sandbox restrictions', () => {
-  test.use({ baseURL: 'http://127.0.0.1:8012' });
+  test.use({ baseURL: `http://127.0.0.1:${Number(process.env.AMISTOSO_E2E_PORT ?? 8011) + 1}` });
 
   test('the new-event form greys out what a sandbox cannot use', async ({ page }) => {
     await page.goto('/admin');

@@ -439,7 +439,7 @@ test('Info: the guide is public and draws a bracket schema', async ({ browser })
 });
 
 test.describe('demo instance', () => {
-  test.use({ baseURL: 'http://127.0.0.1:8012' });
+  test.use({ baseURL: `http://127.0.0.1:${Number(process.env.AMISTOSO_E2E_PORT ?? 8011) + 1}` });
 
   test('one click starts a sandbox and shows its passphrase once', async ({ page }) => {
     await page.goto('/admin');
