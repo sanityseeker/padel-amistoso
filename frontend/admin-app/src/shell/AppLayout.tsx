@@ -6,6 +6,7 @@ import { ChangePasswordModal } from '../admin/account/ChangePasswordModal';
 import { preloadSection } from '../app/routes';
 import { Loading } from '../components';
 import { useAuth } from '../auth';
+import { OutboxHost } from '../features/outbox/OutboxHost';
 import { useLocale } from '../i18n';
 import { TopBarTitleContext } from '../ui/PageHeader';
 import { usePageTitle, useRouteTitle } from './pageTitle';
@@ -151,6 +152,7 @@ function Layout() {
               paddingRight: showAside ? undefined : SAFE_RIGHT,
             }}
           >
+            <OutboxHost />
             <ErrorBoundary resetKey={pathname}>
               <Suspense fallback={<Loading testId="route-loading" />}>
                 <Outlet />

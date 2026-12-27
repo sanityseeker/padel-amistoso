@@ -3,8 +3,12 @@ import { notifications } from '@mantine/notifications';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { t as tx } from '../../i18n';
 import { write } from '../../api';
+import { useAuth } from '../../auth';
+import { expectedOf, submitScore } from '../../features/outbox/send';
+import type { Expected } from '../../features/outbox/store';
 import type { Match, ResolveDisputeBody, SetMatchFormatBody } from '../../types';
 import {
+  allMatches,
   mapMatches,
   optimisticMatch,
   recordRequest,
@@ -32,14 +36,36 @@ const fail = (error: Error) =>
 export function useRecordScore(tid: string, ctx: Ctx) {
   const client = useQueryClient();
   const refresh = useRefresh(tid);
+  const { username } = useAuth();
   const key = ['admin', 'tournament', tid];
   const send = (matchId: string, payload: ScorePayload) => {
     const { path, body } = recordRequest(tid, ctx, matchId, payload);
     return write(path, body);
   };
   return useMutation({
-    mutationFn: ({ match, payload }: { match: Match; payload: ScorePayload }) =>
-      send(match.id, payload),
+    // Without a connection the score goes to the outbox at once instead of waiting.
+    networkMode: 'always',
+    mutationFn: ({
+      match,
+      payload,
+      expected = expectedOf(match),
+    }: {
+      match: Match;
+      payload: ScorePayload;
+      /** The match as the form showed it when it opened. */
+      expected?: Expected;
+    }) =>
+      submitScore({
+        role: 'admin',
+        actor: username,
+        tid,
+        matchId: match.id,
+        names: [match.team1.join(' & '), match.team2.join(' & ')],
+        ...recordRequest(tid, ctx, match.id, payload),
+        payload,
+        decider: match.effective_decider ?? 'full_set',
+        expected,
+      }),
     onMutate: async ({ match, payload }) => {
       await client.cancelQueries({ queryKey: key });
       const previous = client.getQueryData<TournamentPageData>(key);
@@ -59,7 +85,28 @@ export function useRecordScore(tid: string, ctx: Ctx) {
       if (context?.previous) client.setQueryData(key, context.previous);
       fail(error);
     },
-    onSuccess: (_data, { match, payload }) => {
+    onSuccess: ({ outcome }, { match, payload }, context) => {
+      if (outcome !== 'sent') {
+        // Only this match goes back: other saves stay, and offline nothing would repair them.
+        const old = context.previous && allMatches(context.previous.data);
+        const original = old?.find((m) => m.id === match.id) ?? match;
+        client.setQueryData<TournamentPageData>(key, (page) =>
+          page
+            ? {
+                ...page,
+                data: mapMatches(page.data, (m) => (m.id === match.id ? original : m)),
+              }
+            : page,
+        );
+        if (outcome === 'queued')
+          notifications.show({
+            color: 'gray',
+            message: tx(
+              'No connection. The score is kept on this device and is sent when the connection returns.',
+            ),
+          });
+        return;
+      }
       const before = scorePayloadOf(match.score, match.sets);
       const hadScore = match.status === 'completed' && !!before;
       // Unique per save: Mantine ignores show() for an id that is still on screen.
@@ -103,6 +150,7 @@ export function useReviewActions(tid: string) {
   const refresh = useRefresh(tid);
   const base = `/tournaments/${tid}/matches`;
   const run = useMutation({
+    networkMode: 'always',
     mutationFn: ({ path, body }: { path: string; body?: unknown }) => write(path, body),
     onSuccess: () => notifications.show({ message: tx('Done'), color: 'green' }),
     onError: fail,
@@ -126,6 +174,7 @@ export function useReviewActions(tid: string) {
 export function useSetFormat(tid: string) {
   const refresh = useRefresh(tid);
   return useMutation({
+    networkMode: 'always',
     mutationFn: ({ match, body }: { match: Match; body: SetMatchFormatBody }) =>
       write(`/tournaments/${tid}/matches/${match.id}/format`, body, 'PATCH'),
     onSuccess: () => notifications.show({ message: tx('Match format updated'), color: 'green' }),

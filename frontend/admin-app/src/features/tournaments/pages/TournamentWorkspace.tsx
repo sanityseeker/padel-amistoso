@@ -70,6 +70,7 @@ import {
   type ScorePayload,
 } from '../../../admin/tournament/scoring';
 import { useRecordScore, useReviewActions } from '../../../admin/tournament/useScoreActions';
+import { useOutboxItems } from '../../outbox/useOutbox';
 import type { LeagueRound, Match } from '../../../types';
 import {
   CloseRoundDialog,
@@ -240,6 +241,9 @@ function Workspace({ id }: { id: string }) {
   const filterRef = useRef<HTMLDivElement | null>(null);
   const standingsRef = useRef<HTMLDivElement | null>(null);
   const record = useRecordScore(id, page?.ctx ?? 'mex');
+  const unsent = useOutboxItems('admin');
+  // "Next to score" passes over matches whose score waits to be sent.
+  const hasUnsent = (matchId: string) => unsent.some((i) => i.tid === id && i.matchId === matchId);
   const saved = useRef(false);
   const closeEditor = (matchId: string) => {
     const afterSave = saved.current;
@@ -512,7 +516,7 @@ function Workspace({ id }: { id: string }) {
       scoreNext: () => {
         setTab(firstView);
         setFilter('pending');
-        scoreMatch(loadedPending[0]?.id);
+        scoreMatch(loadedPending.find((m) => !hasUnsent(m.id))?.id);
       },
       scoreSelected: () => scoreMatch(selectedId ?? visibleIds[0]),
       moveSelection: (delta) => {
@@ -568,7 +572,8 @@ function Workspace({ id }: { id: string }) {
   }, [showStandingsPane, tab]);
 
   if (query.isPending) return <Loading />;
-  if (query.error && !missing)
+  // A failed refetch keeps the page: the data on screen is still usable.
+  if (query.error && !missing && !query.data)
     return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   if (!tournament || !query.data)
     return (
@@ -813,6 +818,7 @@ function Workspace({ id }: { id: string }) {
         m.team1.length &&
         m.team2.length &&
         !m.walkover &&
+        !hasUnsent(m.id) &&
         !scoreLock?.(m),
     );
     const at = matches.findIndex((m) => m.id === currentId);
@@ -1046,6 +1052,7 @@ function Workspace({ id }: { id: string }) {
         <EmptyState title={emptyTitle.title}>{emptyTitle.text}</EmptyState>
       ) : (
         <MatchList
+          tid={id}
           matches={visible}
           ctx={ctx}
           courts={status.assign_courts !== false}
@@ -1070,9 +1077,9 @@ function Workspace({ id }: { id: string }) {
               purpose="record"
               canClear={canClear}
               onClose={() => closeEditor(m.id)}
-              onSubmit={(payload) => {
+              onSubmit={(payload, expected) => {
                 saved.current = true;
-                void record.mutate({ match: m, payload });
+                void record.mutate({ match: m, payload, expected });
               }}
             />
           )}
@@ -1357,7 +1364,7 @@ function Workspace({ id }: { id: string }) {
                 }
               : undefined
           }
-          onSubmit={(payload) =>
+          onSubmit={(payload, expected) =>
             editing.purpose === 'resolve'
               ? review.resolve(
                   editingMatch,
@@ -1365,7 +1372,7 @@ function Workspace({ id }: { id: string }) {
                     ? { chosen: 'custom', sets: payload.sets }
                     : { chosen: 'custom', score1: payload.score[0], score2: payload.score[1] },
                 )
-              : void record.mutate({ match: editingMatch, payload })
+              : void record.mutate({ match: editingMatch, payload, expected })
           }
         />
       )}

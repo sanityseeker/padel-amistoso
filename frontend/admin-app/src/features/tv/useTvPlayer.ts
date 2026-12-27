@@ -33,10 +33,13 @@ export interface Opponent {
   round_number: number;
 }
 
+/** Fired on `window` after a sign-in on the TV page. */
+export const TV_SESSION_EVENT = 'amistoso:tv-session';
+
 const sessionKey = (tid: string) => `padel-player-${tid}`;
 const quietKey = (tid: string) => `padel-tv-no-autologin-${tid}`;
 
-function readSession(tid: string): TvSession | null {
+export function readTvSession(tid: string): TvSession | null {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(sessionKey(tid));
@@ -99,7 +102,7 @@ const quiet = (tid: string, on?: boolean): boolean => {
 };
 
 /** True when a JWT's `exp` is still ahead (an unverified read, only used to skip a doomed request). */
-function jwtStillValid(token: string): boolean {
+export function jwtStillValid(token: string): boolean {
   try {
     const part = token.split('.')[1] || '';
     const b64 =
@@ -159,6 +162,7 @@ export function useTvPlayer(tid: string | undefined, allowed: boolean | undefine
       writeSession(id, next);
       quiet(id, false);
       setSession(next);
+      window.dispatchEvent(new Event(TV_SESSION_EVENT));
       return next;
     },
     [setSession],
@@ -195,7 +199,7 @@ export function useTvPlayer(tid: string | undefined, allowed: boolean | undefine
     }
     if (started.current === tid) return;
     started.current = tid;
-    const stored = readSession(tid);
+    const stored = readTvSession(tid);
     setSession(stored);
     const link = params.get('player_token');
     if (link) {
