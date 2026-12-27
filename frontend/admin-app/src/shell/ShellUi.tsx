@@ -11,6 +11,8 @@ interface ShellUi {
   setShortcutsOpen: (open: boolean) => void;
   passwordOpen: boolean;
   setPasswordOpen: (open: boolean) => void;
+  alertsOpen: boolean;
+  setAlertsOpen: (open: boolean) => void;
   install: Install;
 }
 
@@ -23,6 +25,7 @@ export function ShellUiProvider({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const install = useInstall();
   return (
     <Context.Provider
@@ -35,6 +38,8 @@ export function ShellUiProvider({ children }: { children: ReactNode }) {
         setShortcutsOpen,
         passwordOpen,
         setPasswordOpen,
+        alertsOpen,
+        setAlertsOpen,
         install,
       }}
     >

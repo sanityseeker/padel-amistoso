@@ -6,9 +6,11 @@ import { ChangePasswordModal } from '../admin/account/ChangePasswordModal';
 import { preloadSection } from '../app/routes';
 import { Loading } from '../components';
 import { useAuth } from '../auth';
-import { useLocale } from '../i18n';
+import { currentLanguage, useLocale } from '../i18n';
 import { TopBarTitleContext } from '../ui/PageHeader';
 import { usePageTitle, useRouteTitle } from './pageTitle';
+import { OrganizerAlertsModal } from '../features/organization/OrganizerAlerts';
+import { syncOrganizerDevice } from '../features/organization/organizerPush';
 import { useShellHotkeys } from '../features/switcher/hotkeys';
 import { Palette } from '../features/switcher/Palette';
 import { ShortcutSheet } from '../features/switcher/ShortcutSheet';
@@ -67,7 +69,7 @@ function Layout() {
   const adminChrome = useAdminChrome();
   const route = useAdminRoute();
   const { user } = useAuth();
-  const { passwordOpen, setPasswordOpen } = useShellUi();
+  const { passwordOpen, setPasswordOpen, alertsOpen, setAlertsOpen } = useShellUi();
   const [collapsed, setCollapsed] = useLocalStorage<boolean>({
     key: 'amistoso-dock-collapsed',
     defaultValue: false,
@@ -92,6 +94,12 @@ function Layout() {
   useEffect(() => warmSectionWhenIdle(`/${section}`), [section]);
 
   useShellHotkeys({ enabled: adminChrome, toggleDock });
+  // Alerts arrive in the language this device is used in.
+  const username = user?.username;
+  const language = currentLanguage();
+  useEffect(() => {
+    if (username) void syncOrganizerDevice(username, language).catch(() => undefined);
+  }, [username, language]);
 
   const rail = mode === 'tablet' || collapsed;
   const showDock = adminChrome && mode !== 'phone';
@@ -184,6 +192,7 @@ function Layout() {
         {user && (
           <ChangePasswordModal opened={passwordOpen} onClose={() => setPasswordOpen(false)} />
         )}
+        {user && <OrganizerAlertsModal opened={alertsOpen} onClose={() => setAlertsOpen(false)} />}
         <ScrollRestoration getKey={(location) => location.pathname} />
       </AppShell>
     </TopBarTitleContext.Provider>

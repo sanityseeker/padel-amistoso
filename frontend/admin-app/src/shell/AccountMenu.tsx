@@ -1,5 +1,6 @@
 import { ActionIcon, Button, Menu } from '@mantine/core';
 import {
+  IconBell,
   IconChevronDown,
   IconLockPassword,
   IconLogout,
@@ -11,12 +12,12 @@ import { t as tx, useLocale } from '../i18n';
 import { useShellUi } from './ShellUi';
 import { useSubdomainClub } from './subdomainClub';
 
-// "Account menu": the signed-in organizer, Change password and Log out (and, on a club subdomain, the
+// "Account menu": the signed-in organizer, Alerts, Change password and Log out (and, on a club subdomain, the
 // platform admin on the apex domain). Icon-only on tablets.
 export function AccountMenu({ compact = false }: { compact?: boolean }) {
   useLocale();
   const { hasToken, username, user, logout } = useAuth();
-  const { setPasswordOpen } = useShellUi();
+  const { setPasswordOpen, setAlertsOpen } = useShellUi();
   const host = useSubdomainClub();
   if (!hasToken) return null;
   const name = user?.username || username || tx('Admin');
@@ -43,6 +44,9 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{name}</Menu.Label>
+        <Menu.Item leftSection={<IconBell size={16} />} onClick={() => setAlertsOpen(true)}>
+          {tx('Alerts')}
+        </Menu.Item>
         <Menu.Item
           leftSection={<IconLockPassword size={16} />}
           onClick={() => setPasswordOpen(true)}

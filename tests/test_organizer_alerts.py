@@ -139,7 +139,7 @@ class TestRecipients:
         _register(client, rid, "Ana")
         assert _bodies(pushed, "en") == ["Ana signed up."]
         assert _bodies(pushed, "es") == ["Ana se ha apuntado."]
-        assert _bodies(pushed, "ru") == ["Новая заявка: Ana."]
+        assert _bodies(pushed, "ru") == ["Новая регистрация: Ana."]
 
 
 class TestSwitches:

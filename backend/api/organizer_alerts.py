@@ -149,13 +149,13 @@ def _summary_text(kind: OrganizerAlertKind, names: list[str], lang: str) -> str:
     if len(names) == 1:
         name = names[0]
         if kind == OrganizerAlertKind.SIGNUP:
-            return _tx(lang, f"{name} signed up.", f"{name} se ha apuntado.", f"Новая заявка: {name}.")
+            return _tx(lang, f"{name} signed up.", f"{name} se ha apuntado.", f"Новая регистрация: {name}.")
         if kind == OrganizerAlertKind.SIGNUP_CANCELLED:
             return _tx(
                 lang,
                 f"{name} cancelled the sign-up.",
                 f"{name} ha cancelado la inscripción.",
-                f"Заявка отменена: {name}.",
+                f"Регистрация отменена: {name}.",
             )
         return _tx(lang, f"{name} reported a payment.", f"{name} ha indicado un pago.", f"Оплата отмечена: {name}.")
     count = len(names)
@@ -165,14 +165,14 @@ def _summary_text(kind: OrganizerAlertKind, names: list[str], lang: str) -> str:
             lang,
             f"{count} new sign-ups: {shown}",
             f"Nuevas inscripciones: {count}. {shown}",
-            f"Новых заявок: {count}. {shown}",
+            f"Новых регистраций: {count}. {shown}",
         )
     if kind == OrganizerAlertKind.SIGNUP_CANCELLED:
         return _tx(
             lang,
             f"{count} cancelled sign-ups: {shown}",
             f"Inscripciones canceladas: {count}. {shown}",
-            f"Отменённых заявок: {count}. {shown}",
+            f"Отменённых регистраций: {count}. {shown}",
         )
     return _tx(
         lang,
@@ -276,7 +276,7 @@ def notify_score_dispute(tid: str, data: dict, match: Match, *, escalated: bool)
                     f"Los jugadores piden que decidas: {teams}.",
                     f"Игроки просят вас принять решение: {teams}.",
                 )
-            return _tx(lang, f"Score disputed: {teams}.", f"Resultado disputado: {teams}.", f"Счёт оспорен: {teams}.")
+            return _tx(lang, f"Score disputed: {teams}.", f"Resultado en disputa: {teams}.", f"Счёт оспорен: {teams}.")
 
         _send(
             tournament_organizers(tid, data),

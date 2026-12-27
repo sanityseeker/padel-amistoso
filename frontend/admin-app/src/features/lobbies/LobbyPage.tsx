@@ -31,7 +31,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PaymentsPanel } from '../../admin/settings/PaymentsPanel';
 import { LobbyNotes } from '../../admin/settings/NotesPanel';
 import { api, ApiError, write } from '../../api';
@@ -135,6 +135,9 @@ export function LobbyPage() {
   return <Lobby key={id} id={id} />;
 }
 
+// The tabs an address may ask for with ?tab= (alerts link to them).
+const LOBBY_TABS = ['players', 'claims', 'answers', 'changes', 'payments', 'codes', 'notes'];
+
 function Lobby({ id }: { id: string }) {
   useLocale();
   const navigate = useNavigate();
@@ -143,7 +146,10 @@ function Lobby({ id }: { id: string }) {
   const [removing, setRemoving] = useState<Registrant | null>(null);
   const [settings, setSettings] = useState(false);
   const [qr, setQr] = useState(false);
-  const [tab, setTab] = useState<string | null>('players');
+  const wanted = useSearchParams()[0].get('tab');
+  const [tab, setTab] = useState<string | null>(
+    wanted && LOBBY_TABS.includes(wanted) ? wanted : 'players',
+  );
   const detail = useQuery({
     queryKey: ['admin', 'lobby', id, 'detail'],
     queryFn: () => api<LobbyDetail>(`/registrations/${id}`),
