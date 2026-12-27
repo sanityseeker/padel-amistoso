@@ -564,9 +564,9 @@
           },
           "shot": "o-lobby-desc",
           "note": {
-            "en": "The description shows on the sign-up page. Write the day, the place and the price. Markdown formatting works.",
-            "es": "La descripción aparece en la página de inscripción. Escribe el día, el lugar y el precio. Puedes usar formato Markdown.",
-            "ru": "Описание видно на странице регистрации. Укажите день, место и цену. Можно использовать разметку Markdown."
+            "en": "The description shows on the sign-up page. Write the price there. Enter the day and the place under [[Date and place]].",
+            "es": "La descripción aparece en la página de inscripción. Escribe allí el precio. Pon el día y el lugar en [[Date and place]].",
+            "ru": "Описание видно на странице регистрации. Укажите там цену. День и место заполните в разделе [[Date and place]]."
           }
         },
         {
@@ -655,6 +655,19 @@
             "en": "Only people with the code can sign up. Leave it empty for an open sign-up.",
             "es": "Solo quien tenga el código puede inscribirse. Déjalo vacío para una inscripción abierta.",
             "ru": "Записаться смогут только те, у кого есть код. Оставьте пустым для открытой регистрации."
+          }
+        },
+        {
+          "text": {
+            "en": "To limit the number of players, set a [[Player limit]].",
+            "es": "Para limitar el número de jugadores, pon un [[Player limit]].",
+            "ru": "Чтобы ограничить число игроков, задайте [[Player limit]]."
+          },
+          "shot": "o-lobby-joincode",
+          "note": {
+            "en": "A full sign-up page accepts no more players. Leave it empty for no limit.",
+            "es": "Una página de inscripción completa no admite más jugadores. Déjalo vacío para no limitar.",
+            "ru": "Когда мест нет, записаться нельзя. Оставьте поле пустым, чтобы не ограничивать."
           }
         },
         {
@@ -1327,6 +1340,56 @@
             "ru": "Откройте меню. Нажмите [[Export results]], чтобы сохранить копию."
           },
           "shot": "o-export"
+        }
+      ]
+    },
+    {
+      "id": "repeat",
+      "group": "after",
+      "title": {
+        "en": "Repeat an event",
+        "es": "Repite un evento",
+        "ru": "Повторите событие"
+      },
+      "summary": {
+        "en": "Start the next one with the same settings.",
+        "es": "Empieza el siguiente con los mismos ajustes.",
+        "ru": "Создайте следующее с теми же настройками."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the menu of the lobby. Tap [[Repeat event]].",
+            "es": "Abre el menú de la inscripción. Toca [[Repeat event]].",
+            "ru": "Откройте меню лобби. Нажмите [[Repeat event]]."
+          },
+          "shot": "o-close-registration"
+        },
+        {
+          "text": {
+            "en": "Check the name and the date. Tap [[Create lobby]].",
+            "es": "Revisa el nombre y la fecha. Toca [[Create lobby]].",
+            "ru": "Проверьте название и дату. Нажмите [[Create lobby]]."
+          },
+          "shot": "o-lobby-new",
+          "note": {
+            "en": "Players and payments are not copied. A join code is replaced by a new one.",
+            "es": "No se copian los jugadores ni los pagos. El código de acceso se sustituye por uno nuevo.",
+            "ru": "Игроки и платежи не копируются. Код регистрации заменяется новым."
+          }
+        },
+        {
+          "text": {
+            "en": "To repeat a tournament, tap [[Repeat event]] in its menu.",
+            "es": "Para repetir un torneo, toca [[Repeat event]] en su menú.",
+            "ru": "Чтобы повторить турнир, нажмите [[Repeat event]] в его меню."
+          },
+          "shot": "o-menu",
+          "note": {
+            "en": "The form opens with the same settings. Add the players.",
+            "es": "El formulario se abre con los mismos ajustes. Añade los jugadores.",
+            "ru": "Форма открывается с теми же настройками. Добавьте игроков."
+          }
         }
       ]
     }
