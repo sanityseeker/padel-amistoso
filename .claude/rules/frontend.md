@@ -138,6 +138,15 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
 - A failed refetch must not replace a loaded page, and only a 401/403 from `/auth/me` drops the organizer
   login.
 
+## Pozo (`features/pozo`, `features/roundtimer`)
+
+- The organizer's timer panel is one row on a phone in every state and language: the courts must stay
+  on the first screen. There Reset is an icon (its `aria-label` carries the word, also the
+  "Confirm: reset" step) and "Time is up" is small text. `e2e/pozo.spec.ts` checks the height.
+- A Pozo story is a second organizer story (`MORE_STORIES` in `features/guide/guide.ts`, `?story=`).
+  `guide-shots/z-pozo.spec.ts` sorts last so its event is in no other picture, and runs alone with
+  `playwright test -c playwright.guide.config.ts z-pozo`.
+
 ## Sessions and API clients
 
 - `auth.tsx` (admin session, `padel-auth-*` keys, demo start) and `player/session.tsx` (Hub

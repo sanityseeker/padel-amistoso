@@ -54,4 +54,6 @@ paths:
   - Display settings are stored in the tournament's `tv_settings` JSON (`TvSettings` /
     `TvSettingsRequest` in `backend/api/schemas.py`). The organizer controls are in
     `admin/settings/ScoringSection.tsx`.
+- A Pozo TV shows the ladder (`features/pozo/TvLadder`) and the round countdown. Sound needs a tap after
+  every reload (`features/roundtimer/sound.ts`); only the wish to hear it is stored.
 - Tests: `e2e/tv|register|club|notfound.spec.ts`, `tests/test_public_spa_routes.py`.

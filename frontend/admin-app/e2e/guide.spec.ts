@@ -99,8 +99,12 @@ for (const [name, size] of Object.entries({
 }))
   test(`guide: every slide of a story fits a ${name}`, async ({ page }) => {
     await page.setViewportSize(size);
-    for (const role of ['players', 'organizers']) {
-      await page.goto(`/guide/${role}?stage=1`);
+    for (const [address, stages] of [
+      ['players?', 7],
+      ['organizers?', 7],
+      ['organizers?story=pozo&', 4],
+    ] as const) {
+      await page.goto(`/guide/${address}stage=1`);
       const deck = page.getByTestId('guide-deck');
       const on = deck.getByRole('button', { name: /^(Next|Next stage|Done)$/ });
       await expect(on).toBeVisible();
@@ -109,9 +113,35 @@ for (const [name, size] of Object.entries({
         await expectFits(page);
         await on.click();
       }
-      await expect(page).toHaveURL(/\?stage=7$/);
+      await expect(page).toHaveURL(new RegExp(`[?&]stage=${stages}$`));
     }
   });
+
+test('guide: the Pozo story is a second story of the organizers', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/guide/organizers');
+  const card = page.getByTestId('guide-story-pozo');
+  await expect(card.getByRole('heading', { name: 'Run a Pozo' })).toBeVisible();
+  await card.getByRole('button', { name: 'Run the rounds' }).click();
+  await expect(page).toHaveURL(/\?story=pozo&stage=2$/);
+  const deck = page.getByTestId('guide-deck');
+  await expect(deck.getByRole('heading', { name: 'Run the rounds' })).toBeInViewport();
+  await deck.getByRole('button', { name: 'Next', exact: true }).click();
+  const picture = deck.getByRole('img', { name: 'Screenshot of step 1' });
+  await expect
+    .poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  // A move to another stage stays in this story, and the link opens it again.
+  await deck.getByRole('button', { name: '4. Finish with a final' }).click();
+  await expect(page).toHaveURL(/\?story=pozo&stage=4$/);
+  await page.reload();
+  await expect(deck.getByRole('heading', { name: 'Finish with a final' })).toBeInViewport();
+
+  // Players have one story: an address that names another shows the guide.
+  await page.goto('/guide/players?story=pozo&stage=1');
+  await expect(page.getByTestId('guide-players')).toBeVisible();
+  await expect(deck).toHaveCount(0);
+});
 
 test('guide: a picture opens large, and Escape closes only the picture', async ({ page }) => {
   await page.setViewportSize(PHONE);
@@ -136,6 +166,8 @@ test('guide: the runbook downloads as one file with its pictures inside', async 
   const html = Buffer.concat(chunks).toString('utf8');
   expect(html).toContain('Run your first event');
   expect(html).toContain('Run a Dynamic League');
+  // The further story is in the file too, with its stages.
+  expect(html).toContain('Finish with a final');
   expect(html).toContain('src="data:image/webp;base64,');
   expect(html).not.toContain('[[');
 });

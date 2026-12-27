@@ -16,7 +16,17 @@ import { t as tx, useLocale } from '../../i18n';
 import { copyText } from '../../ui/copyText';
 import { downloadRunbook } from './exportGuide';
 import { GuideDeck } from './GuideDeck';
-import { GROUPS, GUIDE, STORIES, guideUrl, text, type Role, type Selection } from './guide';
+import {
+  GROUPS,
+  GUIDE,
+  MORE_STORIES,
+  STORIES,
+  guideUrl,
+  text,
+  type Role,
+  type Selection,
+  type Story,
+} from './guide';
 import { deckOf } from './slides';
 import classes from './Guide.module.css';
 
@@ -44,6 +54,20 @@ function Card({
         </Text>
       </Paper>
     </UnstyledButton>
+  );
+}
+
+function StageList({ story, onOpen }: { story: Story; onOpen: (stage: string) => void }) {
+  return (
+    <ol className={classes.stages}>
+      {story.stages.map((s, i) => (
+        <li key={i}>
+          <Anchor component="button" type="button" ta="start" onClick={() => onOpen(String(i + 1))}>
+            {text(s.title)}
+          </Anchor>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -79,10 +103,10 @@ export function GuideRole({
     <Stack gap="lg" data-testid={`guide-${role}`}>
       {deck && selected && (
         <GuideDeck
-          key={selected.kind === 'task' ? selected.id : 'story'}
+          key={selected.kind === 'task' ? selected.id : `story-${selected.story ?? ''}`}
           role={role}
           deck={deck}
-          onStage={(n) => onSelect({ kind: 'stage', id: String(n) }, true)}
+          onStage={(n) => onSelect({ ...selected, kind: 'stage', id: String(n) }, true)}
           onShare={() => void share(guideUrl(role, selected), text(deck.title))}
           onClose={() => onSelect(null, true)}
         />
@@ -117,22 +141,21 @@ export function GuideRole({
           >
             {tx('Start with stage 1')}
           </Button>
-          <ol className={classes.stages}>
-            {story.stages.map((s, i) => (
-              <li key={i}>
-                <Anchor
-                  component="button"
-                  type="button"
-                  ta="start"
-                  onClick={() => onSelect({ kind: 'stage', id: String(i + 1) })}
-                >
-                  {text(s.title)}
-                </Anchor>
-              </li>
-            ))}
-          </ol>
+          <StageList story={story} onOpen={(id) => onSelect({ kind: 'stage', id })} />
         </Stack>
       </Paper>
+      {MORE_STORIES[role].map((name) => (
+        <Paper p="lg" withBorder key={name} data-testid={`guide-story-${name}`}>
+          <Stack gap="md" align="flex-start">
+            <Title order={2}>{text(STORIES[name]!.title)}</Title>
+            <Text>{text(STORIES[name]!.intro)}</Text>
+            <StageList
+              story={STORIES[name]!}
+              onOpen={(id) => onSelect({ kind: 'stage', id, story: name })}
+            />
+          </Stack>
+        </Paper>
+      ))}
       <div>
         <Title order={2}>{tx('Look up one task')}</Title>
         <Text c="dimmed">{tx('Short steps, for when you know what you want to do.')}</Text>

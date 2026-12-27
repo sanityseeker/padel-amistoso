@@ -1,6 +1,6 @@
 import {
   GUIDE,
-  STORIES,
+  storyOf,
   type Role,
   type Selection,
   type Stage,
@@ -46,7 +46,7 @@ function stepSlides(steps: Step[], section: (i: number) => number): Slide[] {
 }
 
 /** The slides of a stage or a task; undefined when the address names one that does not exist. */
-export function deckOf(role: Role, { kind, id }: Selection): Deck | undefined {
+export function deckOf(role: Role, { kind, id, story }: Selection): Deck | undefined {
   if (kind === 'task') {
     const task = GUIDE[role].find((t) => t.id === id);
     if (!task) return undefined;
@@ -59,7 +59,9 @@ export function deckOf(role: Role, { kind, id }: Selection): Deck | undefined {
       open: task.open,
     };
   }
-  const { title, stages } = STORIES[role];
+  const found = storyOf(role, story);
+  if (!found) return undefined;
+  const { title, stages } = found;
   const slides: Slide[] = [];
   const sections = stages.map((stage, section): Section => {
     const first = slides.length;

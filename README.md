@@ -8,13 +8,14 @@ Torneos Amistosos is an app to organize **padel** and **tennis** events. With th
 
 Did you find a bug or unexpected behavior, or do you have a suggestion? [Open an issue on GitHub](https://github.com/sanityseeker/padel-amistoso/issues/new).
 
-The app supports four tournament formats:
+The app supports five tournament formats:
 
 | Format | Description |
 | --- | --- |
 | **Group + Play-off** | Round-robin groups, then a single-elimination or double-elimination bracket |
 | **Mexicano** | New pairings each round from the ratings, a fixed total of points per match, and optional seeded play-offs |
 | **Dynamic League** | Rounds over many weeks with full matches in sets; new opponents each round from the standings |
+| **Pozo** | Short matches on a ladder of courts for one evening: winners move up, losers move down, with a round timer and an optional final |
 | **Direct Play-offs** | No group stage: seed the players and play a bracket immediately |
 
 You can try the app on two demo sites:
@@ -46,6 +47,7 @@ This project is a prototype and it continues to change. One data scientist with 
 - [Reference](#reference) — the detailed settings and formulas
   - [Mexicano advanced settings](#mexicano-advanced-settings)
   - [Dynamic League](#dynamic-league)
+  - [Pozo](#pozo)
   - [Starting seeding (new tournaments)](#starting-seeding-new-tournaments)
   - [Seeding logic (play-offs)](#seeding-logic-play-offs)
   - [ELO rating system](#elo-rating-system)
@@ -146,6 +148,8 @@ Mexicano has many settings for scoring and pairing. See [Mexicano advanced setti
 
 **Dynamic League:** a league over many weeks. Each round is a match day with a deadline, the players play full matches in sets, and the standings give league points (3/1/0). See [Dynamic League](#dynamic-league).
 
+**Pozo:** short matches on a ladder of courts. After each round the winners move one court up and the losers one court down. A round timer can stop all courts together. See [Pozo](#pozo).
+
 **Direct Play-offs:** there is no group stage. Seed the players in the order that you want, and play the bracket immediately.
 
 **Date and place:** a tournament can have a start, an end (optional) and a place. Set them in the create form, or later in Tournament settings → **General**. A tournament made from a lobby takes the lobby's date and place, and then keeps its own copy. Every date shows in the time zone of the event, which is the time zone of the organizer's browser.
@@ -232,7 +236,7 @@ The app gives each player a unique **passphrase** (for example, `brave-little-ti
 - **Announcement banner**: show a message to all players on the public screen and on their Player Hub event page.
 - **Announcements**: post short Markdown messages during play from the tournament's **Announcements** tab (up to 1000 characters each; the app keeps the 20 newest, pinned ones are kept first). They show on each player's Player Hub event page and on the TV screen, newest first with the posting time, and update live. Pin a post to keep it on top, or delete it. With **Notify players** (on by default), players who turned notifications on get a push notification that opens their event page. The Hub card shows an *Announcement* badge, marked *New announcement* until the player opens the event page or marks it as seen.
 - **Co-editing**: share a tournament with other registered users as co-editors. Co-editors can manage rounds and scores. Only the owner or an admin can delete the tournament or manage the collaborators.
-- **Player list changes**: you can add players during the tournament (in Mexicano, and in Group + Play-off during the group phase). In Mexicano rounds, you can also remove a player if the player has no pending match. In the other cases, use [Withdraw](#withdrawing-a-participant).
+- **Player list changes**: you can add players during the tournament (in Mexicano and Pozo, and in Group + Play-off during the group phase). In Mexicano and Pozo rounds, you can also remove a player if the player has no pending match. In the other cases, use [Withdraw](#withdrawing-a-participant).
 - **Player contacts and email**: record the contact data and email of each player. If SMTP is configured, the app can send these emails: passphrase reminders, round schedules, organizer announcements, and final results.
 
 ### Withdrawing a participant
@@ -243,8 +247,8 @@ On the tournament page, in the **Players** tab, each row has a **Withdraw** butt
 |---|---|---|
 | Group stage, fixed teams or singles | **The 50% rule.** If the entry played fewer than half of its group matches, all its group results are **annulled** and it leaves the group. If it played half or more, the played results stand and its remaining matches become **walkovers (W/O)** for the opponents. | Yes, during the group stage, while the group roster does not change |
 | Group stage, rotating partners | The person is **left out of all following rounds**. Played matches stay. If the person has an unplayed match in the current round, that match is removed and its other three players sit out this round (they play first in the next round). | Yes, until the next round is generated |
-| Any play-off bracket (Group + Play-off, Play-offs, Mexicano play-offs) | **Forfeit.** The pending match becomes a walkover and the opponent advances. If the opponent is not known yet, the walkover is recorded as soon as it is known. In double elimination, the entry does not play in the losers bracket: that opponent also advances by walkover. The same applies to a 3rd-place match. | No |
-| Mexicano rounds | Use the existing remove button (unchanged). | No |
+| Any play-off bracket (Group + Play-off, Play-offs, Mexicano and Pozo play-offs) | **Forfeit.** The pending match becomes a walkover and the opponent advances. If the opponent is not known yet, the walkover is recorded as soon as it is known. In double elimination, the entry does not play in the losers bracket: that opponent also advances by walkover. The same applies to a 3rd-place match. | No |
+| Mexicano or Pozo rounds | Use the existing remove button. | No |
 
 Rules for all cases:
 
@@ -590,6 +594,78 @@ All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor 
 **Find your setup (singles and fixed pairs).** The button above the league settings shows four situations. Three set the pairing balance and one sets the minimum participation. An example shows made-up leagues of 6 to 32 players and 2 to 16 rounds: the average number of rematches, the average level difference between opponents, and the season of one player. It uses the real pairing engine (`POST /api/explain/league`, organizer login). The app simulates 5 leagues with fixed seeds, or 3 when players × rounds is more than 200. The example never changes the form. With rotating partners, only a small example table shows next to the minimum participation (`POST /api/explain/league/participation`).
 
 
+### Pozo
+
+A **Pozo** is one evening of short matches on a ladder of courts. The first court in the list is the top court (position 1). To create one, select **Pozo (ladder)** in the create form (`POST /api/tournaments/pozo`). A Pozo needs at least 2 courts, and 8 players or 4 fixed teams (1 v 1 in tennis: 4 players).
+
+#### Rules
+
+- Round 1 puts the entries on the courts at random. Ratings are not used.
+- After each round the winners move one court up and the losers one court down. Winners on the top court and losers on the bottom court stay.
+- With individual entry, partners change on a schedule: the two teams that meet on a court exchange players. Fixed teams and 1 v 1 never change.
+- When not all entries fit, only entries due on the bottom court rest, and they come back there.
+- A late player joins the players who rest. A player who leaves can cause a resting player to take the place, or the bottom court to close.
+- The next round needs every score. **Undo** removes a round that has no score. The same data gives the same draw, thus undo cannot draw different courts.
+- A corrected winner does not move the players of a later round. While the latest round has no score, the app offers to draw it again.
+- A walkover (W/O) moves the winners up and is never rated.
+
+#### Settings
+
+| Setting | Values | While the event runs |
+| --- | --- | --- |
+| Entry | Individual or fixed teams | No |
+| Rounds | 1 to 100, or rolling | Yes, not below the current round |
+| New partners every … rounds | 0 to 100 (0 = never); individual entry only | Yes, from the next draw |
+| Score in | Games or points | Only before the first score |
+| Minutes per match | 1 to 180, or empty for no timer | Yes, in the timer panel |
+| Total time | 15 to 600 minutes, or empty | Yes |
+| Courts | Ordered list, top court first | Yes, from the next draw |
+
+The app never ends an event by itself. When the rounds or the total time are used up, **End rounds** becomes the main action.
+
+#### Scoring and places
+
+A match has one score, two whole numbers from 0 to 99. It cannot end level: play a golden point. Players can enter and confirm scores as in the other formats.
+
+The place is the court that the last result leads to. On the same court, the entry that comes from the higher court is first. With changing partners, the two partners share a place. Entries that rest come after the courts, and entries that left have no place. There is no points total.
+
+#### Rating
+
+A ladder match counts by the points really played: $F = 0.6 \cdot \min(1,\ \text{points} / 32)$, and one game counts as 6 points. The usual change of at least 1 ELO does not apply to these matches: the smallest change is $F$. Play-off matches use the normal score format weight.
+
+#### Final and play-offs
+
+**End rounds** offers only what fits the courts in play: a final (court 1), semi-finals (courts 1–2) or quarter-finals (courts 1–4), with an optional third-place match, or the finish without play-offs. The pairs of the last round stay together. External participants cannot join. The export lists the final places, the ladder table, each round and the play-offs.
+
+#### Round timer
+
+Only a Pozo has a round timer: one countdown for all courts. The organizer starts, pauses and resets it. A new round shows the full time, not started. It never closes a match or blocks a score. The total time starts with the first start of the timer (without a timer: with the draw of round 1).
+
+The TV page and the organizer's timer panel have a sound switch: a tone at the start, one minute before the end and at zero. Browsers play no sound before a tap, thus tap the switch again after a reload. A locked phone stays silent.
+
+#### Notifications
+
+A new Pozo sends **Match ready** by push notification only, because an email for each short round is too much. The organizer can change this in **Settings → Notifications**.
+
+#### Pozo endpoints
+
+All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor (organizer JWT). With a hidden schedule, other callers get no matches that are still to play.
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/pozo` | Organizer | Create a Pozo. No round is drawn. |
+| `GET` | `/{tid}/pozo/status`, `/{tid}/pozo/matches` | Anyone | Settings, courts, movement, table; ladder matches with `position`. |
+| `POST` | `/{tid}/pozo/next-round`, `/undo-round`, `/redraw-round` | Editor | Draw, remove or redraw a round (`expected_round`; 409 when it changed). |
+| `POST` | `/{tid}/pozo/record` | Editor or player | Record a ladder score (`score1`, `score2`). |
+| `POST` | `/{tid}/pozo/matches/{mid}/walkover` | Editor | Give the match to team `winner` (1 or 2). |
+| `PATCH` | `/{tid}/pozo/settings`, `/{tid}/pozo/courts` | Editor | Change settings or courts. |
+| `POST` | `/{tid}/pozo/end`, `/undo-end`, `/finish` | Editor | End the rounds, take that back, or finish without play-offs. |
+| `POST` | `/{tid}/pozo/playoff-preview`, `/start-playoffs` | Editor | Preview and start the play-offs. `GET`/`PUT /{tid}/pozo/playoff-seeding` edits the seeding. |
+| `GET` | `/{tid}/pozo/playoffs`, `/playoffs-schema` | Anyone | Play-off matches and bracket image. |
+| `POST` | `/{tid}/pozo/record-playoff`, `/record-playoff-tennis` | Editor or player | Play-off score in points or sets. |
+| `GET` | `/{tid}/round-timer` | Anyone | The countdown, as seconds left. |
+| `POST` | `/{tid}/round-timer` | Editor | `action`: `start`, `pause`, `reset` or `off`; `minutes` (1–180). |
+
 ### Group and league tie-breaks
 
 A group table ranks by wins, then by fewer losses. A Dynamic League table ranks by league points. Players who are level are then ordered by the matches between them:
@@ -675,7 +751,7 @@ Real set and game scores are stronger signals than points rounds. The app multip
 | One set | 0.8 |
 | Points (every tournament type) | 0.6 |
 
-The app never reads a points score as a set score. In a **Mexicano** round scored in points, $F$ is also multiplied by $\min(1,\ \text{points target} / 32)$. The points target is the configured target of the match, not the points played. A Mexicano match scored in sets (for example a play-off) has no length factor. The club rating chain uses the same weight.
+The app never reads a points score as a set score. In a **Mexicano** round scored in points, $F$ is also multiplied by $\min(1,\ \text{points target} / 32)$. The points target is the configured target of the match, not the points played. A Mexicano match scored in sets (for example a play-off) has no length factor. A [Pozo](#pozo) ladder match is weighted by the points played instead. The club rating chain uses the same weight.
 
 For a match with two or more sets, the margin mixes the sets and the games in equal parts: $\text{margin} = 0.5 \cdot \text{set share} + 0.5 \cdot \text{game share}$, where each share is $(a - b) / (a + b)$, and $R = 0.5 + \text{margin} / 2$. A match tie-break counts as one game. One-set and points matches use the plain ratio $R$ above. At equal ratings, a first match with $K = 40$ moves the rating by these shares of $K$ (weight included): 6-0 6-0 about 0.50, 6-4 6-3 about 0.41, 7-6 7-6 about 0.39, one set 6-4 about 0.24, a Mexicano round 13-11 with a 24-point target about 0.12.
 
@@ -704,7 +780,7 @@ When a player has 20 or more matches and an opponent has fewer, the player's cha
 
 #### Minimum delta clamping
 
-A winner always gets at least **+1** ELO. A loser always loses at least **−1** ELO. This rule applies for all margins and expected scores. Thus each result changes the rating.
+Except in a Pozo ladder match (see [Pozo](#pozo)), a winner always gets at least **+1** ELO. A loser always loses at least **−1** ELO. This rule applies for all margins and expected scores. Thus each result changes the rating.
 
 #### Tennis matches
 
@@ -1078,8 +1154,8 @@ Then open <http://localhost:8000>.
 
 `/guide/players` and `/guide/organizers` are public step-by-step runbooks with screenshots. The same
 content is on the Info page (`/admin/info`). Each role has a share link and a one-file HTML download.
-Each role starts with a story: one event from sign-up to the final table, stage by stage. After it
-come single tasks to look up. A story or a task opens as slides: the stages stay at the top, and the
+Each role starts with a story: one event from sign-up to the final table, stage by stage. Organizers
+also have a Pozo story. After the stories come single tasks to look up. A story or a task opens as slides: the stages stay at the top, and the
 reader goes on with a button, a swipe, an arrow key or a tap on the ringed control. In a small space,
 the picture shows the area around that control.
 

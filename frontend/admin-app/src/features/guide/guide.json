@@ -334,6 +334,62 @@
       "open": "/player/matches"
     },
     {
+      "id": "pozo",
+      "group": "during",
+      "title": {
+        "en": "Play a Pozo",
+        "es": "Juega un Pozo",
+        "ru": "Играйте в «Лесенку»"
+      },
+      "summary": {
+        "en": "Winners move one court up. Losers move one court down.",
+        "es": "Quien gana sube una pista. Quien pierde baja una pista.",
+        "ru": "Победители поднимаются на корт выше, проигравшие опускаются."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the event. Read your court, your partner and your opponents.",
+            "es": "Abre el evento. Mira tu pista, tu pareja y tus rivales.",
+            "ru": "Откройте событие. Посмотрите свой корт, партнёра и соперников."
+          },
+          "shot": "p-pozo-card",
+          "note": {
+            "en": "A new partner is named on the card. A player who rests sees the court to return to.",
+            "es": "La tarjeta indica si tienes nueva pareja. Quien descansa ve a qué pista vuelve.",
+            "ru": "На карточке отмечен новый партнёр. Отдыхающий видит, на какой корт вернётся."
+          }
+        },
+        {
+          "text": {
+            "en": "After the match, enter both scores. Then tap [[Submit score]].",
+            "es": "Después del partido, escribe los dos resultados. Después toca [[Submit score]].",
+            "ru": "После матча введите счёт обеих команд. Затем нажмите [[Submit score]]."
+          },
+          "shot": "p-pozo-score",
+          "note": {
+            "en": "A match cannot end level. If it is level when the time is up, play a golden point.",
+            "es": "Un partido no puede terminar empatado. Si hay empate cuando se acaba el tiempo, se juega un punto de oro.",
+            "ru": "Матч не может закончиться вничью. Если по окончании времени ничья, разыграйте золотой мяч."
+          }
+        },
+        {
+          "text": {
+            "en": "After the last round, read your place in the final places.",
+            "es": "Después de la última ronda, mira tu puesto en los puestos finales.",
+            "ru": "После последнего раунда найдите своё место в итоговых местах."
+          },
+          "shot": "p-pozo-final",
+          "note": {
+            "en": "Your place is the court that your last result takes you to. A final or play-off comes first.",
+            "es": "Tu puesto es la pista a la que te lleva tu último resultado. La final o los play-offs van primero.",
+            "ru": "Ваше место определяет корт, на который вы переходите после последнего результата. Финал или плей-офф важнее."
+          }
+        }
+      ],
+      "open": "/player/matches"
+    },
+    {
       "id": "follow",
       "group": "during",
       "title": {
@@ -1040,6 +1096,104 @@
           "shot": "o-next-round"
         }
       ]
+    },
+    {
+      "id": "pozo",
+      "group": "during",
+      "title": {
+        "en": "Run a Pozo",
+        "es": "Dirige un Pozo",
+        "ru": "Проведите «Лесенку»"
+      },
+      "summary": {
+        "en": "Short matches on a ladder of courts, with one timer.",
+        "es": "Partidos cortos en una escalera de pistas, con un temporizador.",
+        "ru": "Короткие матчи на лесенке кортов с одним таймером."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Tap the plus button. Select [[Pozo (ladder)]]. Enter the players. Then tap [[Create tournament]].",
+            "es": "Toca el botón más. Elige [[Pozo (ladder)]]. Escribe los jugadores. Después toca [[Create tournament]].",
+            "ru": "Нажмите кнопку «плюс». Выберите [[Pozo (ladder)]]. Введите игроков. Затем нажмите [[Create tournament]]."
+          },
+          "shot": "o-pozo-create",
+          "note": {
+            "en": "The first court is the top court. The minutes per match set the timer.",
+            "es": "La primera pista es la más alta. Los minutos por partido ajustan el temporizador.",
+            "ru": "Первый корт в списке верхний. Минуты на матч задают таймер."
+          }
+        },
+        {
+          "text": {
+            "en": "Tap [[Start first round]]. The app puts the players on the courts at random.",
+            "es": "Toca [[Start first round]]. La aplicación reparte a los jugadores en las pistas al azar.",
+            "ru": "Нажмите [[Start first round]]. Приложение расставит игроков по кортам случайно."
+          },
+          "shot": "o-pozo-first"
+        },
+        {
+          "text": {
+            "en": "When all courts are ready, tap [[Start]] on the timer.",
+            "es": "Cuando todas las pistas estén listas, toca [[Start]] en el temporizador.",
+            "ru": "Когда все корты готовы, нажмите [[Start]] на таймере."
+          },
+          "shot": "o-pozo-timer",
+          "note": {
+            "en": "One countdown is for all courts. It does not close a match. If a match is level at zero, play a golden point.",
+            "es": "Hay una sola cuenta atrás para todas las pistas. No cierra ningún partido. Si hay empate al llegar a cero, se juega un punto de oro.",
+            "ru": "Отсчёт один для всех кортов. Он не закрывает матчи. Если на нуле ничья, разыграйте золотой мяч."
+          }
+        },
+        {
+          "text": {
+            "en": "Enter the score of each match. Then tap [[Next round]].",
+            "es": "Anota el resultado de cada partido. Después toca [[Next round]].",
+            "ru": "Введите счёт каждого матча. Затем нажмите [[Next round]]."
+          },
+          "shot": "o-pozo-next",
+          "note": {
+            "en": "Winners move one court up. Losers move one court down.",
+            "es": "Quien gana sube una pista. Quien pierde baja una pista.",
+            "ru": "Победители поднимаются на корт выше. Проигравшие опускаются на корт ниже."
+          }
+        },
+        {
+          "text": {
+            "en": "Open the workspace menu. Select [[TV view]] to show the ladder on a screen.",
+            "es": "Abre el menú del torneo. Elige [[TV view]] para ver la escalera en una pantalla.",
+            "ru": "Откройте меню турнира. Выберите [[TV view]], чтобы показать лесенку на экране."
+          },
+          "shot": "o-pozo-tv",
+          "note": {
+            "en": "The screen shows the courts, the timer and the players who rest.",
+            "es": "La pantalla muestra las pistas, el temporizador y quién descansa.",
+            "ru": "На экране видны корты, таймер и отдыхающие игроки."
+          }
+        },
+        {
+          "text": {
+            "en": "After the last round, tap [[End rounds]].",
+            "es": "Después de la última ronda, toca [[End rounds]].",
+            "ru": "После последнего раунда нажмите [[End rounds]]."
+          },
+          "shot": "o-pozo-end"
+        },
+        {
+          "text": {
+            "en": "For a final on the top court, tap [[Start final]].",
+            "es": "Para jugar una final en la pista más alta, toca [[Start final]].",
+            "ru": "Чтобы сыграть финал на верхнем корте, нажмите [[Start final]]."
+          },
+          "shot": "o-pozo-final",
+          "note": {
+            "en": "You can also select semi-finals, or finish without play-offs.",
+            "es": "También puedes elegir semifinales, o terminar sin play-offs.",
+            "ru": "Можно выбрать полуфиналы или завершить турнир без плей-офф."
+          }
+        }
+      ],
+      "open": "/admin/new?type=pozo"
     },
     {
       "id": "players",
