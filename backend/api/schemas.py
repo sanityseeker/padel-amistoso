@@ -1152,6 +1152,8 @@ class RegistrantIn(BaseModel):
         description="Optional Player Hub passphrase to link this registration to a profile.",
     )
     lang: EmailLang = "en"
+    # Ignored unless the lobby has partner sign-up on.
+    partner_name: str | None = Field(default=None, max_length=128)
 
 
 class AdminRegistrantIn(BaseModel):
@@ -1258,6 +1260,8 @@ class RegistrantAdminOut(BaseModel):
     registered_at: str
     lang: EmailLang = "en"
     profile_id: str | None = None
+    # Present only with partner sign-up on.
+    partner: RegistrantPartnerOut | None = None
 
 
 class RegistrantLoginIn(BaseModel):
@@ -1281,6 +1285,8 @@ class RegistrantLoginOut(BaseModel):
     registered_at: str
     # Present only when the lobby has a fee configured (see routes_payments).
     payment: PaymentInfoOut | None = None
+    # Present only with partner sign-up on.
+    partner: PartnerStateOut | None = None
 
 
 class RegistrantAnswersUpdateIn(BaseModel):

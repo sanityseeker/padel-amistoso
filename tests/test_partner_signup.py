@@ -304,3 +304,151 @@ class TestMessages:
         for _ in range(6):
             self._send(ps.PartnerNotice("request", "bea", "Ana"))
         assert len(outbox["email"]) == 5
+
+
+def _join(client: TestClient, rid: str, name: str, **fields) -> dict:
+    res = client.post(f"/api/registrations/{rid}/register", json={"player_name": name, **fields})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def _entry(client: TestClient, rid: str, player: dict) -> dict:
+    res = client.post(f"/api/registrations/{rid}/player-login", json={"token": player["token"]})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def _admin_partners(client: TestClient, auth_headers: dict, rid: str) -> dict[str, tuple[str, str] | None]:
+    registrants = client.get(f"/api/registrations/{rid}", headers=auth_headers).json()["registrants"]
+    return {
+        r["player_name"]: (r["partner"]["name"], r["partner"]["status"]) if r["partner"] else None for r in registrants
+    }
+
+
+class TestRegistrationRoutes:
+    def test_sign_up_naming_somebody_who_comes_later(
+        self, client: TestClient, auth_headers: dict, outbox: dict[str, list]
+    ) -> None:
+        rid = _lobby(client, auth_headers)
+        ana = _join(client, rid, "Ana", partner_name="Bea", email="ana@example.com")
+        assert ana["partner"] == {
+            "partner": {"name": "Bea", "status": "pending", "registered": False},
+            "requests": [],
+        }
+        bea = _join(client, rid, "Bea", email="bea@example.com")
+        assert bea["partner"]["requests"] == [{"player_id": ana["player_id"], "player_name": "Ana"}]
+        # Bea sees the request on screen, so nothing is sent.
+        assert outbox["email"] == []
+        assert _entry(client, rid, ana)["partner"]["partner"]["registered"] is True
+
+    def test_naming_a_registered_player_sends_the_request(
+        self, client: TestClient, auth_headers: dict, outbox: dict[str, list]
+    ) -> None:
+        rid = _lobby(client, auth_headers)
+        _join(client, rid, "Bea", email="bea@example.com")
+        _join(client, rid, "Ana", partner_name="Bea")
+        assert [to for to, *_ in outbox["email"]] == ["bea@example.com"]
+
+    def test_sign_up_naming_somebody_who_named_you_makes_the_pair(
+        self, client: TestClient, auth_headers: dict, outbox: dict[str, list]
+    ) -> None:
+        rid = _lobby(client, auth_headers)
+        _join(client, rid, "Ana", partner_name="Bea", email="ana@example.com")
+        bea = _join(client, rid, "Bea", partner_name="Ana")
+        assert bea["partner"]["partner"] == {"name": "Ana", "status": "confirmed", "registered": True}
+        assert [to for to, *_ in outbox["email"]] == ["ana@example.com"]
+        assert _admin_partners(client, auth_headers, rid) == {
+            "Ana": ("Bea", "confirmed"),
+            "Bea": ("Ana", "confirmed"),
+        }
+
+    def test_refused_partner_name_leaves_no_sign_up(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        res = client.post(f"/api/registrations/{rid}/register", json={"player_name": "Ana", "partner_name": "ana"})
+        assert res.status_code == 400
+        assert client.get(f"/api/registrations/{rid}/public").json()["registrant_count"] == 0
+
+    def test_switch_off_ignores_the_name(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers, partner_signup=False)
+        ana = _join(client, rid, "Ana", partner_name="Ana")
+        assert ana["partner"] is None
+        assert _entry(client, rid, ana)["partner"] is None
+        assert _admin_partners(client, auth_headers, rid) == {"Ana": None}
+
+    def test_switch_off_and_on_keeps_the_pair_and_hides_it_meanwhile(
+        self, client: TestClient, auth_headers: dict
+    ) -> None:
+        rid = _lobby(client, auth_headers)
+        ana = _join(client, rid, "Ana", partner_name="Bea")
+        _join(client, rid, "Bea", partner_name="Ana")
+        client.patch(f"/api/registrations/{rid}", json={"partner_signup": False}, headers=auth_headers)
+        assert _entry(client, rid, ana)["partner"] is None
+        assert _admin_partners(client, auth_headers, rid) == {"Ana": None, "Bea": None}
+        client.patch(f"/api/registrations/{rid}", json={"partner_signup": True}, headers=auth_headers)
+        assert _entry(client, rid, ana)["partner"]["partner"]["status"] == "confirmed"
+
+    @pytest.mark.parametrize("by_organizer", [False, True])
+    def test_leaving_the_lobby_tells_the_partner(
+        self, client: TestClient, auth_headers: dict, outbox: dict[str, list], by_organizer: bool
+    ) -> None:
+        rid = _lobby(client, auth_headers)
+        ana = _join(client, rid, "Ana", partner_name="Bea", email="ana@example.com")
+        bea = _join(client, rid, "Bea", partner_name="Ana")
+        outbox["email"].clear()
+        if by_organizer:
+            res = client.delete(f"/api/registrations/{rid}/registrant/{bea['player_id']}", headers=auth_headers)
+        else:
+            res = client.post(f"/api/registrations/{rid}/player-cancel", json={"passphrase": bea["passphrase"]})
+        assert res.status_code == 200
+        assert [to for to, *_ in outbox["email"]] == ["ana@example.com"]
+        assert _entry(client, rid, ana)["partner"]["partner"] == {"name": "Bea", "status": "left", "registered": False}
+        # Signing up again under the same name does not pair them by itself.
+        assert _join(client, rid, "Bea")["partner"] == {"partner": None, "requests": []}
+
+    def test_organizer_add_and_rename_bind_waiting_requests(
+        self, client: TestClient, auth_headers: dict, outbox: dict[str, list]
+    ) -> None:
+        rid = _lobby(client, auth_headers)
+        ana = _join(client, rid, "Ana", partner_name="Bea")
+        cleo = _join(client, rid, "Cleo", partner_name="Dina")
+        client.post(
+            f"/api/registrations/{rid}/registrant",
+            json={"player_name": "Bea", "email": "bea@example.com"},
+            headers=auth_headers,
+        )
+        assert [to for to, *_ in outbox["email"]] == ["bea@example.com"]
+        dee = _join(client, rid, "Dee", email="dee@example.com")
+        res = client.patch(
+            f"/api/registrations/{rid}/registrant/{dee['player_id']}",
+            json={"player_name": "Dina"},
+            headers=auth_headers,
+        )
+        assert res.status_code == 200
+        assert [to for to, *_ in outbox["email"]] == ["bea@example.com", "dee@example.com"]
+        for player in (ana, cleo):
+            assert _entry(client, rid, player)["partner"]["partner"]["registered"] is True
+
+    def test_two_registrants_with_one_name_after_a_rename(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        _join(client, rid, "Bea")
+        other = _join(client, rid, "Cleo")
+        client.patch(
+            f"/api/registrations/{rid}/registrant/{other['player_id']}",
+            json={"player_name": "Bea"},
+            headers=auth_headers,
+        )
+        res = client.post(f"/api/registrations/{rid}/register", json={"player_name": "Ana", "partner_name": "Bea"})
+        assert res.status_code == 400
+        assert "Two players" in res.json()["detail"]
+
+    def test_full_lobby_holds_no_spot_for_the_named_partner(
+        self, client: TestClient, auth_headers: dict, outbox: dict[str, list]
+    ) -> None:
+        rid = _lobby(client, auth_headers, max_players=2)
+        _join(client, rid, "Ana", partner_name="Bea")
+        _join(client, rid, "Cleo", email="cleo@example.com")
+        res = client.post(f"/api/registrations/{rid}/register", json={"player_name": "Bea", "partner_name": "Cleo"})
+        assert res.status_code == 400
+        assert res.json()["detail"] == "This sign-up is full."
+        assert outbox["email"] == []
+        assert _admin_partners(client, auth_headers, rid) == {"Ana": ("Bea", "pending"), "Cleo": None}
