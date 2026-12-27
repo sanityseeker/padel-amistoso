@@ -1126,6 +1126,8 @@ class RegistrationCreate(EventDetailsIn):
     season_id: str | None = Field(default=None, max_length=64)
     # Most players who can sign up by themselves; None = no limit.
     max_players: int | None = Field(default=None, ge=2, le=1000)
+    # Players can name a partner; a pair needs both to agree.
+    partner_signup: bool = False
 
 
 class RegistrationUpdate(EventDetailsIn):
@@ -1151,6 +1153,7 @@ class RegistrationUpdate(EventDetailsIn):
     clear_answers_for_keys: list[str] = []
     # Absent keeps the limit, null removes it.
     max_players: int | None = Field(default=None, ge=2, le=1000)
+    partner_signup: bool | None = None
 
 
 class RegistrantIn(BaseModel):
@@ -1165,6 +1168,8 @@ class RegistrantIn(BaseModel):
         description="Optional Player Hub passphrase to link this registration to a profile.",
     )
     lang: EmailLang = "en"
+    # Ignored unless the lobby has partner sign-up on.
+    partner_name: str | None = Field(default=None, max_length=128)
 
 
 class AdminRegistrantIn(BaseModel):
@@ -1193,6 +1198,65 @@ class RegistrantOut(BaseModel):
     lang: EmailLang = "en"
 
 
+PartnerStatus = Literal["pending", "confirmed", "declined", "left"]
+
+
+class PartnerChoiceOut(BaseModel):
+    """A player's own partner choice, as that player sees it."""
+
+    name: str
+    status: PartnerStatus
+    registered: bool
+
+
+class PartnerRequestOut(BaseModel):
+    """Somebody who asks this player to be their partner."""
+
+    player_id: str
+    player_name: str
+
+
+class PartnerStateOut(BaseModel):
+    partner: PartnerChoiceOut | None = None
+    requests: list[PartnerRequestOut] = Field(default_factory=list)
+
+
+class RegistrantPartnerOut(BaseModel):
+    """A registrant's partner choice for the organizer."""
+
+    player_id: str | None
+    name: str
+    status: PartnerStatus
+
+
+class PartnerAuthIn(BaseModel):
+    """A player action proves who acts with the entry token only."""
+
+    token: str = Field(min_length=1, max_length=256)
+
+
+class PartnerNameIn(PartnerAuthIn):
+    partner_name: str = Field(min_length=1, max_length=128)
+
+    @field_validator("partner_name")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("partner_name must not be blank")
+        return value.strip()
+
+
+class PartnerAnswerIn(PartnerAuthIn):
+    player_id: str = Field(min_length=1, max_length=64)
+    accept: bool
+
+
+class SetPartnerRequest(BaseModel):
+    """Organizer pairing. Null ends the pair or clears the choice."""
+
+    partner_id: str | None = Field(max_length=64)
+
+
 class RegistrantPublicOut(BaseModel):
     """Names-only view of a registrant, safe for the public lobby page."""
 
@@ -1212,6 +1276,8 @@ class RegistrantAdminOut(BaseModel):
     registered_at: str
     lang: EmailLang = "en"
     profile_id: str | None = None
+    # Present only with partner sign-up on.
+    partner: RegistrantPartnerOut | None = None
 
 
 class RegistrantLoginIn(BaseModel):
@@ -1235,6 +1301,8 @@ class RegistrantLoginOut(BaseModel):
     registered_at: str
     # Present only when the lobby has a fee configured (see routes_payments).
     payment: PaymentInfoOut | None = None
+    # Present only with partner sign-up on.
+    partner: PartnerStateOut | None = None
 
 
 class RegistrantAnswersUpdateIn(BaseModel):
@@ -1368,6 +1436,7 @@ class RegistrationPublicOut(EventDetailsOut):
     registrant_count: int = 0
     max_players: int | None = None
     full: bool = False
+    partner_signup: bool = False
     registrants: list[RegistrantPublicOut] = []
     community_id: str = "open"
     community_name: str | None = None
@@ -1394,6 +1463,7 @@ class RegistrationAdminOut(EventDetailsOut):
     alias: str | None = None
     auto_send_email: bool = False
     email_requirement: EmailRequirement = "optional"
+    partner_signup: bool = False
     club_id: str | None = None
     converted_to_tid: str | None = None
     converted_to_tids: list[str] = Field(default_factory=list)

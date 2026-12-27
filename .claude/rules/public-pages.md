@@ -38,6 +38,8 @@ paths:
   "Sign up as {name}" (prefilled and linked) shows too when `my-entry` answered 404 for the signed-in
   profile and the shown entry has another name. A failed lookup offers nothing: the server does not stop
   a profile from registering twice under two names.
+- With `partner_signup` on, `PartnerCard` shows the visitor's own partner choice and requests
+  (`/player-partner/*`, entry token). The public payload never says who is paired.
 - Saved entry tokens live in `src/player/entryTokens.ts` (`reg_token_<lobbyId>`: token, player and
   event name, time; the latest on top, up to nine earlier ones in `earlier`; older values are still read).
   Never store the passphrase there. The Hub login offers "Continue as {name}" from the latest one.

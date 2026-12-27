@@ -600,3 +600,70 @@ test('a dead saved token falls through to the next, and the older stored forms s
     expect((await remembered(page, made.id)).map((e) => e.token)).toEqual([token]);
   }
 });
+
+test('partner sign-up: name somebody who comes later, confirm, and see them leave', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const { alias } = await lobby(request, { partner_signup: true, questions: [] });
+  await page.goto(`/register/${alias}`);
+  await page.getByRole('textbox', { name: /^Your name/ }).fill('Ana');
+  await page.getByRole('combobox', { name: 'Partner (optional)' }).fill('Bea');
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  const anaCard = page.getByTestId('partner-card');
+  await expect(anaCard.getByTestId('partner-choice')).toContainText('Bea');
+  await expect(anaCard.getByText('Not signed up yet')).toBeVisible();
+  await expect(anaCard.getByRole('button', { name: 'Copy sign-up link' })).toBeVisible();
+
+  const other = await browser.newContext();
+  const bea = await other.newPage();
+  await bea.goto(`/register/${alias}`);
+  await bea.getByRole('textbox', { name: /^Your name/ }).fill('Bea');
+  await bea.getByRole('button', { name: 'Register', exact: true }).click();
+  const beaCard = bea.getByTestId('partner-card');
+  await expect(beaCard.getByText('Ana wants to play with you')).toBeVisible();
+  await beaCard.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(beaCard.getByText('Confirmed', { exact: true })).toBeVisible();
+
+  const focus = () => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await focus();
+  await expect(anaCard.getByText('Confirmed', { exact: true })).toBeVisible();
+
+  await bea.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  await expect(bea.getByText('Your partner stays signed up.')).toBeVisible();
+  await bea.getByRole('button', { name: 'Yes, withdraw' }).click();
+  await expect(bea.getByRole('textbox', { name: /^Your name/ })).toBeVisible();
+  await focus();
+  await expect(anaCard.getByText('Is not your partner any more')).toBeVisible();
+  // A new partner can be named, picked from the list.
+  await anaCard.getByRole('combobox', { name: "Partner's name" }).fill('Cleo');
+  await anaCard.getByRole('button', { name: 'Save partner' }).click();
+  await expect(anaCard.getByTestId('partner-choice')).toContainText('Cleo');
+  // A request that nobody answered can be taken back.
+  await anaCard.getByRole('button', { name: 'Remove partner' }).click();
+  await expect(anaCard.getByTestId('partner-choice')).toHaveCount(0);
+  await expect(anaCard.getByRole('combobox', { name: "Partner's name" })).toBeVisible();
+  await other.close();
+});
+
+test('partner sign-up in Spanish on a phone', async ({ page, request }) => {
+  const { alias, id } = await lobby(request, { partner_signup: true, questions: [] });
+  const first = await request.post(`/api/registrations/${id}/register`, {
+    data: { player_name: 'Maximiliano Fernández', partner_name: 'Inmaculada Valderrama' },
+  });
+  expect(first.ok()).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/register/${alias}`);
+  await chooseLanguage(page, 'Español');
+  await page.getByRole('textbox', { name: /^Tu nombre/ }).fill('Inmaculada Valderrama');
+  await expect(page.getByRole('combobox', { name: 'Compañero (opcional)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Registrarse', exact: true }).click();
+  const card = page.getByTestId('partner-card');
+  await expect(card.getByText('Maximiliano Fernández quiere jugar contigo')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Rechazar' })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBeTruthy();
+  await card.screenshot({ path: test.info().outputPath('partner-card.png') });
+});

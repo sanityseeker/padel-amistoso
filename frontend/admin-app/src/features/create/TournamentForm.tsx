@@ -66,6 +66,8 @@ import { PlayoffPreview } from './PlayoffPreview';
 import { ScopeFields } from './ScopeFields';
 import { TeamBuilder } from './TeamBuilder';
 import {
+  syncTeams,
+  lobbyPairs,
   bracketMatches,
   clean,
   DEFAULT_STRENGTH,
@@ -175,7 +177,6 @@ export function TournamentForm({
     old ? entryFromTeamMode(kind, old.sport, old.team_mode) : null,
   );
   const [text, setText] = useState('');
-  const [teams, setTeams] = useState<Team[]>(initialTeams);
   const [meta, setMeta] = useState<Record<string, PlayerMeta>>({});
   const [seedingMode, setSeedingMode] = useState<Seeding>('elo');
   const [selected, setSelected] = useState<Set<string>>(() => {
@@ -189,6 +190,19 @@ export function TournamentForm({
     );
   });
   const [extras, setExtras] = useState<string[]>([]);
+  const namesOf = (ids: Set<string>) =>
+    new Set(
+      (lobby?.registrants ?? []).filter((r) => ids.has(r.player_id)).map((r) => r.player_name),
+    );
+  const pairs = lobby ? lobbyPairs(lobby) : [];
+  const [teams, setTeams] = useState<Team[]>(() =>
+    lobby ? syncTeams([], pairs, new Set(), namesOf(selected)) : initialTeams(),
+  );
+  // Teams follow the selection in the same handler, so no render shows a deselected player in one.
+  const select = (next: Set<string>) => {
+    setTeams((current) => syncTeams(current, pairs, namesOf(selected), namesOf(next)));
+    setSelected(next);
+  };
   const [courts, setCourts] = useState(old?.court_names.join('\n') || 'Court 1\nCourt 2');
   const [assignCourts, setAssignCourts] = useState(old?.assign_courts ?? true);
   const [perScopeCourts, setPerScopeCourts] = useState(
@@ -239,7 +253,12 @@ export function TournamentForm({
     enabled: !!lobby,
   });
 
-  const mode: EntryMode = entry ?? defaultEntry(kind, sport);
+  const selectedSet = namesOf(selected);
+  // A lobby with a selected pair starts on fixed teams; a choice made by hand wins.
+  const pairSelected =
+    pairs.some((pair) => pair.every((n) => selectedSet.has(n))) &&
+    entryRules(kind, sport, 'team', true).choice;
+  const mode: EntryMode = entry ?? (pairSelected ? 'team' : defaultEntry(kind, sport));
   const rules = entryRules(kind, sport, mode, !!lobby);
   // The name starts as club + sport + format (+ Individual / Teams where it is a choice) + date and
   // follows those choices until it is edited.
@@ -654,13 +673,18 @@ export function TournamentForm({
                 <ConvertPlayers
                   lobby={lobby}
                   selected={selected}
-                  onSelected={setSelected}
+                  onSelected={select}
                   extras={extras}
                   onExtras={setExtras}
                   showExtras={!rules.builder}
                 />
                 {rules.builder && (
-                  <TeamBuilder teams={teams} onChange={setTeams} pool={selectedNames} />
+                  <TeamBuilder
+                    teams={teams}
+                    onChange={setTeams}
+                    pool={selectedNames}
+                    pairs={pairs}
+                  />
                 )}
                 <PlayerDetails
                   names={people}

@@ -213,6 +213,20 @@ class TestConversion:
     def _database_secrets(self, monkeypatch) -> None:
         monkeypatch.setattr(ps_mod, "get_secrets_for_tournament", real_get_secrets)
 
+    def test_mexicano_teams_remind_both_members(self, client, auth_headers, sent: _Sent) -> None:
+        rid = _lobby(client, auth_headers)
+        _convert(
+            client,
+            auth_headers,
+            rid,
+            tournament_type="mexicano",
+            team_mode=True,
+            teams=[["Ana", "Ben"], ["Cleo", "Dan"]],
+            num_rounds=3,
+        )
+        _run(_DUE)
+        assert sorted(to for to, _ in sent.mails()) == ["ana@test.com", "ben@test.com"]
+
     def test_converted_lobby_reminds_only_through_tournaments(self, client, auth_headers, sent: _Sent) -> None:
         rid = _lobby(client, auth_headers)
         _convert(client, auth_headers, rid, tournament_type="playoff", team_mode=True, player_names=["Ben", "Cleo"])

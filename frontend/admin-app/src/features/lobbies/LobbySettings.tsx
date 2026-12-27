@@ -48,6 +48,7 @@ function Details({ lobby }: { lobby: LobbyDetail }) {
     email_requirement: lobby.email_requirement ?? 'optional',
     auto_send_email: !!lobby.auto_send_email,
     listed: lobby.listed,
+    partner_signup: !!lobby.partner_signup,
   });
   const [details, setDetails] = useState(() => eventDetailsValue(lobby));
   const [limit, setLimit] = useState<number | string>(lobby.max_players ?? '');
@@ -67,6 +68,7 @@ function Details({ lobby }: { lobby: LobbyDetail }) {
           email_requirement: form.email_requirement,
           auto_send_email: form.auto_send_email,
           listed: form.listed,
+          partner_signup: form.partner_signup,
           ...eventDetailsBody(details),
           max_players: limit === '' ? null : Number(limit),
         },
@@ -149,6 +151,12 @@ function Details({ lobby }: { lobby: LobbyDetail }) {
           allowDecimal={false}
           value={limit}
           onChange={setLimit}
+        />
+        <Switch
+          label={tx('Partner sign-up')}
+          description={tx('Players can name a partner.')}
+          checked={form.partner_signup}
+          onChange={(e) => set('partner_signup', e.currentTarget.checked)}
         />
         <Switch
           label={tx('Email login details on sign-up')}

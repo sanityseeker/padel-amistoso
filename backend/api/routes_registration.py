@@ -15,9 +15,10 @@ import json
 import logging
 import secrets
 import sqlite3
-import unicodedata
 import uuid
 from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -46,6 +47,18 @@ from ..tournaments.player_secrets import generate_passphrase, generate_token
 from .db import add_co_editor, get_db, get_registration_co_editors, get_shared_registration_ids
 from .calendar_file import calendar_link, calendar_response
 from .elo_integration import elo_init_tournament
+from .partner_notices import send_partner_notices
+from .partner_store import (
+    PartnerError,
+    PartnerNotice,
+    admin_partners,
+    bind_name,
+    name_partner,
+    partner_state,
+    release_player,
+    resolve_partner,
+)
+from .partner_store import normalize_name as _normalize_name
 from .event_time import EventDetails, apply_event_patch, format_when
 from .club_elo import resolve_initial_strengths, team_strength
 from .routes_mex import build_mexicano_engine
@@ -63,6 +76,7 @@ from .player_secret_store import (
     lookup_profile_by_passphrase,
 )
 from .schemas import (
+    PartnerStateOut,
     AdminRegistrantIn,
     ClaimParticipationRequest,
     ConvertRegistrationRequest,
@@ -268,6 +282,44 @@ def insert_registrant(
     if cursor.rowcount == 0:
         # 400, not 409: the sign-up page reads every 409 as a duplicate name.
         raise HTTPException(400, "This sign-up is full.")
+
+
+@contextmanager
+def partner_errors() -> Iterator[None]:
+    """Turn a refused partner action into its HTTP error."""
+    try:
+        yield
+    except PartnerError as exc:
+        raise HTTPException(exc.status, exc.detail) from exc
+
+
+def _partner_state_for(reg: dict, player_id: str) -> PartnerStateOut | None:
+    """One player's partner state; ``None`` when the lobby has partner sign-up off."""
+    if not reg.get("partner_signup"):
+        return None
+    with get_db() as conn:
+        return partner_state(conn, reg["id"], player_id)
+
+
+def _send_notices(reg: dict, notices: list[PartnerNotice]) -> None:
+    """Send partner messages after the transaction; none while the switch is off."""
+    if notices and reg.get("partner_signup"):
+        send_partner_notices(reg, _get_reg_email_settings(reg), notices)
+
+
+def _delete_registrant_row(conn: sqlite3.Connection, reg_id: str, player_id: str) -> list[PartnerNotice] | None:
+    """Release the partner links and delete the row; ``None`` when there is no such row.
+
+    Runs with the switch off too, so that no half pair comes back when it is turned on again.
+    """
+    row = conn.execute(
+        "SELECT player_name FROM registrants WHERE registration_id = ? AND player_id = ?", (reg_id, player_id)
+    ).fetchone()
+    if row is None:
+        return None
+    notices = release_player(conn, reg_id, player_id, row["player_name"])
+    conn.execute("DELETE FROM registrants WHERE registration_id = ? AND player_id = ?", (reg_id, player_id))
+    return notices
 
 
 def _event_email_fields(reg: dict, lang: str) -> dict[str, str]:
@@ -691,8 +743,8 @@ async def create_registration(
                 conn.execute(
                     """INSERT INTO registrations
                        (id, name, owner, open, join_code, questions, description, message, listed, sport, auto_send_email, email_requirement, community_id, club_id, created_at,
-                        starts_at, ends_at, timezone, location, max_players)
-                       VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        starts_at, ends_at, timezone, location, max_players, partner_signup)
+                       VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         rid,
                         req.name,
@@ -713,6 +765,7 @@ async def create_registration(
                         event.timezone,
                         event.location,
                         req.max_players,
+                        1 if req.partner_signup else 0,
                     ),
                 )
         except sqlite3.IntegrityError as exc:
@@ -779,6 +832,7 @@ def list_registrations(
         r["unseen_answer_changes"] = unseen_answer_counts.get(r["id"], 0)
         r["open"] = bool(r.get("open", 0))
         r["listed"] = bool(r.get("listed", 0))
+        r["partner_signup"] = bool(r.get("partner_signup", 0))
         r["archived"] = bool(r.get("archived", 0))
         r["email_requirement"] = _email_requirement(r)
         r["full"] = is_full(r.get("max_players"), r["registrant_count"])
@@ -880,6 +934,7 @@ def get_registration(rid: str, user: User = Depends(get_current_user)) -> Regist
     linked_tournaments = _get_linked_tournaments(tids)
     assigned_ids = _get_assigned_player_ids(tids)
     player_tournament_map = _get_player_tournament_map(tids)
+    partners = admin_partners(registrants) if reg.get("partner_signup") else {}
     with get_db() as conn:
         seen_id = _answer_changes_seen_id(conn, reg_id, user.username)
         unseen = conn.execute(
@@ -914,6 +969,7 @@ def get_registration(rid: str, user: User = Depends(get_current_user)) -> Regist
         created_at=reg["created_at"],
         max_players=reg.get("max_players"),
         full=is_full(reg.get("max_players"), len(registrants)),
+        partner_signup=bool(reg.get("partner_signup")),
         **EventDetails.from_row(reg).model_dump(),
         registrants=[
             RegistrantAdminOut(
@@ -926,6 +982,7 @@ def get_registration(rid: str, user: User = Depends(get_current_user)) -> Regist
                 registered_at=r["registered_at"],
                 lang=r.get("lang", "en"),
                 profile_id=r.get("profile_id"),
+                partner=partners.get(r["player_id"]),
             )
             for r in registrants
         ],
@@ -1100,6 +1157,9 @@ async def update_registration(rid: str, req: RegistrationUpdate, user: User = De
         updates.append("participant_filter = ?")
         params.append(json.dumps([c.model_dump() for c in req.participant_filter]))
 
+    if req.partner_signup is not None:
+        updates.append("partner_signup = ?")
+        params.append(1 if req.partner_signup else 0)
     if "max_players" in req.model_fields_set:
         updates.append("max_players = ?")
         params.append(req.max_players)
@@ -1258,6 +1318,9 @@ async def admin_add_registrant(rid: str, req: AdminRegistrantIn, user: User = De
                 lang=lang,
                 enforce_limit=False,
             )
+            notices = bind_name(conn, reg_id, player_id, req.player_name) if reg.get("partner_signup") else []
+    # This player is not on the page, so the waiting requests are sent too.
+    _send_notices(reg, notices)
 
     # Eagerly give any emailed player a durable Hub identity (background).
     # Skip when the entry is already linked to an existing profile.
@@ -1313,15 +1376,26 @@ async def patch_registrant(
         updates.append("lang = ?")
         params.append(req.lang)
 
+    notices: list[PartnerNotice] = []
     if updates:
         params.extend([reg_id, player_id])
-        with get_db() as conn:
-            cur = conn.execute(
-                f"UPDATE registrants SET {', '.join(updates)} WHERE registration_id = ? AND player_id = ?",
-                params,
-            )
-            if cur.rowcount == 0:
-                raise HTTPException(404, "Registrant not found")
+        async with _get_registration_lock(reg_id):
+            with get_db() as conn:
+                before = conn.execute(
+                    "SELECT player_name FROM registrants WHERE registration_id = ? AND player_id = ?",
+                    (reg_id, player_id),
+                ).fetchone()
+                if before is None:
+                    raise HTTPException(404, "Registrant not found")
+                conn.execute(
+                    f"UPDATE registrants SET {', '.join(updates)} WHERE registration_id = ? AND player_id = ?",
+                    params,
+                )
+                # The sheet sends the name on every save; only a real rename can match a request.
+                renamed = req.player_name is not None and req.player_name != before["player_name"]
+                if renamed and reg.get("partner_signup"):
+                    notices = bind_name(conn, reg_id, player_id, req.player_name)
+    _send_notices(reg, notices)
 
     return {"ok": True}
 
@@ -1332,14 +1406,13 @@ async def delete_registrant(rid: str, player_id: str, user: User = Depends(get_c
     reg = _get_registration(rid)
     _require_registration_editor(reg, user)
     reg_id = reg["id"]
-    with get_db() as conn:
-        cur = conn.execute(
-            "DELETE FROM registrants WHERE registration_id = ? AND player_id = ?",
-            (reg_id, player_id),
-        )
-        if cur.rowcount == 0:
+    async with _get_registration_lock(reg_id):
+        with get_db() as conn:
+            notices = _delete_registrant_row(conn, reg_id, player_id)
+        if notices is None:
             raise HTTPException(404, "Registrant not found")
     _payments.on_participant_removed("registration", reg_id, player_id, actor=user.username)
+    _send_notices(reg, notices)
     return {"ok": True}
 
 
@@ -1409,6 +1482,7 @@ def get_registration_public(rid: str) -> RegistrationPublicOut:
         registrant_count=len(registrants),
         max_players=reg.get("max_players"),
         full=is_full(reg.get("max_players"), len(registrants)),
+        partner_signup=bool(reg.get("partner_signup")),
         **EventDetails.from_row(reg).model_dump(),
         registrants=[RegistrantPublicOut(player_id=p["player_id"], player_name=p["player_name"]) for p in registrants],
         community_id=community_id,
@@ -1466,6 +1540,12 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
 
         if req.player_name.strip().lower() in existing_names:
             raise HTTPException(409, "A player with this name is already registered")
+
+        # Checked before the INSERT, so that a refused partner name leaves no half sign-up.
+        partner_name = (req.partner_name or "").strip() if reg.get("partner_signup") else ""
+        if partner_name:
+            with get_db() as conn, partner_errors():
+                resolve_partner(conn, reg_id, own_name=req.player_name, name=partner_name, exclude=None)
 
         passphrase = generate_passphrase()
         while passphrase in existing_passphrases:
@@ -1541,6 +1621,14 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
             answers_logged = _record_answer_changes(
                 conn, reg_id, player_id, req.player_name, questions, {}, req.answers, now
             )
+            notices: list[PartnerNotice] = []
+            if reg.get("partner_signup"):
+                # Requests already waiting for this name show on the player's screen: no message.
+                bind_name(conn, reg_id, player_id, req.player_name)
+                if partner_name:
+                    with partner_errors():
+                        notices = name_partner(conn, reg_id, player_id, partner_name)
+    _send_notices(reg, notices)
     # Organizers' open hubs pick up the new answers through the live stream.
     if answers_logged:
         notify_global()
@@ -1590,6 +1678,7 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
             profile_id is not None and profile_passphrase_linked is not None and passphrase != profile_passphrase_linked
         ),
         "payment": _payment_info_for(reg, player_id, req.player_name),
+        "partner": _partner_state_for(reg, player_id),
     }
 
 
@@ -1798,14 +1887,15 @@ async def convert_registration(
 
         elif req.tournament_type == TournamentType.MEXICANO:
             courts = [Court(name=n) for n in req.court_names] if req.assign_courts else []
+            mex_team_roster: dict[str, list[str]] = {}
+            mex_team_member_names: dict[str, list[str]] = {}
 
             if req.teams and req.team_mode:
                 # Form fixed composite team Players — each team is one Player entity
-                # (Mexicano team mode: pre-formed pairs who always play together)
+                # (Mexicano team mode: pre-formed pairs who always play together).
+                # Logins stay per person, as in direct creation: the roster links them to the team.
                 entry_map = {name: pid for name, pid in player_entries}
-                sec_by_pid = {r[1]: r for r in secret_rows}
                 team_players: list[Player] = []
-                team_secret_rows: list[tuple] = []
                 for idx, member_names in enumerate(req.teams):
                     team_label = (
                         req.team_names[idx]
@@ -1814,32 +1904,21 @@ async def convert_registration(
                     )
                     team_pid = uuid.uuid4().hex[:8]
                     team_players.append(Player(name=team_label, id=team_pid))
+                    member_ids = [entry_map[n] for n in member_names if n in entry_map]
+                    mex_team_roster[team_pid] = member_ids
+                    mex_team_member_names[team_pid] = list(member_names)
                     # Aggregate individual strengths into team-level strength
                     if initial_strength:
-                        member_ids = [entry_map[n] for n in member_names if n in entry_map]
                         initial_strength[team_pid] = team_strength(initial_strength, member_ids)
-                    # Reuse first known member's passphrase/token for the team secret
-                    first_sec = next(
-                        (
-                            sec_by_pid[entry_map[m]]
-                            for m in member_names
-                            if m in entry_map and entry_map[m] in sec_by_pid
-                        ),
-                        None,
-                    )
-                    if first_sec:
-                        team_secret_rows.append((None, team_pid, team_label, first_sec[3], first_sec[4], first_sec[5]))
-                    else:
-                        team_secret_rows.append(
-                            (None, team_pid, team_label, generate_passphrase(), generate_token(), "en")
-                        )
                 players = team_players
-                secret_rows = team_secret_rows
             else:
                 players = [Player(name=name, id=pid) for name, pid in player_entries]
 
             # Session Mexicano or League (a league has no courts).
             t = build_mexicano_engine(req, players, courts, initial_strength)
+            if mex_team_roster:
+                t.team_roster = mex_team_roster
+                t.team_member_names = mex_team_member_names
             await asyncio.to_thread(
                 _store_tournament,
                 tid,
@@ -2039,6 +2118,15 @@ def _payment_info_for(reg: dict, player_id: str, player_name: str) -> dict | Non
     return info.model_dump() if info is not None else None
 
 
+def _login_out(reg: dict, entry: dict) -> RegistrantLoginOut:
+    """A registrant's own entry, with what the lobby's fee and partner settings add to it."""
+    return RegistrantLoginOut(
+        **entry,
+        payment=_payment_info_for(reg, entry["player_id"], entry["player_name"]),
+        partner=_partner_state_for(reg, entry["player_id"]),
+    )
+
+
 @router.post("/{rid}/player-login", response_model=RegistrantLoginOut)
 def player_login(rid: str, req: RegistrantLoginIn, request: Request) -> RegistrantLoginOut:
     """Allow a returning player to retrieve their registration data by passphrase or token.
@@ -2063,7 +2151,7 @@ def player_login(rid: str, req: RegistrantLoginIn, request: Request) -> Registra
         result = lookup_registrant_by_token(reg["id"], req.token)  # type: ignore[arg-type]
     if result is None:
         raise HTTPException(401, "Passphrase or token not found")
-    return RegistrantLoginOut(**result, payment=_payment_info_for(reg, result["player_id"], result["player_name"]))
+    return _login_out(reg, result)
 
 
 @router.get("/{rid}/my-entry", response_model=RegistrantLoginOut)
@@ -2123,15 +2211,7 @@ def get_my_entry(rid: str, identity: ProfileIdentity | None = Depends(get_curren
             answers = json.loads(row["answers"])
         except (json.JSONDecodeError, ValueError):
             pass
-    return RegistrantLoginOut(
-        player_id=row["player_id"],
-        player_name=row["player_name"],
-        passphrase=row["passphrase"],
-        token=row["token"],
-        answers=answers,
-        registered_at=row["registered_at"],
-        payment=_payment_info_for(reg, row["player_id"], row["player_name"]),
-    )
+    return _login_out(reg, {**dict(row), "answers": answers})
 
 
 @router.patch("/{rid}/player-answers", response_model=RegistrantLoginOut)
@@ -2193,7 +2273,7 @@ async def player_update_answers(rid: str, req: RegistrantAnswersUpdateIn, reques
     result = lookup_registrant_by_passphrase(reg_id, req.passphrase)
     if result is None:
         raise HTTPException(401, "Passphrase not found")
-    return RegistrantLoginOut(**result, payment=_payment_info_for(reg, result["player_id"], result["player_name"]))
+    return _login_out(reg, result)
 
 
 @router.post("/{rid}/player-cancel")
@@ -2221,20 +2301,18 @@ async def player_cancel_registration(rid: str, req: RegistrantLoginIn, request: 
         if row and row["player_id"] in assigned_ids:
             raise HTTPException(400, "You have already been assigned to a tournament and cannot cancel")
 
-    with get_db() as conn:
-        cancelled = conn.execute(
-            "SELECT player_id, player_name FROM registrants WHERE registration_id = ? AND passphrase = ?",
-            (reg_id, req.passphrase),
-        ).fetchone()
-        cur = conn.execute(
-            "DELETE FROM registrants WHERE registration_id = ? AND passphrase = ?",
-            (reg_id, req.passphrase),
-        )
-        if cur.rowcount == 0:
-            raise HTTPException(401, "Passphrase not found")
-    if cancelled is not None:
-        _payments.on_participant_removed("registration", reg_id, cancelled["player_id"], actor="player")
-        notify_signup_cancelled(reg, cancelled["player_name"])
+    async with _get_registration_lock(reg_id):
+        with get_db() as conn:
+            cancelled = conn.execute(
+                "SELECT player_id, player_name FROM registrants WHERE registration_id = ? AND passphrase = ?",
+                (reg_id, req.passphrase),
+            ).fetchone()
+            if cancelled is None:
+                raise HTTPException(401, "Passphrase not found")
+            notices = _delete_registrant_row(conn, reg_id, cancelled["player_id"])
+    _payments.on_participant_removed("registration", reg_id, cancelled["player_id"], actor="player")
+    _send_notices(reg, notices or [])
+    notify_signup_cancelled(reg, cancelled["player_name"])
     return {"ok": True}
 
 
@@ -2534,13 +2612,6 @@ async def send_waitlist_email(
 # corrupt ELO history).  Instead the player raises a *claim* that the organizer,
 # who knows who actually played, approves.  The name search is scoped to the
 # current lobby's club/community to limit who-played-what exposure.
-
-
-def _normalize_name(name: str) -> str:
-    """Lowercase, collapse whitespace, and strip accents ("José" → "jose")."""
-    folded = unicodedata.normalize("NFKD", name)
-    stripped = "".join(ch for ch in folded if not unicodedata.combining(ch))
-    return " ".join(stripped.strip().lower().split())
 
 
 def _name_matches(query: str, candidate: str) -> bool:

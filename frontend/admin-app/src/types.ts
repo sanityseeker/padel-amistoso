@@ -81,6 +81,7 @@ export interface Lobby extends Community, EventDetails {
   /** Player limit; `null` = no limit. */
   max_players?: number | null;
   full?: boolean;
+  partner_signup?: boolean;
   owner: string;
   shared: boolean;
   listed: boolean;
@@ -111,6 +112,12 @@ export interface Registrant {
   lang?: string;
   registered_at?: string;
   profile_id?: string | null;
+  /** Only with partner sign-up on. `player_id` is `null` without a signed-up partner. */
+  partner?: {
+    player_id: string | null;
+    name: string;
+    status: 'pending' | 'confirmed' | 'declined' | 'left';
+  } | null;
 }
 export interface Question {
   key: string;

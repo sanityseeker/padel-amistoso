@@ -7,6 +7,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 
 import backend.api.db as db_mod
@@ -427,6 +428,64 @@ class TestConvertWithStrength:
             headers=auth_headers,
         )
         assert r.status_code == 200
+
+
+class TestConvertMexicanoTeamLogins:
+    """A Mexicano team conversion keeps one login per person, like direct creation."""
+
+    _NAMES = ["Alice", "Bob", "Charlie", "Dave", "Eve", "Frank", "Grace", "Heidi"]
+
+    @pytest.mark.parametrize("extra", [{}, {"league": True, "num_rounds": 0}], ids=["session", "league"])
+    def test_every_member_keeps_their_own_login(self, client, auth_headers, extra):
+        rid = client.post("/api/registrations", json={"name": "Teams"}, headers=auth_headers).json()["id"]
+        players = {
+            name: client.post(f"/api/registrations/{rid}/register", json={"player_name": name}).json()
+            for name in self._NAMES
+        }
+        res = client.post(
+            f"/api/registrations/{rid}/convert",
+            json={
+                "tournament_type": "mexicano",
+                "player_names": self._NAMES,
+                "team_mode": True,
+                "teams": [self._NAMES[i : i + 2] for i in range(0, len(self._NAMES), 2)],
+                "assign_courts": False,  # one default court would leave a pair out of round 1
+                **extra,
+            },
+            headers=auth_headers,
+        )
+        assert res.status_code == 200, res.text
+        tid = res.json()["tournament_id"]
+        assert res.json()["all_assigned"] is True
+
+        lobby = client.get(f"/api/registrations/{rid}", headers=auth_headers).json()
+        assert sorted(lobby["assigned_player_ids"]) == sorted(p["player_id"] for p in players.values())
+        assert lobby["open"] is False
+
+        tokens = {}
+        for name, player in players.items():
+            auth = client.post(f"/api/tournaments/{tid}/player-auth", json={"passphrase": player["passphrase"]})
+            assert auth.status_code == 200, f"{name}: {auth.text}"
+            assert auth.json()["player_name"] == name
+            tokens[name] = auth.json()["access_token"]
+
+        def post(path: str, body: dict, headers: dict = auth_headers) -> None:
+            res = client.post(f"/api/tournaments/{tid}/mex/{path}", json=body, headers=headers)
+            assert res.status_code == 200, res.text
+
+        if extra:  # a league round is a draft until the organizer publishes it
+            post("rounds/draft", {})
+            post("rounds/1/publish", {})
+        else:
+            post("next-round", {})
+        # Bob, the second member of his pair, scores the pair's match.
+        matches = client.get(f"/api/tournaments/{tid}/mex/matches").json()["current_matches"]
+        match = next(m for m in matches if "Alice & Bob" in [*m["team1"], *m["team2"]])
+        bob = {"Authorization": f"Bearer {tokens['Bob']}"}
+        if extra:
+            post("record-tennis", {"match_id": match["id"], "sets": [[6, 4], [6, 4]]}, bob)
+        else:
+            post("record", {"match_id": match["id"], "score1": 20, "score2": 12}, bob)
 
 
 class TestConvertPlayerAuth:

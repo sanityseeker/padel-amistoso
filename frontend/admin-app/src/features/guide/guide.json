@@ -702,6 +702,19 @@
         },
         {
           "text": {
+            "en": "To let players name a partner, set [[Partner sign-up]].",
+            "es": "Para que los jugadores indiquen un compañero, activa [[Partner sign-up]].",
+            "ru": "Чтобы игроки могли указать партнёра, включите [[Partner sign-up]]."
+          },
+          "shot": "o-lobby-listed",
+          "note": {
+            "en": "A pair counts only when both players agree. At conversion, pairs become teams.",
+            "es": "La pareja solo vale cuando los dos aceptan. Al crear el torneo, las parejas forman equipos.",
+            "ru": "Пара считается после согласия обоих. При создании турнира пары становятся командами."
+          }
+        },
+        {
+          "text": {
             "en": "For [[Email address]], select [[Optional]], [[Required]] or [[Not asked]].",
             "es": "En [[Email address]], elige [[Optional]], [[Required]] o [[Not asked]].",
             "ru": "Для [[Email address]] выберите [[Optional]], [[Required]] или [[Not asked]]."

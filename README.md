@@ -156,11 +156,18 @@ Mexicano has many settings for scoring and pairing. See [Mexicano advanced setti
 
 1. Create a sign-up lobby.
 2. Send the link to the players. Players register themselves with their name and answer the custom questions that you set.
-3. When the registration closes, convert the lobby into a tournament with one click. The player passphrases stay the same.
+3. When the registration closes, convert the lobby into a tournament with one click. The player passphrases stay the same. In a team tournament, each team member keeps their own passphrase.
 
 You can also add **co-editors** (collaborators) to a registration lobby. Then more than one organizer can manage the registrations.
 
 **Date, place and player limit:** a lobby can have a start, an end, a place and a limit of players (2 to 1000). The sign-up page, the Events page, the club page and the Player Hub show them, with a count such as "12 / 16". At the limit, the sign-up page refuses new players ("This sign-up is full."). An organizer can still add a player. There is no waiting list.
+
+**Partner sign-up:** a switch in the lobby settings (off by default). A player can name a partner in the sign-up form or later. The partner does not have to be signed up yet.
+
+- A pair exists only after the partner confirms, or after the organizer sets it (player menu → **Set partner**). Two players who name each other are a pair at once.
+- A player without a partner is always fine. A named partner holds no place in a player limit. Each player pays their own fee.
+- The public page does not show who is paired. The app sends push (or email, without push) to a signed-up player about a request, a confirmation, a refusal or the end of a pair. It never writes to a partner who has not signed up, and it sends at most 5 such messages per player per hour.
+- When you convert the lobby, confirmed pairs are the teams, and **Auto pair** keeps them together.
 
 **Calendar and reminder:** a dated event has an "Add to calendar" link (an `.ics` file; 2 hours when there is no end time). The day before, the app reminds the players. A lobby has the switch in **Email → Reminder**. A tournament has the method **Event reminder** in Settings → **Notifications**. If the date changes after the reminder went out, the app sends a new one the day before the new date. A change of date or place sends no message by itself.
 
@@ -273,6 +280,8 @@ When the tournament has a champion, you can export a self-contained HTML or PDF 
 ### Self-registration
 
 If the organizer opened a registration lobby, open the link from the organizer and enter your name to register. The page shows the date and place, when the organizer set them. When all places are taken, you cannot register. You can still open and change your own entry.
+
+**Playing with a partner:** when the organizer turned on partner sign-up, name your partner in the form or on your sign-up page. Your partner must confirm it on their own sign-up page. If your partner did not sign up yet, send them the sign-up link. You can change or remove your partner while the sign-up is open.
 
 A shared link to a sign-up page, a tournament or a club shows a preview in chat apps: the name, date, place and club. An unlisted lobby and a private tournament tell search engines not to index the page.
 
@@ -857,6 +866,18 @@ Create, update and convert requests take `starts_at`, `ends_at`, `timezone` and 
 | `POST` | `/api/registrations/{rid}/repeat` | Editor | Make a new lobby with the same settings (`name` and the date fields are optional). |
 | `GET` | `/api/tournaments/{tid}/repeat-settings` | Editor | The create-form settings of a tournament, without players. |
 | `POST` | `/api/tournaments/{tid}/copy-settings` | Editor of both | Copy TV, message and payment settings and co-editors from `source_id`. |
+
+#### Partner endpoints
+
+Player endpoints take the entry `token` of the player in the body, under `/api/registrations/{rid}`. A passphrase is not accepted.
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/registrations/{rid}/player-partner/status` | Player | The own partner choice and the requests. |
+| `PUT` | `/api/registrations/{rid}/player-partner` | Player | Name a partner (`partner_name`). |
+| `POST` | `/api/registrations/{rid}/player-partner/answer` | Player | Confirm or decline a request (`player_id`, `accept`). |
+| `POST` | `/api/registrations/{rid}/player-partner/remove` | Player | Remove the own partner. |
+| `PUT` | `/api/registrations/{rid}/registrant/{player_id}/partner` | Editor | Pair two players (`partner_id`, or `null` to end the pair). |
 
 #### Payment endpoints
 

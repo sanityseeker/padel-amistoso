@@ -457,6 +457,40 @@ class TestSignUps:
             assert conn.execute("SELECT COUNT(*) FROM registrant_payments WHERE status = 'unpaid'").fetchone()[0] == 0
         assert sorted(alerts) == sorted([(open_rid, NAME), (closed_rid, NAME)])
 
+    def test_partners_lose_the_name_and_the_pair(self, client, auth_headers, monkeypatch):
+        """Confirmed, waiting and declined partner choices of others all name the deleted player."""
+        from backend.api import routes_registration
+
+        sent = []
+        monkeypatch.setattr(routes_registration, "_send_notices", lambda reg, notices: sent.extend(notices))
+        me = _me()
+        rid = _lobby(client, auth_headers)
+        _ok(client.patch(f"/api/registrations/{rid}", json={"partner_signup": True}, headers=auth_headers))
+        mine = _register_me(client, rid)
+        path = f"/api/registrations/{rid}/player-partner"
+        declined = _register(client, rid, "Bruno", partner_name=NAME)
+        answer = {"token": mine["token"], "player_id": declined["player_id"], "accept": False}
+        _ok(client.post(f"{path}/answer", json=answer))
+        # A declined choice keeps the name as text; a later rename must not hide it.
+        _ok(
+            client.patch(
+                f"/api/registrations/{rid}/registrant/{mine['player_id']}",
+                json={"player_name": "Zyx Renamed"},
+                headers=auth_headers,
+            )
+        )
+        partner = _register(client, rid, "Carla", partner_name="Zyx Renamed")
+        _ok(client.put(path, json={"token": mine["token"], "partner_name": "Carla"}))
+        assert _ok(client.post(f"{path}/status", json={"token": partner["token"]}))["partner"]["status"] == "confirmed"
+
+        sent.clear()
+        _ok(_delete(client, me))
+
+        assert _traces([NAME, "Zyx Renamed", mine["player_id"], mine["token"]]) == []
+        state = _ok(client.post(f"{path}/status", json={"token": partner["token"]}))["partner"]
+        assert state["status"] == "left" and state["name"].startswith("Anon ")
+        assert [(n.kind, n.player_id) for n in sent] == [("left", partner["player_id"])]
+
     def test_paid_sign_up_needs_consent_and_becomes_a_refund(self, client, auth_headers):
         me = _me()
         rid = _lobby(client, auth_headers, fee=500)

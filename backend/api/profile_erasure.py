@@ -42,6 +42,7 @@ from .helpers import _schema_cache
 from .leaderboard_cache import invalidate_leaderboard_cache, invalidate_mini_card_cache
 from .organizer_alerts import notify_signup_cancelled
 from .payments_store import _apply_removal, _excluded_tournament_ids, get_registration_payment_settings
+from .partner_store import PartnerNotice, release_player
 from .player_merge import profile_tournament_ids
 from .player_secret_store import _clear_all_secrets_caches
 from .sse import notify_global, notify_tournament
@@ -117,6 +118,8 @@ class _Person:
 class _Outcome:
     # (lobby id, name) of each cancelled sign-up
     cancelled: list[tuple[str, str]]
+    # (lobby id, messages) for partners whose pair ended with a cancelled sign-up
+    partner_notices: list[tuple[str, list[PartnerNotice]]]
     tids: list[str]
 
 
@@ -565,12 +568,20 @@ def _scrub_entries(
 
 
 def _scrub_registrants(
-    conn: sqlite3.Connection, new_id: str, new_name: str, found: _Footprint
-) -> list[tuple[str, str]]:
-    """Cancel the open sign-ups and anonymise the others; return ``(lobby id, old name)`` of the cancelled."""
+    conn: sqlite3.Connection, new_id: str, new_name: str, found: _Footprint, old_names: set[str]
+) -> tuple[list[tuple[str, str]], list[tuple[str, list[PartnerNotice]]]]:
+    """Cancel the open sign-ups and anonymise the others.
+
+    Returns ``(lobby id, old name)`` of the cancelled ones, and the messages to their partners.
+    """
     cancelled: list[tuple[str, str]] = []
+    partner_notices: list[tuple[str, list[PartnerNotice]]] = []
     for reg in found.registrants:
         key = (reg["registration_id"], reg["player_id"])
+        # Before the row goes. A declined request keeps the name as text, also one from before a rename.
+        notices = release_player(conn, *key, reg["player_name"], erase_as=new_name)
+        for old in old_names - {reg["player_name"]}:
+            release_player(conn, *key, old, erase_as=new_name)
         conn.execute("DELETE FROM registration_answer_changes WHERE registration_id = ? AND player_id = ?", key)
         if key in found.cancel:
             payment = conn.execute(
@@ -580,6 +591,7 @@ def _scrub_registrants(
                 _apply_removal(conn, payment, "player", "participant removed")
             conn.execute("DELETE FROM registrants WHERE registration_id = ? AND player_id = ?", key)
             cancelled.append((reg["registration_id"], reg["player_name"]))
+            partner_notices.append((reg["registration_id"], notices))
             continue
         conn.execute(
             """UPDATE registrants SET profile_id = CASE WHEN profile_id IS NULL THEN NULL ELSE ? END,
@@ -587,7 +599,7 @@ def _scrub_registrants(
                 WHERE registration_id = ? AND player_id = ?""",
             (new_id, new_name, generate_passphrase(), generate_token(), *key),
         )
-    return cancelled
+    return cancelled, partner_notices
 
 
 def _scrub_payments(
@@ -713,7 +725,7 @@ def _erase_database(
         conn.execute("UPDATE profile_community_elo SET profile_id = ? WHERE profile_id = ?", (new_id, profile_id))
         conn.execute("UPDATE profile_club_elo SET profile_id = ? WHERE profile_id = ?", (new_id, profile_id))
 
-        cancelled = _scrub_registrants(conn, new_id, new_name, found)
+        cancelled, partner_notices = _scrub_registrants(conn, new_id, new_name, found, old_names)
         _scrub_payments(conn, new_name, found, renames, old_names)
 
         ids = sorted(found.person_ids())
@@ -746,7 +758,7 @@ def _erase_database(
                 (address,),
             )
         conn.execute("DELETE FROM player_profiles WHERE id = ?", (profile_id,))
-    return _Outcome(cancelled=cancelled, tids=tids)
+    return _Outcome(cancelled=cancelled, partner_notices=partner_notices, tids=tids)
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -780,7 +792,7 @@ async def erase_profile(profile_id: str, *, accept_open_payments: bool) -> None:
     """Delete the profile. 409 while the player is in a running event, or (without the flag) with
     payments that are not settled."""
     from .routes_player_space import _PATH_CACHE_MEM  # noqa: PLC0415 — it imports this module
-    from .routes_registration import _get_registration_lock  # noqa: PLC0415
+    from .routes_registration import _get_registration_lock, _send_notices  # noqa: PLC0415
 
     async with _erase_lock:
         await flush_elo_recalculation()
@@ -815,6 +827,8 @@ async def erase_profile(profile_id: str, *, accept_open_payments: bool) -> None:
     notify_global()
     for rid, name in outcome.cancelled:
         notify_signup_cancelled({"id": rid}, name)
+    for rid, notices in outcome.partner_notices:
+        _send_notices(found.lobbies[rid], notices)
     if person.verified and person.email:
         subject, body = render_profile_deleted_email(name=person.name, lang=person.lang)
         send_email_background(person.email, subject, body)
