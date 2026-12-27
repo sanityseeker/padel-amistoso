@@ -1408,6 +1408,55 @@ class RegistrantPatch(BaseModel):
     lang: EmailLang | None = None
 
 
+class RepeatRegistrationRequest(EventDetailsIn):
+    """A new lobby with the settings of an old one. The times are this request's own."""
+
+    name: str | None = Field(default=None, max_length=255)
+
+
+class CopySettingsRequest(BaseModel):
+    """The tournament to copy TV, email and payment settings and co-editors from."""
+
+    source_id: str = Field(min_length=1, max_length=64)
+
+
+class RepeatSettings(MexicanoOptions):
+    """What the create form takes from an earlier tournament. No players, teams or strengths.
+
+    Fields of other formats keep their defaults.
+    """
+
+    name: str
+    type: TournamentType
+    league: bool = False
+    sport: Sport = Sport.PADEL
+    community_id: str = "open"
+    club_id: str | None = None
+    season_id: str | None = None
+    public: bool = True
+    assign_courts: bool = True
+    court_names: list[str] = Field(default_factory=list)
+    team_mode: bool = False
+    timezone: str | None = None
+    location: str | None = None
+    # Group+Playoff
+    num_groups: int = 2
+    group_names: list[str] = Field(default_factory=list)
+    group_courts: dict[str, list[str]] = Field(default_factory=dict)
+    top_per_group: int = 2
+    # Group+Playoff and Play-off
+    double_elimination: bool = False
+    # Play-off
+    espejo: bool = False
+    num_winners: int = 1
+    third_place: bool = False
+    bracket_courts: dict[str, list[str]] = Field(default_factory=dict)
+    # Mexicano
+    num_rounds: int = 8
+    total_points_per_match: int = 32
+    league_config: LeagueConfig | None = None
+
+
 class ConvertRegistrationRequest(EventDetailsIn):
     """Convert a registration lobby into a tournament."""
 

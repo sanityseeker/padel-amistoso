@@ -51,6 +51,7 @@ from .routes_playoff import router as playoff_router
 from .routes_playoff_start import router as playoff_start_router
 from .routes_payments import router as payments_router
 from .routes_registration import router as registration_router
+from .routes_repeat import router as repeat_router
 from .routes_schema import router as schema_router
 from .routes_score_actions import router as score_actions_router
 from .routes_share import router as share_router
@@ -463,6 +464,7 @@ app.include_router(schema_router)
 app.include_router(score_actions_router)
 app.include_router(share_router)
 app.include_router(registration_share_router)
+app.include_router(repeat_router)
 app.include_router(push_router)
 app.include_router(profile_push_router)
 app.include_router(seasons_router)
