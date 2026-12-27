@@ -169,6 +169,40 @@ test('the countdown ends on the screen by itself', async ({ page, request }) => 
   await expect(tvTimer(page).getByRole('status')).toHaveText('Time is up');
 });
 
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+])
+  test(`Round timer is first in the workspace menu at ${size.width}px`, async ({
+    page,
+    request,
+  }) => {
+    const { id, name } = await mexicano(request, 'Timer first');
+    await page.setViewportSize(size);
+    await openTournament(page, id, name);
+    await page.getByRole('button', { name: 'Workspace menu' }).click();
+    await expect(page.getByRole('menuitem').first()).toHaveText('Round timer');
+    const rows = await page
+      .getByRole('menu')
+      .locator('.mantine-Menu-item, .mantine-Menu-divider')
+      .allInnerTexts();
+    // A divider reads as ''. "Recent activity" is in the menu of narrow screens only.
+    expect(rows.map((r) => r.trim()).filter((r) => r !== 'Recent activity')).toEqual([
+      'Round timer',
+      'TV view',
+      'Copy public link',
+      'Export results',
+      'Repeat event',
+      '',
+      'Pin',
+      'Close tab',
+      '',
+      'End rounds',
+      '',
+      'Delete tournament',
+    ]);
+  });
+
 test('group stages have a timer; leagues and play-offs do not', async ({ page, request }) => {
   const group = `Timer groups ${stamp()}`;
   const { id } = await createTournament(request, 'gp', group);

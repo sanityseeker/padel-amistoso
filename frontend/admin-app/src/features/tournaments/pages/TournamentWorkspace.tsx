@@ -718,8 +718,9 @@ function Workspace({ id }: { id: string }) {
       onClick: () => itemActions.close(itemRef),
     },
   ];
+  // First in the menu: new organizers did not find it after the tab actions.
   if (roundTimer?.state === 'off')
-    menu.push({
+    menu.unshift({
       key: 'round-timer',
       label: tx('Round timer'),
       icon: <IconClock size={16} />,
