@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import hashlib
+import logging
 import os
 import re
 from contextlib import asynccontextmanager
@@ -35,6 +36,8 @@ from ..auth.store import user_store
 from .db import init_db
 from .elo_recalc import flush_elo_recalculation
 from .state import persist_failed as _persist_failed
+from .calendar_file import public_base_url
+from .link_preview import PreviewKind, find_preview, head_tags, preview_language
 from .routes_admin_players import router as admin_players_router
 from .routes_announcements import router as announcements_router
 from .routes_clubs import public_events_router
@@ -118,6 +121,8 @@ async def _lifespan(_app: FastAPI):
 # ────────────────────────────────────────────────────────────────────────────
 # App setup
 # ────────────────────────────────────────────────────────────────────────────
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Padel Tournament Manager",
@@ -432,13 +437,10 @@ async def subdomain_router(request: Request, call_next):
         return RedirectResponse(url="/", status_code=302)
     if request.url.path != "/" or request.method != "GET":
         return await call_next(request)
-    spa = _spa_index()
-    if spa is not None:
-        # The React shell renders the club landing page; the slug travels in a meta tag because the
-        # configured domain (not a hostname guess) decided that this host is a club.
-        html = _inject_head(spa[0], f'<meta name="amistoso-club" content="{escape(label, quote=True)}">')
-        return Response(content=html, media_type="text/html", headers={"Cache-Control": "no-cache"})
-    return _no_build_response()
+    # The React shell renders the club landing page; the slug travels in a meta tag because the
+    # configured domain (not a hostname guess) decided that this host is a club.
+    club_meta = f'<meta name="amistoso-club" content="{escape(label, quote=True)}">'
+    return _spa_response(request, club_meta + await _preview_head(request, "club", label))
 
 
 # Register routers
@@ -700,16 +702,41 @@ def _spa_index() -> tuple[str, str] | None:
     return cached
 
 
-def _spa_response(request: Request) -> Response:
+async def _preview_head(request: Request, kind: PreviewKind, rest: str) -> str:
+    """Link-preview tags for the page ``/<kind>/<rest>``; "" for an unknown address or on any error."""
+    slug = rest.strip("/").split("/")[0]
+    try:
+        preview = await find_preview(kind, slug)
+        if preview is None:
+            return ""
+        return head_tags(
+            preview,
+            base_url=public_base_url(request),
+            path=request.url.path,
+            lang=preview_language(request.headers.get("accept-language")),
+        )
+    except Exception:  # noqa: BLE001 - a preview must never break the page
+        logger.exception("No link preview for /%s/%s", kind, slug)
+        return ""
+
+
+def _spa_response(request: Request, head: str = "") -> Response:
     """Serve the React shell for any SPA path (no-cache + ETag, demo class injected).
 
+    *head* is added to the page's ``<head>``; the ETag is then of the final page.
     Without a Vite build this is the "frontend not built" notice.
     """
     spa = _spa_index()
     if spa is None:
         return _no_build_response()
     html, etag = spa
-    headers = {"Cache-Control": "no-cache", "ETag": etag}
+    headers = {"Cache-Control": "no-cache"}
+    if head:
+        html = _inject_head(html, head)
+        etag = f'"s{hashlib.sha256(html.encode()).hexdigest()[:16]}"'
+        # The preview text depends on the visitor's language.
+        headers["Vary"] = "Accept-Language"
+    headers["ETag"] = etag
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(content=html, media_type="text/html", headers=headers)
@@ -775,7 +802,7 @@ async def serve_tv(rest: str, request: Request) -> Response:
     """Spectator / TV view (the React shell)."""
     if not rest.strip("/"):
         return _redirect_to_events(request)
-    return _spa_response(request)
+    return _spa_response(request, await _preview_head(request, "tv", rest))
 
 
 @app.get("/t")
@@ -799,7 +826,7 @@ async def serve_register_alias(rest: str, request: Request) -> Response:
     """Public sign-up (the React shell)."""
     if not rest.strip("/"):
         return _redirect_to_events(request)
-    return _spa_response(request)
+    return _spa_response(request, await _preview_head(request, "register", rest))
 
 
 @app.get("/club/{rest:path}", include_in_schema=False)
@@ -807,7 +834,7 @@ async def serve_club_path(rest: str, request: Request) -> Response:
     """Club landing page by path (``/club/<slug>``), for hosts without subdomains."""
     if not rest.strip("/"):
         return _redirect_to_events(request)
-    return _spa_response(request)
+    return _spa_response(request, await _preview_head(request, "club", rest))
 
 
 @app.get("/r")
