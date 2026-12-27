@@ -267,7 +267,7 @@ def _apply_playoff_stages(
 def extract_history_stats(t_data: dict) -> dict[str, dict]:
     """Build a per-player stats snapshot from a live tournament data dict.
 
-    Supports Mexicano, Group-Playoff and pure Playoff tournaments.
+    Supports Mexicano, Pozo, Group-Playoff and pure Playoff tournaments.
     Returns an empty dict on any error so callers can proceed safely.
 
     Args:
@@ -287,7 +287,7 @@ def extract_history_stats(t_data: dict) -> dict[str, dict]:
     if t is None:
         return stats
     try:
-        if t_type in (TournamentType.MEXICANO, "mex-playoff"):
+        if t_type in (TournamentType.MEXICANO, TournamentType.POZO, "mex-playoff"):
             board = t.leaderboard()
             active = [e for e in board if not e.get("removed")]
             total = len(active)
@@ -302,10 +302,15 @@ def extract_history_stats(t_data: dict) -> dict[str, dict]:
                     "points_against": 0,
                 }
 
+            # A Pozo has no places before its first complete round: everyone would be first.
+            if t_type == TournamentType.POZO and t.current_round - bool(t.pending_matches()) < 1:
+                for row in stats.values():
+                    row["rank"] = None
+
             # When a Mexicano tournament transitions into a playoff bracket,
             # fold in playoff W/L/D, points, and stage information.
             if getattr(t, "playoff_bracket", None) is not None:
-                mex_match_ids = {m.id for m in t.all_matches()}
+                mex_match_ids = {m.id for m in t.all_matches()}  # Pozo: the ladder matches
                 playoff_matches = [m for m in _collect_all_completed_matches(t) if m.id not in mex_match_ids]
                 _fold_playoff_match_stats(stats, playoff_matches, total)
                 champion_ids, winner_label = _winner_ids_and_label(t)

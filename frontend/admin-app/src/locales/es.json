@@ -2669,5 +2669,12 @@
   "Only the organizer can change an earlier round": "Solo el organizador puede cambiar una ronda anterior",
   "Pozo ladder matches have one format": "Los partidos del Pozo tienen un solo formato",
   "Pozo ladder matches are scored with one score, not in sets": "Los partidos del Pozo se anotan con un solo marcador, no por sets",
-  "The round changed; look at it again": "La ronda ha cambiado; revísala de nuevo"
+  "The round changed; look at it again": "La ronda ha cambiado; revísala de nuevo",
+  "Converting a lobby to a Pozo is not supported yet": "Todavía no se puede convertir una inscripción en un Pozo",
+  "Repeating a Pozo is not supported yet": "Todavía no se puede repetir un Pozo",
+  "Enter the result of this player's match first": "Primero anota el resultado del partido de este jugador",
+  "Teams are fixed: remove the whole team": "Los equipos son fijos: elimina el equipo completo",
+  "Give the names of both players of the team": "Indica los nombres de los dos jugadores del equipo",
+  "A past participant cannot be picked for a team": "No se puede elegir un participante anterior para un equipo",
+  "Only a Pozo with fixed teams takes a late team": "Solo un Pozo con equipos fijos admite un equipo nuevo"
 }

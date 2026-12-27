@@ -199,6 +199,15 @@ class PozoTournament(RoundsPlayoffMixin):
             )
         return board
 
+    def path(self, player_id: str) -> list[PathStep]:
+        """One entry's rounds: where it played or that it rested."""
+        return self._path(player_id)
+
+    def ranks_through_round(self, number: int) -> dict[str, int]:
+        """Place of every entry still in, after the first *number* rounds (all of them complete)."""
+        table = places(self._ladder_rounds(number), [p.id for p in self.players])
+        return {row.id: row.place for row in table if row.place is not None}
+
     def round_info(self, number: int | None = None) -> RoundInfo:
         """Courts, movement, partners and rests of a round (default: the current one).
 

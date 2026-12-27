@@ -1711,6 +1711,9 @@ async def convert_registration(
     if registration.get("archived"):
         raise HTTPException(400, "Cannot convert an archived registration")
     reg_id = registration["id"]
+    # Refused before anything is allocated or written.
+    if req.tournament_type == TournamentType.POZO:
+        raise HTTPException(400, "Converting a lobby to a Pozo is not supported yet")
 
     async with _get_registration_lock(reg_id):
         registration = _get_registration(reg_id)

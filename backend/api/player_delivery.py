@@ -19,10 +19,12 @@ from dataclasses import dataclass, field
 from fastapi import HTTPException
 from pydantic import BaseModel
 
-from ..email import _tx, is_valid_email, send_email
+from ..email import _tx, is_valid_email, rest_text, send_email
 from ..email import is_configured as email_is_configured
 from ..models import Match
+from ..tournaments.pozo import PozoTournament
 from . import player_secret_store
+from .elo_integration import expand_composite_sides
 from .push import hub_player_ids, is_push_available, push_ttl, send_push_to_players, subscribed_player_ids
 from .schemas import AlertKind, AlertMethod, SendMethod, TournamentEmailSettings
 
@@ -156,6 +158,49 @@ def match_info_by_player(
     return result
 
 
+def pozo_info_by_player(
+    t: PozoTournament, matches: list[Match], secrets: dict[str, dict], *, email_as_contact: bool = False
+) -> dict[str, list[dict]]:
+    """:func:`match_info_by_player` for a Pozo: per person, with new partners and rests.
+
+    *matches* is a whole ladder round or play-off matches. A fixed team gives one item per
+    member, because members log in and subscribe, not the team. With a ladder round each
+    player gets one item: their match, or (current round only) that they rest.
+    """
+    expanded = [expand_composite_sides(t, m) for m in matches]
+    infos = match_info_by_player(expanded, secrets, email_as_contact=email_as_contact)
+    for items in infos.values():
+        for item in items:
+            item["pozo"] = True
+    if not matches or not t.is_ladder_match(matches[0]):
+        return infos
+
+    number = matches[0].round_number
+    round_info = t.round_info(number)
+    for items in infos.values():
+        for item in items:
+            item["round_label"] = ""  # "Round N" is written in the reader's language
+    for player_id, row in round_info.players.items():
+        if row.new_partner and player_id in infos:
+            infos[player_id][0]["new_partner"] = True
+    if number != t.current_round or not round_info.resting:
+        return infos
+
+    back_on = t.rounds[number - 1][round_info.return_position - 1].court
+    for entry_id in round_info.resting:
+        for player_id in t.team_roster.get(entry_id) or [entry_id]:
+            infos[player_id] = [
+                {
+                    "rest": True,
+                    "pozo": True,
+                    "court": back_on.name if back_on else "",
+                    "round_number": number,
+                    "round_label": "",
+                }
+            ]
+    return infos
+
+
 @dataclass
 class PlayerDelivery:
     """Send one bulk message to many players of one tournament, choosing the channel per player."""
@@ -250,6 +295,9 @@ def push_next_round(lang: str, round_number: int, matches_info: list[dict]) -> s
     """One line per match: opponents and court, or who a bye team waits for."""
     parts: list[str] = []
     for m in matches_info:
+        if m.get("rest"):
+            parts.append(rest_text(lang, m.get("court", "")))
+            continue
         if m.get("bye") or not m.get("opponents"):
             waiting = m.get("waiting_for", "")
             parts.append(
@@ -264,7 +312,14 @@ def push_next_round(lang: str, round_number: int, matches_info: list[dict]) -> s
             )
             continue
         text = f"vs {m.get('opponents', '')}"
-        if m.get("teammates"):
+        if m.get("new_partner"):
+            text = _tx(
+                lang,
+                f"With {m['teammates']} (new partner) vs {m['opponents']}",
+                f"Con {m['teammates']} (nueva pareja) vs {m['opponents']}",
+                f"Новый партнёр: {m['teammates']}, соперники: {m['opponents']}",
+            )
+        elif m.get("teammates"):
             text = _tx(
                 lang,
                 f"With {m['teammates']} vs {m['opponents']}",
@@ -275,7 +330,8 @@ def push_next_round(lang: str, round_number: int, matches_info: list[dict]) -> s
             court = str(m["court"])
             # "Court 2" already says what it is; a bare "2" or "B" does not.
             named = len(court) > 3
-            text += f", {court}" if named else _tx(lang, f", court {court}", f", cancha {court}", f", корт {court}")
+            word_es = "pista" if m.get("pozo") else "cancha"
+            text += f", {court}" if named else _tx(lang, f", court {court}", f", {word_es} {court}", f", корт {court}")
         parts.append(text)
     labels = {m.get("round_label", "") for m in matches_info}
     label = labels.pop() if len(labels) == 1 else ""

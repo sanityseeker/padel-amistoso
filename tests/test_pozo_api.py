@@ -14,8 +14,9 @@ from backend.api import db as db_mod
 from backend.api import routes_pozo, state as state_mod
 from backend.api.elo_integration import elo_recalculate_tournament
 from backend.api.helpers import _find_match_full
+from backend.api.player_secret_store import extract_history_stats
 from backend.auth.models import User, UserRole
-from backend.auth.security import create_access_token
+from backend.auth.security import create_access_token, create_profile_token
 from backend.auth.store import user_store
 from backend.models import Sport, TournamentType
 from backend.tournaments.pozo import PozoTournament
@@ -41,6 +42,10 @@ class Event(BaseModel):
 
 def _headers(username: str) -> Headers:
     return {"Authorization": f"Bearer {create_access_token(username)}"}
+
+
+def _hub_headers(profile_id: str) -> Headers:
+    return {"Authorization": f"Bearer {create_profile_token(profile_id)}"}
 
 
 def _create(client: TestClient, **body: Any) -> Event:
@@ -844,7 +849,7 @@ def test_every_type_is_listed() -> None:
 
 @pytest.mark.parametrize("kind", list(TournamentType))
 def test_every_type_can_be_scored_cleared_and_opened(client: TestClient, kind: TournamentType) -> None:
-    """Player history, the tournament card and the Hub path are not covered here."""
+    """A format that a switch on the type forgot fails here: scores, card, history, Hub path and match list."""
     fmt = _FORMATS[kind]
     headers = _headers("alice")
     r = client.post(f"/api/tournaments/{fmt.path}", json={"name": "All", **fmt.body}, headers=headers)
@@ -865,12 +870,44 @@ def test_every_type_can_be_scored_cleared_and_opened(client: TestClient, kind: T
     elif not matches:
         matches = t.current_round_matches()
     match = matches[0]
+    pid = match.team1[0].id
+    secret = client.get(f"{base}/player-secrets", headers=headers).json()["players"][pid]
+    login = client.post(f"{base}/player-auth", json={"passphrase": secret["passphrase"]}).json()
+    player = {"Authorization": f"Bearer {login['access_token']}"}
+    listed = client.get(f"{base}/player/opponents", headers=player)
+    assert listed.status_code == 200, listed.text
+    others = {p.id for p in match.team1 + match.team2} - {pid}
+    assert others <= {o["player_id"] for o in listed.json()["opponents"] if o["match_id"] == match.id}
+    with db_mod.get_db() as conn:
+        conn.execute(
+            "INSERT INTO player_profiles (id, passphrase, name, created_at) VALUES ('hub', 'hub-pp', 'Hub', '')"
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO player_secrets (tournament_id, player_id, player_name, passphrase, token, profile_id)"
+            " VALUES (?, ?, 'P', 'x-pp', 'x-token', 'hub')",
+            (tid, pid),
+        )
     target = getattr(t, "total_points_per_match", None)
     score = (target - 10, 10) if target else (6, 3)
     body = {"match_id": match.id, "score1": score[0], "score2": score[1]}
     r = client.post(f"{base}/{fmt.record}", json=body, headers=headers)
     assert r.status_code == 200, r.text
     assert _find_match_full(t, match.id).score == score
+
+    card = client.get(f"{base}/players/{pid}/public-card")
+    assert card.status_code == 200, card.text
+    assert [m["match_id"] for m in card.json()["recent_matches"]] == [match.id]
+    assert card.json()["wins"] == int(score[0] > score[1])
+
+    history = extract_history_stats(state_mod._tournaments[tid])[pid]
+    assert (history["wins"], history["losses"]) == (int(score[0] > score[1]), int(score[0] < score[1]))
+
+    path = client.get(f"/api/player-profile/tournament-path/{tid}/{pid}", headers=_hub_headers("hub"))
+    if kind == TournamentType.PLAYOFF:
+        assert path.status_code == 400  # a bracket has no round path
+    else:
+        assert path.status_code == 200, path.text
+        assert [r["round_number"] for r in path.json()["rounds"] if r["played"]] == [1]
 
     r = client.post(f"{base}/matches/{match.id}/clear", headers=headers)
     assert r.status_code == 200, r.text

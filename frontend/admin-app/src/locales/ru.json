@@ -2681,5 +2681,12 @@
   "Only the organizer can change an earlier round": "Прошлый раунд может изменить только организатор",
   "Pozo ladder matches have one format": "У матчей «Лесенки» только один формат",
   "Pozo ladder matches are scored with one score, not in sets": "В матчах «Лесенки» вводится один счёт, без сетов",
-  "The round changed; look at it again": "Раунд изменился. Проверьте его ещё раз"
+  "The round changed; look at it again": "Раунд изменился. Проверьте его ещё раз",
+  "Converting a lobby to a Pozo is not supported yet": "Из регистрации пока нельзя создать «Лесенку»",
+  "Repeating a Pozo is not supported yet": "«Лесенку» пока нельзя повторить",
+  "Enter the result of this player's match first": "Сначала введите результат матча этого игрока",
+  "Teams are fixed: remove the whole team": "Команды постоянные. Удалите всю команду",
+  "Give the names of both players of the team": "Укажите имена обоих игроков команды",
+  "A past participant cannot be picked for a team": "Для команды нельзя выбрать прошлого участника",
+  "Only a Pozo with fixed teams takes a late team": "Новую команду принимает только «Лесенка» с постоянными командами"
 }

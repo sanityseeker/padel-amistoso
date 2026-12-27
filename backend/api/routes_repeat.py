@@ -133,6 +133,8 @@ def get_repeat_settings(tid: str, user: User = Depends(get_current_user)) -> Rep
     """The create-form settings of a tournament, without any player, team or strength."""
     _require_editor_access(tid, user)
     data = _tournaments[tid]
+    if data["type"] == TournamentType.POZO:
+        raise HTTPException(400, "Repeating a Pozo is not supported yet")
     t = data.get("tournament")
     with get_db() as conn:
         season_id = _open_season(conn, data.get("season_id"))

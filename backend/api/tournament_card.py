@@ -29,7 +29,7 @@ STAGE_PLAYOFF = "playoff"
 def _staged_matches(tournament: object, ttype: str) -> list[tuple[str, int, Match]]:
     """Every match of the tournament as ``(stage, round_fallback, match)``, in play order."""
     out: list[tuple[str, int, Match]] = []
-    if ttype == TournamentType.MEXICANO:
+    if ttype in (TournamentType.MEXICANO, TournamentType.POZO):
         for idx, round_matches in enumerate(getattr(tournament, "rounds", []) or [], start=1):
             out.extend((STAGE_ROUNDS, idx, m) for m in round_matches)
     elif ttype == TournamentType.GROUP_PLAYOFF:

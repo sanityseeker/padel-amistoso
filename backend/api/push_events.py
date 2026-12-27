@@ -34,12 +34,14 @@ from ..email import (
     send_emails_background,
 )
 from ..models import Match, MatchStatus
+from ..tournaments.pozo import PozoTournament
 from .player_delivery import (
     alert_channels,
     hub_event_url,
     hub_lobby_url,
     match_info_by_player,
     player_url,
+    pozo_info_by_player,
     push_next_round,
 )
 from . import player_secret_store
@@ -240,24 +242,29 @@ def notify_event_reminder(tid: str, data: dict, player_ids: set[str], changed: s
 def notify_matches_ready(tid: str, data: dict, matches: list[Match]) -> None:
     """Tell all players in the given matches that their match is ready.
 
-    Called after admin generates a new round (Mexicano) or starts playoffs
-    (Group+Playoff, Mexicano, Playoff).
+    Called after admin generates a new round (Mexicano, Pozo) or starts playoffs
+    (Group+Playoff, Mexicano, Playoff, Pozo). A new Pozo round also tells the resting
+    players, so *matches* must then be the whole round. Each player gets one alert.
     """
     if not matches:
         return
     if (data.get("tv_settings") or {}).get("hide_schedule", False):
         return
 
-    player_ids: set[str] = set()
-    for m in matches:
-        if m.status != MatchStatus.COMPLETED:
-            player_ids |= _match_player_ids(m)
+    open_matches = [m for m in matches if m.status != MatchStatus.COMPLETED]
+    if not open_matches:
+        return
+    tournament = data.get("tournament")
+    secrets = player_secret_store.get_secrets_for_tournament(tid)
+    if isinstance(tournament, PozoTournament):
+        infos = pozo_info_by_player(tournament, open_matches, secrets)
+        player_ids = set(infos)
+    else:
+        infos = match_info_by_player(open_matches, secrets)
+        player_ids = set().union(*(_match_player_ids(m) for m in open_matches))
 
     if not player_ids:
         return
-
-    open_matches = [m for m in matches if m.status != MatchStatus.COMPLETED]
-    infos = match_info_by_player(open_matches, player_secret_store.get_secrets_for_tournament(tid))
 
     def render_email(pid: str, info: dict) -> tuple[str, str]:
         mine = infos[pid]

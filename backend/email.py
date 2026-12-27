@@ -218,6 +218,19 @@ def _tx(lang: str, en: str, es: str, ru: str | None = None) -> str:
     return en
 
 
+def rest_text(lang: str, court: str) -> str:
+    """For a Pozo player who sits a round out. *court* is the court they return to."""
+    # "Court 2" already says what it is; a bare "2" or "B" does not.
+    named = len(court) > 3
+    en, es, ru = (court, court, court) if named else (f"court {court}", f"pista {court}", f"корт {court}")
+    return _tx(
+        lang,
+        f"You rest this round. You return on {en}",
+        f"Descansas esta ronda. Vuelves en {es}",
+        f"В этом раунде вы отдыхаете. Вы вернётесь на {ru}",
+    )
+
+
 def render_registration_confirmation(
     *,
     lobby_name: str,
@@ -509,6 +522,8 @@ def render_next_round_email(
     ``teammates`` (empty string for singles/team-mode), ``opponents``,
     and optionally ``court``, ``comment``, ``contacts``
     (a list of ``{name, info}`` dicts), ``round_number``, and ``round_label``.
+    A Pozo item also has ``pozo``, and may have ``new_partner`` or ``rest``
+    (then ``court`` is the court the player returns to).
     When matches span multiple rounds (e.g. pre-planned group stage) the email
     groups them under per-round sub-headings.
     ``stage`` is a human-readable phase label like ``"Group Stage"`` or
@@ -520,11 +535,14 @@ def render_next_round_email(
     login_url = f"{base}{tv_path}?player_token={token}" if base else ""
 
     def _match_li(m: dict) -> str:
+        if m.get("rest"):
+            return f'<li style="margin-bottom:12px">{_esc(rest_text(lang, m["court"]))}.</li>'
+        court_word = "Pista" if m.get("pozo") else "Cancha"
         court_part = (
             _tx(
                 lang,
                 f" \u2014 Court <strong>{_esc(m['court'])}</strong>",
-                f" \u2014 Cancha <strong>{_esc(m['court'])}</strong>",
+                f" \u2014 {court_word} <strong>{_esc(m['court'])}</strong>",
                 f" \u2014 корт <strong>{_esc(m['court'])}</strong>",
             )
             if m.get("court")
@@ -554,7 +572,15 @@ def render_next_round_email(
                 )
             )
             return f'<li style="margin-bottom:12px">{vs_part}</li>'
-        if m.get("teammates"):
+        if m.get("new_partner"):
+            vs_part = _tx(
+                lang,
+                f"With <strong>{_esc(m['teammates'])}</strong> (new partner) vs <strong>{_esc(m['opponents'])}</strong>",
+                f"Con <strong>{_esc(m['teammates'])}</strong> (nueva pareja) vs <strong>{_esc(m['opponents'])}</strong>",
+                f"Новый партнёр: <strong>{_esc(m['teammates'])}</strong>,"
+                f" соперники: <strong>{_esc(m['opponents'])}</strong>",
+            )
+        elif m.get("teammates"):
             vs_part = _tx(
                 lang,
                 f"With <strong>{_esc(m['teammates'])}</strong> vs <strong>{_esc(m['opponents'])}</strong>",
@@ -669,7 +695,7 @@ def render_next_round_email(
 
     matches_label = (
         _tx(lang, "Status:", "Estado:", "Статус:")
-        if all_byes
+        if matches_info and all(m.get("bye") or m.get("rest") for m in matches_info)
         else _tx(lang, "Your matches:", "Tus partidos:", "Ваши матчи:")
     )
     body = f"""\
@@ -822,6 +848,7 @@ def render_tournament_results_email(
     total_players: int,
     stats: dict[str, int | str],
     leaderboard_top: list[dict[str, int | str]],
+    record_table: bool = False,
     token: str,
     tournament_id: str = "",
     tournament_alias: str | None = None,
@@ -833,6 +860,7 @@ def render_tournament_results_email(
     *stats* should have keys like ``wins``, ``losses``, ``draws``,
     ``points_for``, ``points_against``.
     *leaderboard_top* is a list of dicts with ``rank``, ``name``, ``score``.
+    With *record_table* (Pozo) the ``score`` column holds won-lost and is headed so.
     """
     base = _site_url()
     tv_path = f"/tv/{tournament_alias}" if tournament_alias else f"/tv/{tournament_id}"
@@ -851,6 +879,9 @@ def render_tournament_results_email(
     else:
         stats_line = _tx(lang, f"{wins}W \u2013 {losses}L", f"{wins}G \u2013 {losses}P", f"В {wins} \u2013 П {losses}")
 
+    score_heading = (
+        _tx(lang, "W\u2013L", "G\u2013P", "В\u2013П") if record_table else _tx(lang, "Score", "Puntos", "Счёт")
+    )
     lb_rows = ""
     for entry in leaderboard_top:
         highlight = ' style="font-weight:700;color:#2563eb"' if str(entry.get("name")) == player_name else ""
@@ -879,7 +910,7 @@ def render_tournament_results_email(
       <tr style="background:#f3f4f6">
         <th style="padding:6px 10px;text-align:left">#</th>
         <th style="padding:6px 10px;text-align:left">{_tx(lang, "Player", "Jugador", "Игрок")}</th>
-        <th style="padding:6px 10px;text-align:right">{_tx(lang, "Score", "Puntos", "Счёт")}</th>
+        <th style="padding:6px 10px;text-align:right">{score_heading}</th>
       </tr>
     </thead>
     <tbody>{lb_rows}</tbody>

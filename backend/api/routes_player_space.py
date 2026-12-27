@@ -41,6 +41,7 @@ from .schemas import EmailLang, EventDetailsOut
 from ..models import EntityType, MatchStatus, ParticipationStatus, ScoreMode, Sport, TournamentType
 from ..tournaments.group_stage import Group
 from ..tournaments.player_secrets import generate_passphrase
+from ..tournaments.pozo import PozoTournament
 from ..tournaments.set_format import format_sets, games_from_sets, match_decider
 from .club_elo import get_club_elo_spans
 from .db import get_db
@@ -311,6 +312,9 @@ class PlayerPathRound(BaseModel):
     walkover: bool = False
     # True when this player's side lost the walkover, i.e. it is the side that withdrew.
     walkover_lost: bool = False
+    # Pozo rounds only: the court played on (1 = top court), and a round sat out.
+    court_position: int | None = None
+    rested: bool = False
 
 
 class TournamentPathResponse(BaseModel):
@@ -1761,6 +1765,76 @@ def _build_mex_path_rows(tournament: object, player_id: str) -> list[PlayerPathR
     return rows
 
 
+def _build_pozo_path_rows(tournament: PozoTournament, player_id: str, hidden: bool) -> list[PlayerPathRound]:
+    """Build round-path rows for a Pozo: the court of each round and the rounds rested.
+
+    With a hidden schedule a round still to play gives no row: not its court, not a rest.
+    """
+    team_roster = tournament.team_roster
+    name_map = _member_name_map(tournament, team_roster)
+    canonical_id = next((team for team, members in team_roster.items() if player_id in members), player_id)
+    if canonical_id not in [p.id for p in tournament.players]:
+        return []
+
+    rows: list[PlayerPathRound] = []
+    points = 0
+    complete = tournament.current_round - bool(tournament.pending_matches())
+    for step in tournament.path(canonical_id):
+        played = step.result in ("win", "loss")
+        rested = step.result == "rest"
+        if hidden and not played and not (rested and step.round < tournament.current_round):
+            continue
+        match = None if step.position is None else tournament.rounds[step.round - 1][step.position - 1]
+        partners: list[str] = []
+        opponents: list[str] = []
+        score = None
+        delta = None
+        in_team1 = False
+        if played and match is not None:
+            in_team1 = any(p.id == canonical_id for p in match.team1)
+            sides = ([p.id for p in match.team1], [p.id for p in match.team2])
+            own, other = sides if in_team1 else sides[::-1]
+            partners = [pid for pid in _expand_side_player_ids(own, team_roster) if pid != player_id]
+            opponents = _expand_side_player_ids(other, team_roster)
+            score = _format_match_score(match, in_team1)
+            if not step.walkover:  # its score is only a marker
+                delta = step.score[0]
+                points += delta
+        ranks = tournament.ranks_through_round(step.round) if step.round <= complete else {}
+        rows.append(
+            PlayerPathRound(
+                round_number=step.round,
+                round_label=f"Round {step.round}",
+                cumulative_points=points,
+                rank=ranks.get(canonical_id),
+                total_players=len(tournament.players),
+                partners=_names_from_ids(partners, name_map),
+                opponents=_names_from_ids(opponents, name_map),
+                played=played,
+                score=score,
+                round_points_delta=delta,
+                stage="groups",
+                walkover=played and step.walkover,
+                walkover_lost=played and match is not None and _lost_walkover(match, in_team1),
+                court_position=step.position,
+                rested=rested,
+            )
+        )
+
+    if tournament.playoff_bracket is not None:
+        rows.extend(
+            _build_group_playoff_rows(
+                tournament=tournament,
+                player_id=player_id,
+                name_map=name_map,
+                team_roster=team_roster,
+                canonical_id=canonical_id,
+                start_round_number=tournament.current_round,
+            )
+        )
+    return rows
+
+
 def _ensure_profile_owns_tournament_player(profile_id: str, entity_id: str, player_id: str) -> None:
     """Validate that a tournament participation belongs to the authenticated profile."""
     with get_db() as conn:
@@ -2919,11 +2993,14 @@ def get_tournament_path(
 
     t_type = t_data.get("type")
     tournament = t_data.get("tournament")
-    if t_type not in {TournamentType.GROUP_PLAYOFF, TournamentType.MEXICANO}:
-        raise HTTPException(400, "Path is available only for Group+Playoff and Mexicano tournaments")
+    if t_type not in {TournamentType.GROUP_PLAYOFF, TournamentType.MEXICANO, TournamentType.POZO}:
+        raise HTTPException(400, "Path is available only for Group+Playoff, Mexicano and Pozo tournaments")
 
     if t_type == TournamentType.GROUP_PLAYOFF:
         rows = _build_group_path_rows(tournament, player_id)
+    elif t_type == TournamentType.POZO:
+        hidden = bool((t_data.get("tv_settings") or {}).get("hide_schedule", False))
+        rows = _build_pozo_path_rows(tournament, player_id, hidden)
     else:
         rows = _build_mex_path_rows(tournament, player_id)
 
