@@ -67,8 +67,9 @@ export function ConvertPlayers({
         {lobby.registrants.map((r) => {
           const tids = lobby.player_tournament_map?.[r.player_id] ?? [];
           const partner = r.partner?.status === 'confirmed' ? r.partner : null;
+          // Only on the player who is selected: that one has the partner missing.
           const alone =
-            !!partner?.player_id && selected.has(r.player_id) !== selected.has(partner.player_id);
+            !!partner?.player_id && selected.has(r.player_id) && !selected.has(partner.player_id);
           const overlap = assigned.has(r.player_id)
             ? tx('Already in: {tournaments}', {
                 tournaments: tids.map((id) => linked.get(id) ?? id).join(', '),

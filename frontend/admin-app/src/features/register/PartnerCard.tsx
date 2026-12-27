@@ -203,7 +203,7 @@ export function PartnerCard({
         )}
         {canChange && choice?.status === 'pending' && !changing && (
           <Button variant="default" w="fit-content" onClick={() => setChanging(true)}>
-            {tx('Change')}
+            {tx('Change partner')}
           </Button>
         )}
         {canChange && paired && (

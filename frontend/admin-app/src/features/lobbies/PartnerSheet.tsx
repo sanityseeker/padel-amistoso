@@ -60,7 +60,7 @@ export function PartnerSheet({
           onChange={setPartnerId}
         />
         {ends.map((p) => (
-          <Text key={p.name} size="sm">
+          <Text key={p.player_id} size="sm">
             {tx('This ends the pair with {name}.', { name: p.name })}
           </Text>
         ))}

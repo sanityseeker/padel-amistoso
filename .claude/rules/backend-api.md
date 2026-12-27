@@ -74,6 +74,12 @@ paths:
   the `.ics`, `routes_repeat.py` repeats an event, `link_preview.py` writes the shell's preview tags.
 - A lobby's `max_players` is enforced inside the INSERT (`insert_registrant(enforce_limit=True)`);
   an organizer may add past it.
+- Partner sign-up (`registrations.partner_signup`): each registrant row holds its own choice
+  (`partner_id`, `partner_name`, `partner_status`); a pair is two confirmed rows that point at each
+  other, and reading treats a broken link as `left`. `partner_store.py` has the rules (functions take
+  an open `conn`; run them under the lobby lock), `partner_notices.py` the rate-limited push/email,
+  `routes_partners.py` the routes (entry token only). Call `partner_store.release_player` before every
+  registrant `DELETE`. `partner_name` is the only column that holds another person's name.
 - `event_reminders.py`: hourly task, one reminder per event, player and start time
   (`event_reminders_sent`); a moved event is reminded again.
 - `payment_reminders.py`: hourly task, one automatic reminder per fee and due date (`payment_auto_reminders`),
