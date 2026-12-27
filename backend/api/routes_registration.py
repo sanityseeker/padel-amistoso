@@ -44,6 +44,8 @@ from ..email_transport import OutgoingEmail
 from ..models import Court, GPPhase, Player, QuestionType, Sport, TournamentType
 from ..tournaments import GroupPlayoffTournament, PlayoffTournament
 from ..tournaments.player_secrets import generate_passphrase, generate_token
+from ..tournaments.pozo import PozoTournament
+from ..tournaments.pozo.ladder import per_court
 from .db import add_co_editor, get_db, get_registration_co_editors, get_shared_registration_ids
 from .calendar_file import calendar_link, calendar_response
 from .elo_integration import elo_init_tournament
@@ -63,6 +65,8 @@ from .partner_store import normalize_name as _normalize_name
 from .event_time import EventDetails, apply_event_patch, format_when
 from .club_elo import resolve_initial_strengths, team_strength
 from .routes_mex import build_mexicano_engine
+from .routes_pozo import apply_pozo_defaults, build_pozo_engine
+from .routes_round_timer import set_up_timer
 from .helpers import (
     _require_club_join_access,
     _store_tournament,
@@ -109,11 +113,12 @@ from .schemas import (
     SetAliasRequest,
     SetCommunityRequest,
     TournamentEmailSettings,
+    PozoOptions,
 )
 from .organizer_alerts import notify_signup, notify_signup_cancelled
 from .profile_erasure import drop_deleted, is_deleted_name, is_deleted_profile
 from .sse import notify_global
-from .state import allocate_tournament_id, save_tournament, _tournaments
+from .state import allocate_tournament_id, get_tournament_lock, save_tournament, _tournaments
 
 router = APIRouter(prefix="/api/registrations", tags=["registrations"])
 
@@ -1692,6 +1697,38 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
 # ────────────────────────────────────────────────────────────────────────────
 
 
+def _lobby_pozo(req: ConvertRegistrationRequest, player_entries: list[tuple[str, str]]) -> PozoTournament:
+    """The Pozo of a lobby conversion, from ``(name, player_id)`` pairs.  No round is drawn.
+
+    Fixed teams become one entry each; logins stay per person, linked to the team by the roster.
+    Raises ``HTTPException(400)`` for too few entries or courts and for invalid settings.
+    """
+    players = [Player(name=name, id=pid) for name, pid in player_entries]
+    team_roster: dict[str, list[str]] = {}
+    team_member_names: dict[str, list[str]] = {}
+    if req.teams and req.team_mode:
+        ids = dict(player_entries)
+        players = []
+        for idx, member_names in enumerate(req.teams):
+            label = req.team_names[idx].strip() if idx < len(req.team_names) else ""
+            team_pid = uuid.uuid4().hex[:8]
+            players.append(Player(name=label or " & ".join(member_names), id=team_pid))
+            team_roster[team_pid] = [ids[n] for n in member_names if n in ids]
+            team_member_names[team_pid] = list(member_names)
+
+    # The engine names the courts for this too; the organizer of a lobby needs to hear about the players.
+    if len(req.court_names) >= 2 and len(players) < 2 * per_court(req.team_mode):
+        # ``team_mode`` is fixed teams and also singles, where each side is one player.
+        few = "4 teams or singles players" if req.team_mode else "8 players"
+        raise HTTPException(400, f"A Pozo needs at least {few}.")
+
+    options = PozoOptions.model_validate(req.model_dump(include=set(PozoOptions.model_fields)))
+    t = build_pozo_engine(options, players, [Court(name=n) for n in req.court_names])
+    t.team_roster = team_roster
+    t.team_member_names = team_member_names
+    return t
+
+
 @router.post("/{rid}/convert")
 async def convert_registration(
     rid: str, req: ConvertRegistrationRequest, user: User = Depends(get_current_user)
@@ -1711,9 +1748,6 @@ async def convert_registration(
     if registration.get("archived"):
         raise HTTPException(400, "Cannot convert an archived registration")
     reg_id = registration["id"]
-    # Refused before anything is allocated or written.
-    if req.tournament_type == TournamentType.POZO:
-        raise HTTPException(400, "Converting a lobby to a Pozo is not supported yet")
 
     async with _get_registration_lock(reg_id):
         registration = _get_registration(reg_id)
@@ -1827,6 +1861,9 @@ async def convert_registration(
             registration.get("club_id"),
             req.seeding,
         )
+
+        # A Pozo is built first: too few players or courts is refused before an id is taken.
+        pozo = _lobby_pozo(req, player_entries) if req.tournament_type == TournamentType.POZO else None
 
         tid = await allocate_tournament_id()
 
@@ -1984,6 +2021,23 @@ async def convert_registration(
                 event=event,
             )
 
+        elif pozo is not None:
+            await asyncio.to_thread(
+                _store_tournament,
+                tid,
+                name=tournament_name,
+                tournament_type=TournamentType.POZO.value,
+                tournament=pozo,
+                owner=user.username,
+                public=req.public,
+                sport=req.sport.value,
+                assign_courts=True,
+                community_id=registration.get("community_id", "open"),
+                season_id=registration.get("season_id"),
+                club_id=registration.get("club_id"),
+                event=event,
+            )
+
         else:
             raise HTTPException(400, f"Unknown tournament type: {req.tournament_type}")
 
@@ -2036,6 +2090,14 @@ async def convert_registration(
                 methods=NotificationMethods(event_reminder="off")
             ).model_dump()
             await save_tournament(tid)
+
+        # After the reminder setting, which replaces the e-mail settings as a whole.
+        if pozo is not None:
+            async with get_tournament_lock(tid):
+                apply_pozo_defaults(tid)
+                if req.round_timer_minutes is not None:
+                    set_up_timer(tid, req.round_timer_minutes)
+                await save_tournament(tid)
 
         # Grant all current registration co-editors access to the new tournament so
         # they can continue managing it without the owner having to re-share manually.

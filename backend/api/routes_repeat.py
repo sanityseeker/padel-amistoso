@@ -38,6 +38,7 @@ from .routes_registration import (
     _reg_id_allocation_lock,
     _require_registration_editor,
 )
+from .routes_round_timer import load_timer
 from .routes_workspace import _is_owner_or_admin
 from .schemas import (
     CopySettingsRequest,
@@ -133,8 +134,6 @@ def get_repeat_settings(tid: str, user: User = Depends(get_current_user)) -> Rep
     """The create-form settings of a tournament, without any player, team or strength."""
     _require_editor_access(tid, user)
     data = _tournaments[tid]
-    if data["type"] == TournamentType.POZO:
-        raise HTTPException(400, "Repeating a Pozo is not supported yet")
     t = data.get("tournament")
     with get_db() as conn:
         season_id = _open_season(conn, data.get("season_id"))
@@ -173,6 +172,16 @@ def get_repeat_settings(tid: str, user: User = Depends(get_current_user)) -> Rep
             num_winners=getattr(t, "num_winners", 1),
             third_place=getattr(t, "third_place", False),
             bracket_courts=getattr(t, "bracket_courts", {}),
+        )
+    elif data["type"] == TournamentType.POZO:
+        timer = load_timer(tid)
+        values.update(
+            assign_courts=True,
+            num_rounds=t.num_rounds,
+            unit=t.unit,
+            shuffle_every=t.shuffle_every,
+            time_limit_minutes=t.time_limit_minutes,
+            round_timer_minutes=timer.minutes if timer else None,
         )
     else:
         for name, field in MexicanoOptions.model_fields.items():

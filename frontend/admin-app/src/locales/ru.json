@@ -2693,6 +2693,8 @@
   "Pozo (ladder)": "Лесенка",
   "Short matches on a ladder of courts. Winners move up, losers move down.": "Короткие матчи на лесенке кортов. Победители поднимаются, проигравшие опускаются.",
   "A Pozo needs at least 2 courts.": "Для «Лесенки» нужно минимум 2 корта.",
+  "A Pozo needs at least 4 teams or singles players.": "Для «Лесенки» нужно минимум 4 команды или одиночных игрока.",
+  "A Pozo needs at least 8 players.": "Для «Лесенки» нужно минимум 8 игроков.",
   "Add at least {n} teams.": "Минимум команд: {n}. Добавьте команды.",
   "How a Pozo works": "Как проходит «Лесенка»",
   "Winners move one court up and losers one down, but never past the top or bottom court.": "Победители поднимаются на корт выше, проигравшие опускаются на корт ниже, но не дальше крайних кортов.",

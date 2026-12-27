@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { adminHeaders, chooseLanguage, expectFooter, fillNames, loginAdmin } from './helpers';
 
 // The Pozo tile of /admin/new: defaults, the computed lines, and what is sent to the server.
@@ -221,12 +221,130 @@ test('pozo: too few courts or players is said at the field and stops the submit'
   expect(posted).toBe(0);
 });
 
-test('pozo: a lobby cannot be turned into a Pozo yet', async ({ page }) => {
+test('pozo: a finished event is repeated with a changed interval', async ({ page, request }) => {
+  await page.setViewportSize(PHONE);
+  const headers = await adminHeaders(request);
+  const name = `Repeat ladder ${Date.now()}`;
+  const created = await request.post('/api/tournaments/pozo', {
+    headers,
+    data: {
+      name,
+      player_names: players(8).split('\n'),
+      court_names: ['Garden', 'Centre'],
+      num_rounds: 6,
+      shuffle_every: 2,
+      unit: 'points',
+      round_timer_minutes: 9,
+      time_limit_minutes: 90,
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const id = (await created.json()).id as string;
+  const post = async (path: string, data: object = {}) => {
+    const r = await request.post(`/api/tournaments/${id}/pozo/${path}`, { headers, data });
+    expect(r.ok(), `${path}: ${await r.text()}`).toBeTruthy();
+  };
+  await post('next-round', { expected_round: 0 });
+  const matches = await (await request.get(`/api/tournaments/${id}/pozo/matches`)).json();
+  for (const m of matches.current_matches as { id: string }[])
+    await post('record', { match_id: m.id, score1: 16, score2: 9 });
+  await post('finish');
+
   await loginAdmin(page);
-  await page.goto('/admin/new?from=any&type=pozo');
-  await expect(page.getByRole('radio', { name: 'Group + Play-off' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Pozo (ladder)' })).toHaveCount(0);
+  await page.goto(`/admin/t/${id}`);
+  await page.getByRole('button', { name: 'Workspace menu' }).click();
+  await page.getByRole('menuitem', { name: 'Repeat event' }).click();
+  await expect(page.getByRole('radio', { name: 'Pozo (ladder)' })).toBeChecked();
+  await expect(page.getByLabel('Tournament name')).toHaveValue(name);
+  await expect(page.getByLabel(/^Rounds/)).toHaveValue('6');
+  await expect(interval(page)).toHaveValue('2');
+  await expect(page.getByLabel('Minutes per match')).toHaveValue('9');
+  await page.getByRole('button', { name: 'More options' }).click();
+  await expect(page.getByLabel('Total time (minutes)')).toHaveValue('90');
+  await interval(page).fill('3');
+  await fillNames(page, 'players', players(8));
+  const { body, id: copy } = await submit(page);
+  expect(body).toMatchObject({
+    court_names: ['Garden', 'Centre'],
+    num_rounds: 6,
+    shuffle_every: 3,
+    unit: 'points',
+    round_timer_minutes: 9,
+    time_limit_minutes: 90,
+  });
+  expect(copy).not.toBe(id);
+  const status = await (await request.get(`/api/tournaments/${copy}/pozo/status`)).json();
+  expect(status).toMatchObject({ shuffle_every: 3, current_round: 0, unit: 'points' });
+  expect(status.courts.map((c: { name: string }) => c.name)).toEqual(['Garden', 'Centre']);
 });
+
+/** Ten sign-ups, the first two of them a confirmed pair. */
+async function lobbyWithPair(request: APIRequestContext) {
+  const headers = await adminHeaders(request);
+  const created = await request.post('/api/registrations', {
+    headers,
+    data: { name: `Ladder lobby ${Date.now()}`, partner_signup: true },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const id = (await created.json()).id as string;
+  const names = players(10).split('\n');
+  for (const [i, name] of names.entries()) {
+    const r = await request.post(`/api/registrations/${id}/register`, {
+      data: { player_name: name, ...(i < 2 ? { partner_name: names[1 - i] } : {}) },
+    });
+    expect(r.ok(), await r.text()).toBeTruthy();
+  }
+  return id;
+}
+
+for (const entries of ['Individual', 'Team'] as const) {
+  test(`pozo: a lobby with a pair and singles is converted on a phone as ${entries}`, async ({
+    page,
+    request,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize(PHONE);
+    const lobby = await lobbyWithPair(request);
+    await loginAdmin(page);
+    await page.goto(`/admin/new?from=${lobby}&type=group_playoff`);
+    await page.getByRole('radio', { name: 'Pozo (ladder)' }).click();
+    await expect(page.getByRole('radio', { name: 'Pozo (ladder)' })).toBeChecked();
+    // The pair makes fixed teams the first choice.
+    const mode = page.getByRole('radiogroup', { name: 'Entries' });
+    await expect(mode.getByRole('radio', { name: 'Team' })).toBeChecked();
+    if (entries === 'Individual') {
+      await mode.getByText('Individual', { exact: true }).click();
+      await expect(interval(page)).toHaveValue('1');
+      await expect(summary(page)).toContainText('8 play, 2 rest each round');
+    } else {
+      await page.getByRole('button', { name: 'Auto pair' }).click();
+      await expect(interval(page)).toHaveCount(0);
+      await expect(summary(page)).toContainText('8 play, 2 rest each round');
+    }
+    // The first round is drawn at random: a strength would do nothing.
+    await expect(page.getByText(/strength/i)).toHaveCount(0);
+    expect(await fitsWidth(page)).toBe(true);
+    await page.getByRole('button', { name: 'Convert to tournament', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/t\/[^/]+$/);
+
+    const id = page.url().split('/').pop()!;
+    const status = await (await request.get(`/api/tournaments/${id}/pozo/status`)).json();
+    const names = (status.players as { name: string }[]).map((p) => p.name);
+    if (entries === 'Individual') {
+      expect(names.sort()).toEqual(players(10).split('\n').sort());
+      expect(status).toMatchObject({ team_mode: false, shuffle_every: 1 });
+    } else {
+      expect(names).toHaveLength(5);
+      expect(names).toContain('P1 & P2');
+      expect(status).toMatchObject({ team_mode: true, shuffle_every: 0 });
+    }
+    await expect(
+      page.getByTestId('action-bar').getByRole('button', { name: 'Start first round' }),
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
 
 for (const [language, tile, changes, rest, time] of [
   [

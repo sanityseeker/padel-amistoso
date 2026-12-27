@@ -862,6 +862,35 @@ def test_every_type_is_listed() -> None:
 
 
 @pytest.mark.parametrize("kind", list(TournamentType))
+def test_every_type_can_be_repeated_and_made_from_a_lobby(client: TestClient, kind: TournamentType) -> None:
+    fmt = _FORMATS[kind]
+    headers = _headers("alice")
+    r = client.post(f"/api/tournaments/{fmt.path}", json={"name": "All", **fmt.body}, headers=headers)
+    assert r.status_code == 200, r.text
+    r = client.get(f"/api/tournaments/{r.json()['id']}/repeat-settings", headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["type"] == kind
+    # What the create form posts back: the settings, with players again.
+    players = {key: fmt.body[key] for key in ("player_names", "participant_names") if key in fmt.body}
+    settings = {key: value for key, value in r.json().items() if key != "league_config"}  # a league only
+    again = client.post(f"/api/tournaments/{fmt.path}", json={**settings, **players}, headers=headers)
+    assert again.status_code == 200, again.text
+    assert state_mod._tournaments[again.json()["id"]]["type"] == kind
+
+    r = client.post("/api/registrations", json={"name": "All"}, headers=headers)
+    assert r.status_code == 200, r.text
+    rid = r.json()["id"]
+    for name in _NAMES[:8]:
+        assert client.post(f"/api/registrations/{rid}/register", json={"player_name": name}).status_code == 200
+    pairs = [_NAMES[i : i + 2] for i in range(0, 8, 2)]
+    teams = {"team_mode": True, "teams": pairs} if kind == TournamentType.PLAYOFF else {}
+    body = {"tournament_type": kind, "court_names": ["A", "B"], **teams}
+    r = client.post(f"/api/registrations/{rid}/convert", json=body, headers=headers)
+    assert r.status_code == 200, r.text
+    assert state_mod._tournaments[r.json()["tournament_id"]]["type"] == kind
+
+
+@pytest.mark.parametrize("kind", list(TournamentType))
 def test_every_type_can_be_scored_cleared_and_opened(client: TestClient, kind: TournamentType) -> None:
     """A format that a switch on the type forgot fails here: scores, card, history, Hub path and match list."""
     fmt = _FORMATS[kind]

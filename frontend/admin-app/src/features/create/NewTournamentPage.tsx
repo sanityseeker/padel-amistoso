@@ -68,9 +68,8 @@ export function NewTournamentPage() {
     gcTime: 0,
   });
   // A demo sandbox cannot run sign-up lobbies (the server refuses them), so the tile is not offered.
-  // A lobby cannot become a lobby, and the server cannot convert one into a Pozo yet.
-  const offered = (value: FormatChoice) =>
-    !(value === 'lobby' && (from || demo)) && !(value === 'pozo' && from);
+  // A lobby cannot become a lobby.
+  const offered = (value: FormatChoice) => !(value === 'lobby' && (from || demo));
   const formats = FORMATS.filter((f) => offered(f.value));
   const current = offered(kind) ? kind : 'group_playoff';
   const infoLabel = tx('About this format');

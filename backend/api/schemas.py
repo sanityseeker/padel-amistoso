@@ -1616,10 +1616,15 @@ class RepeatSettings(MexicanoOptions):
     num_winners: int = 1
     third_place: bool = False
     bracket_courts: dict[str, list[str]] = Field(default_factory=dict)
-    # Mexicano
+    # Mexicano and Pozo
     num_rounds: int = 8
     total_points_per_match: int = 32
     league_config: LeagueConfig | None = None
+    # Pozo
+    unit: Literal["games", "points"] = "games"
+    shuffle_every: int = 1
+    time_limit_minutes: int | None = None
+    round_timer_minutes: int | None = None  # None = no timer
 
 
 class ConvertRegistrationRequest(EventDetailsIn):
@@ -1668,6 +1673,11 @@ class ConvertRegistrationRequest(EventDetailsIn):
     # "elo": manual strengths, then each linked player's rating; "manual": only
     # the strengths given; "none": no seeding (random draw).
     seeding: SeedingMode = "elo"
+    # Pozo specific, as in ``PozoOptions``; it also reads ``team_mode`` and ``num_rounds``.
+    unit: Literal["games", "points"] = "games"
+    shuffle_every: int = 1
+    time_limit_minutes: int | None = None
+    round_timer_minutes: int | None = Field(default=None, ge=1, le=180)
     # Mexicano League (tournament_type=mexicano only): rounds scored in sets, no courts.
     league: bool = False
     league_config: LeagueConfig = Field(default_factory=LeagueConfig)

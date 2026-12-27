@@ -48,7 +48,12 @@ import { ConvertPlayers } from './ConvertPlayers';
 import classes from './Create.module.css';
 import { GroupDraw } from './GroupDraw';
 import { NameListField } from './NameListField';
-import { POZO_DEFAULTS, PozoOptionFields, PozoSummary } from '../pozo/PozoOptions';
+import {
+  POZO_DEFAULTS,
+  PozoOptionFields,
+  PozoSummary,
+  type PozoSettings,
+} from '../pozo/PozoOptions';
 import {
   CourtPreferencesFields,
   cleanPreferences,
@@ -134,6 +139,11 @@ export interface RepeatSettings extends MexicanoServerOptions {
   num_rounds: number;
   total_points_per_match: number;
   league_config: LeagueConfig | null;
+  type: string;
+  unit: PozoSettings['unit'];
+  shuffle_every: number;
+  time_limit_minutes: number | null;
+  round_timer_minutes: number | null;
 }
 type MexicanoServerOptions = Omit<MexicanoOptions, 'skill_gap'> & { skill_gap: number | null };
 
@@ -144,6 +154,20 @@ const mexicanoOptions = (s: RepeatSettings): MexicanoOptions => ({
   ) as unknown as MexicanoOptions),
   skill_gap: s.skill_gap ?? '',
 });
+
+/** The Pozo fields of a repeat. Another format's settings say nothing about them. */
+const pozoSettings = (s?: RepeatSettings): PozoSettings =>
+  s?.type !== 'pozo'
+    ? POZO_DEFAULTS
+    : {
+        rounds: s.num_rounds || POZO_DEFAULTS.rounds,
+        rolling: s.num_rounds === 0,
+        // Fixed sides store 0; the field keeps its default in case the entry mode is changed.
+        shuffleEvery: s.team_mode ? POZO_DEFAULTS.shuffleEvery : s.shuffle_every,
+        unit: s.unit,
+        minutes: s.round_timer_minutes ?? '',
+        totalMinutes: s.time_limit_minutes ?? '',
+      };
 
 // Create a tournament, or (with `lobby`) turn a registration lobby into one. Entries are typed one per
 // line or built team by team; the roster picker adds known players; for a lobby the registrants are
@@ -223,7 +247,7 @@ export function TournamentForm({
   const [leagueConfig, setLeagueConfig] = useState<LeagueConfig>(
     old?.league_config ?? LEAGUE_DEFAULTS,
   );
-  const [pozo, setPozo] = useState(POZO_DEFAULTS);
+  const [pozo, setPozo] = useState(() => pozoSettings(old));
   const isPozo = kind === 'pozo';
   // A league has no courts at all; the courts of a Pozo are its ladder.
   const useCourts = isPozo || (assignCourts && !league);
@@ -732,13 +756,16 @@ export function TournamentForm({
                     pairs={pairs}
                   />
                 )}
-                <PlayerDetails
-                  names={people}
-                  meta={meta}
-                  onMeta={setMeta}
-                  seeding={seeding}
-                  strengthOnly
-                />
+                {/* A Pozo draws its first round at random: no strengths. */}
+                {!isPozo && (
+                  <PlayerDetails
+                    names={people}
+                    meta={meta}
+                    onMeta={setMeta}
+                    seeding={seeding}
+                    strengthOnly
+                  />
+                )}
               </Stack>
             ) : (
               <PlayersFields

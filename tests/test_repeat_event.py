@@ -168,6 +168,8 @@ def _as_request(settings: dict, names: list[str]) -> tuple[str, dict]:
     if settings["type"] == "playoff":
         return "playoff", {**body, "participant_names": names}
     body["player_names"] = names
+    if settings["type"] == "pozo":
+        return "pozo", body
     if settings["type"] == "mexicano":
         if settings["league"]:
             body.update(league=True, league_config=settings["league_config"])
@@ -212,6 +214,18 @@ _CASES = [
         },
     ),
     ("mexicano", {"player_names": _PLAYERS, "league": True, "league_config": {"best_of": 1, "win_points": 2}}),
+    (
+        "pozo",
+        {
+            "player_names": _PLAYERS,
+            "court_names": ["South", "North"],
+            "num_rounds": 0,
+            "shuffle_every": 3,
+            "unit": "points",
+            "time_limit_minutes": 90,
+            "round_timer_minutes": 11,
+        },
+    ),
 ]
 
 

@@ -32,7 +32,7 @@ export interface EntryRules {
 //   Group + Play-off   padel: Team = fixed teams, Individual = dynamic pairs;  tennis: always team_mode.
 //   Mexicano           padel: Team = fixed teams;  tennis: Individual = 1 v 1 (team_mode), Team = 2 v 2.
 //   Play-offs          padel: always teams;  tennis: Individual = singles, Team = pairs.
-//   Pozo               padel: as Mexicano;  tennis: as Mexicano (it is never converted from a lobby).
+//   Pozo               padel and tennis: as Mexicano.
 export function entryRules(
   kind: TournamentKind,
   sport: Sport,

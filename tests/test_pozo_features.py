@@ -570,29 +570,141 @@ class TestHistory:
 # ── Not yet supported ────────────────────────────────────────────────────────
 
 
-class TestNotYetSupported:
-    def test_repeat_is_refused(self, client: TestClient) -> None:
-        tid = _create(client)
-        r = client.get(f"/api/tournaments/{tid}/repeat-settings", headers=_owner())
-        assert r.status_code == 400
-
-    def test_a_lobby_is_not_converted_and_no_id_is_used(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        r = client.post("/api/registrations", json={"name": "Lobby"}, headers=_owner())
+def _lobby(client: TestClient, names: list[str], **body) -> tuple[str, dict[str, dict]]:
+    """A lobby with *names* signed up, and what each of them got at sign-up."""
+    r = client.post("/api/registrations", json={"name": "Lobby", **body}, headers=_owner())
+    assert r.status_code == 200, r.text
+    rid = r.json()["id"]
+    entries = {}
+    for name in names:
+        email = f"{name.lower()}@example.com"
+        r = client.post(f"/api/registrations/{rid}/register", json={"player_name": name, "email": email})
         assert r.status_code == 200, r.text
-        rid = r.json()["id"]
+        entries[name] = r.json()
+    return rid, entries
+
+
+def _convert(client: TestClient, rid: str, **body):
+    request = {"tournament_type": TournamentType.POZO, "court_names": ["A", "B"], **body}
+    return client.post(f"/api/registrations/{rid}/convert", json=request, headers=_owner())
+
+
+_SIGNED_UP = [f"L{n:02d}" for n in range(10)]
+
+
+class TestLobbyConversion:
+    def test_individuals_keep_their_logins_and_get_the_pozo_settings(self, client: TestClient) -> None:
+        rid, entries = _lobby(client, _SIGNED_UP)
+        with db_mod.get_db() as conn:
+            conn.execute("INSERT INTO player_profiles (id, passphrase, name, created_at) VALUES ('hub', 'pp', 'H', '')")
+            conn.execute("UPDATE registrants SET profile_id = 'hub' WHERE player_name = 'L00'")
+        r = _convert(client, rid, num_rounds=5, shuffle_every=3, unit="points", time_limit_minutes=90,
+                     round_timer_minutes=12)  # fmt: skip
+        assert r.status_code == 200, r.text
+        assert r.json()["all_assigned"]
+        tid = r.json()["tournament_id"]
+        t = _engine(tid)
+        assert (t.num_rounds, t.shuffle_every, t.unit, t.time_limit_minutes) == (5, 3, "points", 90)
+        assert (t.current_round, t.team_mode, t.team_roster) == (0, False, {})
+        # Ten players on two courts: nobody is left out, two rest each round.
+        assert sorted(p.name for p in t.players) == _SIGNED_UP
+        secrets = _secrets(tid)
+        for name, entry in entries.items():
+            secret = secrets[entry["player_id"]]
+            assert (secret["name"], secret["passphrase"], secret["token"]) == (
+                name,
+                entry["passphrase"],
+                entry["token"],
+            )
+            assert secret["email"] == f"{name.lower()}@example.com"
+        assert secrets[entries["L00"]["player_id"]]["profile_id"] == "hub"
+        email = client.get(f"/api/tournaments/{tid}/email-settings", headers=_owner()).json()
+        assert email["methods"]["match_ready"] == "push"
+        _draw(client, tid)
+        assert len(t.resting()) == 2
+        timer = client.get(f"/api/tournaments/{tid}/round-timer").json()
+        assert (timer["state"], timer["minutes"]) == ("ready", 12)
+
+    def test_reminders_switched_off_in_the_lobby_stay_off(self, client: TestClient) -> None:
+        rid, _ = _lobby(client, _SIGNED_UP)
+        r = client.patch(f"/api/registrations/{rid}/email-settings", json={"event_reminder": False}, headers=_owner())
+        assert r.status_code == 200, r.text
+        tid = _convert(client, rid).json()["tournament_id"]
+        methods = client.get(f"/api/tournaments/{tid}/email-settings", headers=_owner()).json()["methods"]
+        assert (methods["event_reminder"], methods["match_ready"]) == ("off", "push")
+        _draw(client, tid)
+        assert client.get(f"/api/tournaments/{tid}/round-timer").json()["state"] == "off"
+
+    def test_fixed_teams_have_one_login_per_member(self, client: TestClient) -> None:
+        names = _SIGNED_UP[:8]
+        rid, entries = _lobby(client, names)
+        teams = [names[i : i + 2] for i in range(0, 8, 2)]
+        r = _convert(client, rid, player_names=names, team_mode=True, teams=teams, team_names=["Lobos"])
+        assert r.status_code == 200, r.text
+        tid = r.json()["tournament_id"]
+        t = _engine(tid)
+        assert [p.name for p in t.players] == ["Lobos", "L02 & L03", "L04 & L05", "L06 & L07"]
+        assert t.shuffle_every == 0
+        for team, members in zip(t.players, teams):
+            assert t.team_roster[team.id] == [entries[n]["player_id"] for n in members]
+            assert t.team_member_names[team.id] == members
+        assert set(_secrets(tid)) == {entry["player_id"] for entry in entries.values()}
+        assert _login(client, tid, entries["L01"]["passphrase"]).status_code == 200
+
+    @pytest.mark.parametrize(
+        ("players", "body", "message"),
+        [
+            (10, {"court_names": ["A"]}, "A Pozo needs at least 2 courts."),
+            (7, {}, "A Pozo needs at least 8 players."),
+            (
+                6,
+                {"team_mode": True, "teams": [_SIGNED_UP[i : i + 2] for i in (0, 2, 4)]},
+                "A Pozo needs at least 4 teams or singles players.",
+            ),
+            (10, {"num_rounds": 101}, "Rounds must be between 0 and 100"),
+        ],
+    )
+    def test_a_refused_conversion_writes_nothing(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, players: int, body: dict, message: str
+    ) -> None:
+        rid, _ = _lobby(client, _SIGNED_UP[:players])
 
         async def allocate() -> str:
             raise AssertionError("no id may be allocated")
 
         monkeypatch.setattr(routes_registration, "allocate_tournament_id", allocate)
-        body = {"tournament_type": TournamentType.POZO, "court_names": ["A", "B"]}
-        r = client.post(f"/api/registrations/{rid}/convert", json=body, headers=_owner())
-        assert r.status_code == 400
+        r = _convert(client, rid, **body)
+        assert (r.status_code, r.json()["detail"]) == (400, message)
         assert state_mod._tournaments == {}
         lobby = client.get(f"/api/registrations/{rid}", headers=_owner()).json()
-        assert not lobby["converted_to_tids"]
+        assert lobby["open"] and not lobby["converted_to_tids"]
+
+
+class TestRepeat:
+    def test_the_settings_as_they_are_now(self, client: TestClient) -> None:
+        tid = _create(client, court_names=["Top", "Middle", "Low"], unit="points", round_timer_minutes=9)
+        _play(client, tid)
+        r = client.patch(
+            f"/api/tournaments/{tid}/pozo/settings",
+            json={"shuffle_every": 4, "num_rounds": 0, "time_limit_minutes": 120},
+            headers=_owner(),
+        )
+        assert r.status_code == 200, r.text
+        # The courts change order while the event runs.
+        r = client.patch(
+            f"/api/tournaments/{tid}/pozo/courts", json={"court_names": ["Low", "Top", "Middle"]}, headers=_owner()
+        )
+        assert r.status_code == 200, r.text
+        s = client.get(f"/api/tournaments/{tid}/repeat-settings", headers=_owner()).json()
+        assert s["court_names"] == ["Low", "Top", "Middle"]
+        assert (s["num_rounds"], s["shuffle_every"], s["time_limit_minutes"]) == (0, 4, 120)
+        assert (s["unit"], s["round_timer_minutes"], s["team_mode"], s["assign_courts"]) == ("points", 9, False, True)
+        assert "P00" not in str(s)
+
+    def test_fixed_teams_without_a_timer(self, client: TestClient) -> None:
+        tid = _teams(client)
+        s = client.get(f"/api/tournaments/{tid}/repeat-settings", headers=_owner()).json()
+        assert (s["team_mode"], s["shuffle_every"], s["round_timer_minutes"]) == (True, 0, None)
 
 
 class TestPlayoffPush:

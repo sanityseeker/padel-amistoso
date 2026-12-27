@@ -2681,6 +2681,8 @@
   "Pozo (ladder)": "Pozo",
   "Short matches on a ladder of courts. Winners move up, losers move down.": "Partidos cortos en una escalera de pistas. Quien gana sube y quien pierde baja.",
   "A Pozo needs at least 2 courts.": "Un Pozo necesita al menos 2 pistas.",
+  "A Pozo needs at least 4 teams or singles players.": "Un Pozo necesita al menos 4 parejas o 4 jugadores individuales.",
+  "A Pozo needs at least 8 players.": "Un Pozo necesita al menos 8 jugadores.",
   "Add at least {n} teams.": "Añade al menos {n} equipos.",
   "How a Pozo works": "Cómo funciona un Pozo",
   "Winners move one court up and losers one down, but never past the top or bottom court.": "Quien gana sube una pista y quien pierde baja una, sin pasar de la más alta ni de la más baja.",

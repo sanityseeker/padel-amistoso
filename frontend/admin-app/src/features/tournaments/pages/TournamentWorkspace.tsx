@@ -714,8 +714,7 @@ function Workspace({ id }: { id: string }) {
             onClick: () => setDialog({ kind: 'activity' as const }),
           },
         ]),
-    // Pozo events cannot be repeated or exported yet.
-    ...(canEdit && !demo && prefix !== 'pozo'
+    ...(canEdit && !demo
       ? [
           {
             key: 'repeat',
