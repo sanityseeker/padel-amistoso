@@ -609,7 +609,22 @@ class SetSeasonRequest(BaseModel):
     season_id: str | None = Field(default=None, max_length=64)
 
 
-class RecordScoreRequest(BaseModel):
+class ExpectedMatchState(BaseModel):
+    """The match as the sender's screen showed it when the score was entered."""
+
+    activity_at: float | None = None  # Match.last_activity_at
+    team1_ids: list[str] = Field(max_length=8)
+    team2_ids: list[str] = Field(max_length=8)
+
+
+class ScoreSubmission(BaseModel):
+    """Optional fields for safe retries; old clients send neither."""
+
+    submission_id: str | None = Field(default=None, min_length=8, max_length=64)
+    expected: ExpectedMatchState | None = None
+
+
+class RecordScoreRequest(ScoreSubmission):
     match_id: str
     score1: int = Field(ge=0)
     score2: int = Field(ge=0)
@@ -640,7 +655,7 @@ def validate_set_scores(v: list[list[int]]) -> list[list[int]]:
     return v
 
 
-class RecordTennisScoreRequest(BaseModel):
+class RecordTennisScoreRequest(ScoreSubmission):
     """Record a match result using tennis-style set scores."""
 
     match_id: str
