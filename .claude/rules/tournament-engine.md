@@ -14,11 +14,15 @@ these modules.
   `Court`, `Sport`, `TournamentType`, phase enums, etc.).
 - `group_stage.py`: round-robin groups. `playoff.py` / `playoff_tournament.py`: single
   and double elimination brackets. `group_playoff.py`: runs groups, then play-offs.
-- `playoff_start.py`: starting and seeding play-offs, shared by every format. `plan_playoffs()` (GP, Mexicano)
+- `playoff_start.py`: starting and seeding play-offs, shared by every format. `plan_playoffs()` (GP; Mexicano via `rounds_playoffs.py`)
   builds a `PlayoffPlan` without touching the tournament (preview); the start applies that plan. `SeedingMixin`
   (also on `PlayoffTournament`) has `reseed_playoffs()`, which rebuilds the bracket in another order while
   `seeding_lock_reason()` is `None` (no play-off score or forfeit yet); match ids change on purpose. The routes
   are in `backend/api/routes_playoff_start.py`.
+- `rounds_playoffs.py`: `RoundsPlayoffMixin`, the play-off half of a format played in rounds (Mexicano and
+  League): plan and start, results, forfeits, withdrawals, winners. Its docstring lists what the host class
+  supplies. Keep format-specific data behind those hooks. The older one-step `start_playoffs()` stays in
+  `mexicano/__init__.py`.
 - `mexicano/`: `grouping.py` (pairing, skill gap, repeat avoidance), `scoring.py` (win
   bonus, strength weighting, loss discount), `sit_outs.py`. The README explains the
   tuning knobs.
