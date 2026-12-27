@@ -693,7 +693,7 @@
             "es": "Para limitar el número de jugadores, pon un [[Player limit]].",
             "ru": "Чтобы ограничить число игроков, задайте [[Player limit]]."
           },
-          "shot": "o-lobby-joincode",
+          "shot": "o-lobby-limit",
           "note": {
             "en": "A full sign-up page accepts no more players. Leave it empty for no limit.",
             "es": "Una página de inscripción completa no admite más jugadores. Déjalo vacío para no limitar.",
@@ -706,7 +706,7 @@
             "es": "Para que los jugadores indiquen un compañero, activa [[Partner sign-up]].",
             "ru": "Чтобы игроки могли указать партнёра, включите [[Partner sign-up]]."
           },
-          "shot": "o-lobby-listed",
+          "shot": "o-lobby-partner",
           "note": {
             "en": "A pair counts only when both players agree. At conversion, pairs become teams.",
             "es": "La pareja solo vale cuando los dos aceptan. Al crear el torneo, las parejas forman equipos.",
@@ -1411,7 +1411,7 @@
             "es": "Abre el menú de la inscripción. Toca [[Repeat event]].",
             "ru": "Откройте меню лобби. Нажмите [[Repeat event]]."
           },
-          "shot": "o-close-registration"
+          "shot": "o-lobby-repeat"
         },
         {
           "text": {
@@ -1419,7 +1419,7 @@
             "es": "Revisa el nombre y la fecha. Toca [[Create lobby]].",
             "ru": "Проверьте название и дату. Нажмите [[Create lobby]]."
           },
-          "shot": "o-lobby-new",
+          "shot": "o-lobby-repeat-sheet",
           "note": {
             "en": "Players and payments are not copied. A join code is replaced by a new one.",
             "es": "No se copian los jugadores ni los pagos. El código de acceso se sustituye por uno nuevo.",
@@ -1432,7 +1432,7 @@
             "es": "Para repetir un torneo, toca [[Repeat event]] en su menú.",
             "ru": "Чтобы повторить турнир, нажмите [[Repeat event]] в его меню."
           },
-          "shot": "o-menu",
+          "shot": "o-repeat",
           "note": {
             "en": "The form opens with the same settings. Add the players.",
             "es": "El formulario se abre con los mismos ajustes. Añade los jugadores.",

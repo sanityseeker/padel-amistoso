@@ -482,6 +482,7 @@ for (const lang of LANGS) {
       await open(data.mex.id, 'Sunday Mexicano');
       await button(o, 'Workspace menu').click();
       await shot('o-menu', o.getByRole('menuitem', { name: tx('TV view') }));
+      await shot('o-repeat', o.getByRole('menuitem', { name: tx('Repeat event') }));
       await shot('o-export', o.getByRole('menuitem', { name: tx('Export results') }));
       await o.keyboard.press('Escape');
     });
@@ -581,6 +582,14 @@ for (const lang of LANGS) {
       await code.fill('friday');
       await shot('o-lobby-joincode', code);
       await shot(
+        'o-lobby-limit',
+        drawer.getByRole('textbox', { name: new RegExp(`^${tx('Player limit')}`) }),
+      );
+      await shot(
+        'o-lobby-partner',
+        drawer.getByText(tx('Partner sign-up'), { exact: true }).first(),
+      );
+      await shot(
         'o-lobby-email-rule',
         // In the tab panel: a tab can have the same name.
         drawer
@@ -623,6 +632,10 @@ for (const lang of LANGS) {
         'o-close-registration',
         o.getByRole('menuitem', { name: tx('Close registration') }),
       );
+      const repeat = o.getByRole('menuitem', { name: tx('Repeat event') });
+      await shot('o-lobby-repeat', repeat);
+      await repeat.click();
+      await shot('o-lobby-repeat-sheet', inDialog('Create lobby'));
       await o.keyboard.press('Escape');
     });
     await step('o-tournament-settings', async () => {
