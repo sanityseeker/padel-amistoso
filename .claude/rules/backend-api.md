@@ -67,6 +67,15 @@ paths:
   A player subscribes per tournament (TV page, `push_subscriptions`) or once for the whole Hub profile
   (`profile_push_subscriptions`, `/api/player-profile/push/*`); the senders in `push.py` merge both.
   `_send_alert` takes a localized text per player (`body_in`) and links Hub players to the Hub event page.
+- Event date and place: `event_time.py` (pure). `starts_at` / `ends_at` are stored as UTC text
+  `YYYY-MM-DDTHH:MM:SSZ` next to the event's IANA `timezone` and `location`, on both `registrations`
+  and `tournaments`; every date is shown in the event's zone. Requests without an offset are wall
+  clock in that zone; `PATCH` keeps an absent field and clears a `null` one. `calendar_file.py` builds
+  the `.ics`, `routes_repeat.py` repeats an event, `link_preview.py` writes the shell's preview tags.
+- A lobby's `max_players` is enforced inside the INSERT (`insert_registrant(enforce_limit=True)`);
+  an organizer may add past it.
+- `event_reminders.py`: hourly task, one reminder per event, player and start time
+  (`event_reminders_sent`); a moved event is reminded again.
 - `payment_reminders.py`: hourly task, one automatic reminder per fee and due date (`payment_auto_reminders`),
   switched by `PaymentSettings.auto_remind`.
 - `push.py` and `push_events.py` are web push. `conftest.py` stubs

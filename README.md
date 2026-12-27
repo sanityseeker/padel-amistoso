@@ -148,6 +148,10 @@ Mexicano has many settings for scoring and pairing. See [Mexicano advanced setti
 
 **Direct Play-offs:** there is no group stage. Seed the players in the order that you want, and play the bracket immediately.
 
+**Date and place:** a tournament can have a start, an end (optional) and a place. Set them in the create form, or later in Tournament settings → **General**. A tournament made from a lobby takes the lobby's date and place, and then keeps its own copy. Every date shows in the time zone of the event, which is the time zone of the organizer's browser.
+
+**Repeat event:** the menu of a tournament opens the create form with the same settings. The players, teams and date stay empty. After the create, the app also copies the TV, message and payment settings and the co-editors.
+
 ### Registration lobbies
 
 1. Create a sign-up lobby.
@@ -155,6 +159,12 @@ Mexicano has many settings for scoring and pairing. See [Mexicano advanced setti
 3. When the registration closes, convert the lobby into a tournament with one click. The player passphrases stay the same.
 
 You can also add **co-editors** (collaborators) to a registration lobby. Then more than one organizer can manage the registrations.
+
+**Date, place and player limit:** a lobby can have a start, an end, a place and a limit of players (2 to 1000). The sign-up page, the Events page, the club page and the Player Hub show them, with a count such as "12 / 16". At the limit, the sign-up page refuses new players ("This sign-up is full."). An organizer can still add a player. There is no waiting list.
+
+**Calendar and reminder:** a dated event has an "Add to calendar" link (an `.ics` file; 2 hours when there is no end time). The day before, the app reminds the players. A lobby has the switch in **Email → Reminder**. A tournament has the method **Event reminder** in Settings → **Notifications**. If the date changes after the reminder went out, the app sends a new one the day before the new date. A change of date or place sends no message by itself.
+
+**Repeat event:** the menu of a lobby makes a new lobby with the same settings, a week later. Players and payments are not copied. A join code is replaced by a new one.
 
 Tip for organizers: tell players to link their registrations to the passphrase of their **Player Hub** profile, or to use the same email. Then the events show automatically on their `/player` dashboard.
 
@@ -248,6 +258,8 @@ Each tournament has a public TV view at `/tv/<id>`, or at a custom alias, for ex
 - The bracket rendering.
 - The confirmation mode of player scores.
 
+Until the start time, the TV page also shows the date and place of the tournament.
+
 ### Exporting results
 
 When the tournament has a champion, you can export a self-contained HTML or PDF summary. The summary contains a bracket diagram and, optionally, all match results.
@@ -256,7 +268,9 @@ When the tournament has a champion, you can export a self-contained HTML or PDF 
 
 ### Self-registration
 
-If the organizer opened a registration lobby, open the link from the organizer and enter your name to register.
+If the organizer opened a registration lobby, open the link from the organizer and enter your name to register. The page shows the date and place, when the organizer set them. When all places are taken, you cannot register. You can still open and change your own entry.
+
+A shared link to a sign-up page, a tournament or a club shows a preview in chat apps: the name, date, place and club. An unlisted lobby and a private tournament tell search engines not to index the page.
 
 **Did you play before but you do not have your code?** On the registration page, the "Played before?" section gives three ways to identify yourself:
 
@@ -788,6 +802,7 @@ You can use a reset link only one time. The link expires automatically.
 - For production:
   - Set a strong `PADEL_JWT_SECRET` in the environment.
   - `AMISTOSO_CREATE_RATE_LIMIT` (default: `20`) caps tournament and lobby creation per client IP per minute.
+  - `AMISTOSO_TIMEZONE` (default: `UTC`) is the time zone for an event time that an API caller sends without one, for example `Europe/Madrid`. The app itself sends the zone of the organizer's browser.
   - Change the default admin password immediately.
   - Use HTTPS through a reverse proxy (for example, nginx or Caddy).
   - Examine `ACCESS_TOKEN_EXPIRE_MINUTES` in `backend/auth/security.py`.
@@ -796,6 +811,19 @@ You can use a reset link only one time. The link expires automatically.
     - `PADEL_SQLITE_TIMEOUT_SECS` (default: `15`)
     - `PADEL_SQLITE_BUSY_TIMEOUT_MS` (default: `15000`)
     - `PADEL_SQLITE_SYNCHRONOUS` (`NORMAL` by default)
+
+#### Event date, calendar and repeat endpoints
+
+Create, update and convert requests take `starts_at`, `ends_at`, `timezone` and `location`. A time without an offset is local time in `timezone`. Responses give UTC times that end in `Z`, plus `timezone`. In a `PATCH`, a field that you leave out keeps its value and `null` clears it. Lobbies also take `max_players`.
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| `PATCH` | `/api/tournaments/{tid}/event-details` | Editor | Set the date and place of a tournament. |
+| `GET` | `/api/registrations/{rid}/calendar.ics` | Anyone with the link | The calendar file of a dated lobby. |
+| `GET` | `/api/tournaments/{tid}/calendar.ics` | Anyone with the link | The calendar file of a dated tournament. |
+| `POST` | `/api/registrations/{rid}/repeat` | Editor | Make a new lobby with the same settings (`name` and the date fields are optional). |
+| `GET` | `/api/tournaments/{tid}/repeat-settings` | Editor | The create-form settings of a tournament, without players. |
+| `POST` | `/api/tournaments/{tid}/copy-settings` | Editor of both | Copy TV, message and payment settings and co-editors from `source_id`. |
 
 #### Payment endpoints
 
@@ -838,6 +866,7 @@ Each notification type of a tournament has its own method (**Settings → Notifi
 | Match ready, score to review, score disputed | Automatically | Notification and email |
 | Score confirmed, tournament finished, payment confirmed | Automatically | Notification only |
 | Announcements | When you post one with **Notify players** on | Notification only |
+| Event reminder | Automatically, the day before the start | Notification and email |
 | Tournament started, next round, final results, message to players, payment reminder | When you press **Send** | Notification and email |
 | Login codes | When you press **Send** | Always email |
 

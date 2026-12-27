@@ -22,6 +22,11 @@ paths:
   `/register/{rest:path}`, `/club/{rest:path}`. The `subdomain_router` middleware serves the
   shell with `<meta name="amistoso-club" content="slug">` for a known club.
   `_serve_404_page` serves the shell with status 404 and `<meta name="amistoso-home">`.
+- The shell of `/register`, `/tv` and club pages may carry link-preview tags only
+  (`backend/api/link_preview.py`): event or club name, date, place, club, club logo and the club's public
+  description. Never players, tokens,
+  codes or descriptions of the sign-up form. Unlisted lobbies and private tournaments add `noindex`.
+  All values go through its one escaping tag builder.
 - Sign-up page: it shows the visitor's own entry again on load, in this order: the e-mailed
   `?token=` link, the Hub profile, then the entry tokens saved at sign-up (`player-login`, latest first;
   a 401 drops that token and tries the next, any other error stops; withdrawal drops only the shown one
