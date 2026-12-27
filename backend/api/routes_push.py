@@ -8,7 +8,7 @@ to the frontend.  All subscription endpoints require player authentication.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..auth.deps import PlayerIdentity, ProfileIdentity, get_current_player, get_current_profile
 from .push import (
@@ -32,14 +32,15 @@ profile_router = APIRouter(prefix="/api/player-profile/push", tags=["push"])
 class PushSubscriptionKeys(BaseModel):
     """The encryption keys from a PushSubscription."""
 
-    p256dh: str
-    auth: str
+    p256dh: str = Field(max_length=256)
+    auth: str = Field(max_length=256)
 
 
 class PushSubscriptionRequest(BaseModel):
     """A browser PushSubscription object, as serialized by ``JSON.stringify()``."""
 
-    endpoint: str
+    # The server POSTs to this URL, so a plain-http (or internal plain-http) address is refused.
+    endpoint: str = Field(max_length=2048, pattern=r"^https://")
     keys: PushSubscriptionKeys
 
 

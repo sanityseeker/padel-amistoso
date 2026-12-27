@@ -66,6 +66,7 @@ from .schemas import (
     validate_set_scores,
 )
 from .state import _tournaments, get_tournament_lock, save_tournament, update_live_stats
+from .organizer_alerts import notify_score_dispute
 from .push_events import notify_score_accepted, notify_score_disputed, notify_champion, notify_winners
 from .elo_integration import elo_after_score, elo_recalculate_tournament
 from .elo_store import has_match_elo_log
@@ -366,6 +367,7 @@ async def correct_score(
         await save_tournament(tid)
 
     notify_score_disputed(tid, data, match, player.player_id)
+    notify_score_dispute(tid, data, match, escalated=False)
     return {"ok": True}
 
 
@@ -435,6 +437,7 @@ async def correct_score_tennis(
         await save_tournament(tid)
 
     notify_score_disputed(tid, data, match, player.player_id)
+    notify_score_dispute(tid, data, match, escalated=False)
     return {"ok": True}
 
 
@@ -562,6 +565,7 @@ async def escalate_dispute(
         )
         await save_tournament(tid)
 
+    notify_score_dispute(tid, data, match, escalated=True)
     return {"ok": True}
 
 

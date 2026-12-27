@@ -33,7 +33,8 @@ export interface Opponent {
   round_number: number;
 }
 
-const sessionKey = (tid: string) => `padel-player-${tid}`;
+const SESSION_PREFIX = 'padel-player-';
+const sessionKey = (tid: string) => `${SESSION_PREFIX}${tid}`;
 const quietKey = (tid: string) => `padel-tv-no-autologin-${tid}`;
 
 function readSession(tid: string): TvSession | null {
@@ -86,6 +87,31 @@ function writeSession(tid: string, session: TvSession | null) {
     } catch {
       /* Nothing stored. */
     }
+}
+/** Drop the TV sign-ins of a deleted player, on every event. */
+export function forgetTvSessions(names: string[], passphrase: string) {
+  for (const storage of [() => localStorage, () => sessionStorage]) {
+    let keys: string[];
+    try {
+      keys = Object.keys(storage()).filter((k) => k.startsWith(SESSION_PREFIX));
+    } catch {
+      continue;
+    }
+    for (const key of keys) {
+      // The Hub session keys share the prefix: they hold no `jwt`, or are not JSON at all.
+      try {
+        const data = JSON.parse(storage().getItem(key) || 'null') as Partial<TvSession> | null;
+        if (!data?.jwt) continue;
+        const theirs =
+          names.includes(data.playerName ?? '') ||
+          data.hubPassphrase === passphrase ||
+          data.loginPassphrase === passphrase;
+        if (theirs) storage().removeItem(key);
+      } catch {
+        /* Not a TV sign-in. */
+      }
+    }
+  }
 }
 const quiet = (tid: string, on?: boolean): boolean => {
   try {

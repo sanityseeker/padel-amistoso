@@ -13,6 +13,7 @@ from __future__ import annotations
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from ..api.db import get_db
 from .models import User, UserRole
 from .security import decode_access_token, decode_player_token, decode_profile_token
 from .store import user_store
@@ -155,6 +156,19 @@ class ProfileIdentity:
 _profile_bearer_scheme = HTTPBearer(auto_error=False)
 
 
+def _live_profile_id(token: str) -> str | None:
+    """The profile of a profile token, only while that Hub profile exists.
+
+    A token outlives its profile (1 year): after a deletion or a merge it must stop working.
+    """
+    profile_id = decode_profile_token(token)
+    if profile_id is None:
+        return None
+    with get_db() as conn:
+        row = conn.execute("SELECT 1 FROM player_profiles WHERE id = ? AND is_ghost = 0", (profile_id,)).fetchone()
+    return profile_id if row is not None else None
+
+
 async def get_current_profile(
     creds: HTTPAuthorizationCredentials | None = Depends(_profile_bearer_scheme),
 ) -> ProfileIdentity | None:
@@ -165,7 +179,7 @@ async def get_current_profile(
     """
     if creds is None:
         return None
-    profile_id = decode_profile_token(creds.credentials)
+    profile_id = _live_profile_id(creds.credentials)
     if profile_id is None:
         return None
     return ProfileIdentity(profile_id=profile_id)
@@ -181,7 +195,7 @@ async def require_profile_or_user(
     when neither a valid profile JWT nor a valid, enabled user JWT is present.
     """
     if creds is not None:
-        if decode_profile_token(creds.credentials) is not None:
+        if _live_profile_id(creds.credentials) is not None:
             return
         username = decode_access_token(creds.credentials)
         if username is not None:

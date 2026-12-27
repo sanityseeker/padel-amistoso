@@ -93,6 +93,25 @@ export function forgetEntryToken(ids: (string | undefined)[], token: string) {
   }
 }
 
+/** Drop every entry of these players, in all lobbies (their profile is deleted). */
+export function forgetEntriesNamed(names: string[]) {
+  const gone = new Set(names.map((name) => name.trim().toLowerCase()));
+  for (const storage of STORES) {
+    try {
+      const store = storage();
+      for (const key of Object.keys(store).filter((k) => k.startsWith(PREFIX))) {
+        const entries = parse(store.getItem(key));
+        const kept = entries.filter((e) => !e.name || !gone.has(e.name.trim().toLowerCase()));
+        if (kept.length === entries.length) continue;
+        if (kept.length) store.setItem(key, serialize(kept));
+        else store.removeItem(key);
+      }
+    } catch {
+      /* Nothing stored. */
+    }
+  }
+}
+
 /** The most recently saved entry that names its player, with the lobby it belongs to. */
 export function latestEntry(): (RememberedEntry & { id: string; name: string }) | null {
   let latest: (RememberedEntry & { id: string; name: string }) | null = null;

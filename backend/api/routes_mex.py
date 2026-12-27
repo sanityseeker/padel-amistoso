@@ -80,6 +80,7 @@ from .schemas import (
     UpdateCourtsRequest,
 )
 from .league_alerts import email_organizers_unavailable
+from .organizer_alerts import notify_league_unavailable
 from .routes_playoff_start import check_standings, start_errors, start_options
 from .routes_withdrawals import withdraw_unavailable_ids, withdrawal_summaries
 from .state import (
@@ -814,6 +815,7 @@ async def mex_league_player_unavailable(
             note=req.note,
             affected_matches=len(affected),
         )
+        notify_league_unavailable(tid, data, player_name, n)
     return response
 
 

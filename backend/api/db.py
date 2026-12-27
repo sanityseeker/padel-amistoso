@@ -319,6 +319,24 @@ CREATE TABLE IF NOT EXISTS profile_push_subscriptions (
 CREATE INDEX IF NOT EXISTS idx_profile_push_sub_profile
     ON profile_push_subscriptions (profile_id);
 
+-- One browser of an organizer account. Separate from the player tables: one browser can be in both.
+CREATE TABLE IF NOT EXISTS organizer_push_subscriptions (
+    endpoint           TEXT PRIMARY KEY,
+    username           TEXT NOT NULL,
+    subscription_json  TEXT NOT NULL,
+    lang               TEXT NOT NULL DEFAULT 'en',
+    created_at         TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_organizer_push_user
+    ON organizer_push_subscriptions (username);
+
+-- Alert switches that differ from the default; a missing row or key means on.
+CREATE TABLE IF NOT EXISTS organizer_alert_settings (
+    username TEXT PRIMARY KEY,
+    settings TEXT NOT NULL
+);
+
 -- Automatic payment reminders already sent: one per fee and due date.
 CREATE TABLE IF NOT EXISTS payment_auto_reminders (
     entity_type        TEXT NOT NULL,
@@ -933,6 +951,9 @@ def init_db() -> None:
         pp_cols2 = {r[1] for r in conn.execute("PRAGMA table_info(player_profiles)").fetchall()}
         if pp_cols2 and "is_ghost" not in pp_cols2:
             conn.execute("ALTER TABLE player_profiles ADD COLUMN is_ghost INTEGER NOT NULL DEFAULT 0")
+        # Migrate: deleted_at marks the anonymous stand-in of a deleted profile (see profile_erasure).
+        if pp_cols2 and "deleted_at" not in pp_cols2:
+            conn.execute("ALTER TABLE player_profiles ADD COLUMN deleted_at TEXT")
         # Migrate: create club_shares table if missing
         all_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "club_shares" not in all_tables:
@@ -1181,6 +1202,13 @@ def init_db() -> None:
 # Eliminates a SQLite round-trip on every _require_editor_access() call.
 _co_editor_cache: dict[str, list[str]] = {}
 _reg_co_editor_cache: dict[str, list[str]] = {}
+
+
+def clear_co_editor_caches() -> None:
+    """Forget every cached co-editor list (tournaments, lobbies, clubs)."""
+    _co_editor_cache.clear()
+    _reg_co_editor_cache.clear()
+    _club_co_editor_cache.clear()
 
 
 def get_co_editors(tournament_id: str) -> list[str]:

@@ -14,6 +14,7 @@ import {
   IconDeviceTv,
   IconDownload,
   IconInfoCircle,
+  IconBell,
   IconKey,
   IconKeyboard,
   IconListCheck,
@@ -95,7 +96,7 @@ export default function PaletteSpotlight() {
   const { pathname } = useLocation();
   const { user, logout } = useAuth();
   const { setColorScheme } = useMantineColorScheme();
-  const { install, setPasswordOpen, setShortcutsOpen } = useShellUi();
+  const { install, setPasswordOpen, setAlertsOpen, setShortcutsOpen } = useShellUi();
   const items = useOrderedItems();
   const activeTid = matchPath('/admin/t/:id', pathname)?.params.id;
   const index = useSwitcherIndex(activeTid);
@@ -375,6 +376,14 @@ export default function PaletteSpotlight() {
       const account = tx('Account');
       list.push(
         {
+          id: 'account:alerts',
+          group: account,
+          label: tx('Alerts'),
+          icon: <IconBell size={18} />,
+          keywords: ['alerts notifications push'],
+          run: () => window.setTimeout(() => setAlertsOpen(true), 50),
+        },
+        {
           id: 'account:password',
           group: account,
           label: tx('Change password'),
@@ -404,6 +413,7 @@ export default function PaletteSpotlight() {
     logout,
     setColorScheme,
     setPasswordOpen,
+    setAlertsOpen,
     setShortcutsOpen,
   ]); // eslint-disable-line react-hooks/exhaustive-deps
 

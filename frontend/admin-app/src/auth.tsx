@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, TOKEN_KEY, write } from './api';
+import { endOrganizerPush } from './features/organization/organizerPush';
 import { hasAdminToken } from './shell/env';
 import type { User } from './types';
 interface Auth {
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Only admin data is dropped: a Player Hub session in the same runtime keeps its cache.
   const clearAdminData = useCallback(() => client.removeQueries({ queryKey: ['admin'] }), [client]);
   const logout = useCallback(() => {
+    void endOrganizerPush(localStorage.getItem(TOKEN_KEY));
     for (const key of Object.keys(localStorage))
       if (key.startsWith('padel-auth-')) localStorage.removeItem(key);
     for (const key of Object.keys(sessionStorage))

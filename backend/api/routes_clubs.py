@@ -1195,6 +1195,7 @@ def _compute_club_leaderboard_rows_uncached(conn, club_id: str) -> list[dict]:
            JOIN player_profiles pp ON pp.id = pce.profile_id
            LEFT JOIN club_tiers ct ON ct.id = pce.tier_id
            WHERE pce.club_id = ?
+             AND pp.deleted_at IS NULL
              AND EXISTS (
                  SELECT 1 FROM profile_club_elo sub
                  WHERE sub.profile_id = pce.profile_id AND sub.club_id = ? AND sub.hidden = 0
@@ -1980,7 +1981,9 @@ async def add_player_to_club(club_id: str, req: ClubPlayerAdd, user: User = Depe
         profile = None
         profile_id = ""
         if req.profile_id is not None:
-            profile = conn.execute("SELECT * FROM player_profiles WHERE id = ?", (req.profile_id,)).fetchone()
+            profile = conn.execute(
+                "SELECT * FROM player_profiles WHERE id = ? AND deleted_at IS NULL", (req.profile_id,)
+            ).fetchone()
             if profile is None:
                 raise HTTPException(404, "Player profile not found")
             profile_id = req.profile_id
@@ -2195,7 +2198,7 @@ def list_possible_members(
               FROM profile_club_elo pce
               JOIN player_profiles pp ON pp.id = pce.profile_id
               LEFT JOIN club_tiers ct ON ct.id = pce.tier_id
-             WHERE pce.club_id = ? AND pp.is_ghost = 1 AND pce.hidden = 1
+             WHERE pce.club_id = ? AND pp.is_ghost = 1 AND pp.deleted_at IS NULL AND pce.hidden = 1
              ORDER BY LOWER(pp.name), pp.name
             """,
             (club_id,),
@@ -2324,7 +2327,7 @@ def list_ghost_duplicates(
               FROM profile_club_elo pce
               JOIN player_profiles pp ON pp.id = pce.profile_id
               LEFT JOIN club_tiers ct ON ct.id = pce.tier_id
-             WHERE pce.club_id = ? AND pp.is_ghost = 1
+             WHERE pce.club_id = ? AND pp.is_ghost = 1 AND pp.deleted_at IS NULL
              ORDER BY LOWER(pp.name), pp.name
             """,
             (club_id,),
@@ -2512,7 +2515,7 @@ async def consolidate_club_ghost_profiles(
     with get_db() as conn:
         placeholders = ",".join("?" for _ in unique_ids)
         profiles = conn.execute(
-            f"SELECT id, is_ghost FROM player_profiles WHERE id IN ({placeholders})",
+            f"SELECT id, is_ghost FROM player_profiles WHERE deleted_at IS NULL AND id IN ({placeholders})",
             unique_ids,
         ).fetchall()
 
@@ -2654,7 +2657,7 @@ async def club_convert_ghost_to_hub_profile(
 
     with get_db() as conn:
         row = conn.execute(
-            "SELECT id, name, email, is_ghost FROM player_profiles WHERE id = ?",
+            "SELECT id, name, email, is_ghost FROM player_profiles WHERE id = ? AND deleted_at IS NULL",
             (profile_id,),
         ).fetchone()
 

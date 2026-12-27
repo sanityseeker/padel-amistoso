@@ -37,6 +37,7 @@ def _clean_state(tmp_path):
     import backend.email as email_mod
     import backend.api.helpers as helpers_mod
     import backend.api.push as push_mod
+    import backend.api.organizer_alerts as organizer_alerts_mod
 
     # Redirect the database to an isolated temp file so tests don't depend on
     # an already-existing padel.db file (e.g. in CI with a fresh checkout).
@@ -89,6 +90,9 @@ def _clean_state(tmp_path):
     explain_mod._elo_rate_limiter.clear()
     ps_routes_mod._RATE_LIMITER.clear()
     ps_routes_mod._RECOVER_RATE_LIMITER.clear()
+    ps_routes_mod._DELETE_RATE_LIMITER.clear()
+
+    organizer_alerts_mod._bundles.clear()
 
     # Disable outbound email globally for tests and stub SMTP transport so
     # test runs never depend on local SMTP env or network availability.
@@ -385,3 +389,17 @@ def bob_headers() -> dict[str, str]:
     """Return Authorization headers for regular user bob."""
     token = create_access_token("bob")
     return {"Authorization": f"Bearer {token}"}
+
+
+def live_profile_headers(profile_id: str) -> dict[str, str]:
+    """Auth headers of a Hub profile token. A token works only while its profile exists, so a
+    profile with a made-up id gets a minimal row here."""
+    from backend.api.db import get_db
+    from backend.auth.security import create_profile_token
+
+    with get_db() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO player_profiles (id, passphrase, name, created_at) VALUES (?, ?, 'Viewer', '')",
+            (profile_id, f"viewer-{profile_id}"),
+        )
+    return {"Authorization": f"Bearer {create_profile_token(profile_id)}"}

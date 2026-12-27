@@ -285,6 +285,7 @@ for (const lang of LANGS) {
       const notifications = p.getByText(tx('Notifications')).first();
       await expect(notifications).toBeVisible();
       await snap('p-profile', notifications);
+      await snap('p-delete', button(p, 'Delete my profile'));
     });
     await step('p-score', async () => {
       await p.goto(`/player/matches/tournament/${data.gp.id}`);
@@ -453,6 +454,15 @@ for (const lang of LANGS) {
       await tab(o, 'Announcements').click();
       await o.locator('textarea').first().fill('Court 2 is free. Come now.');
       await shot('o-announce', button(o, 'Post'));
+    });
+    await step('o-alerts', async () => {
+      await o.goto('/admin');
+      await button(o, 'Account menu').click();
+      await o.getByRole('menuitem', { name: tx('Alerts'), exact: true }).click();
+      const device = o.getByRole('dialog').getByText(tx('Send alerts to this device'));
+      await expect(device).toBeVisible();
+      await shot('o-alerts', device);
+      await o.keyboard.press('Escape');
     });
     await step('o-scoring', async () => {
       await open(data.mex.id, 'Sunday Mexicano');

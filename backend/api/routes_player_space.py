@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections import defaultdict
 import json
 import logging
+import secrets
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -46,6 +47,7 @@ from .db import get_db
 from .event_time import EventDetails
 from .helpers import is_league, is_league_draft_match, is_league_tournament
 from .player_merge import profile_tournament_ids, reassign_profile_data, resolve_current_identities
+from .profile_erasure import DeletionPreview, build_preview, erase_profile
 from .player_secret_store import (
     extract_history_stats,
     extract_partner_rival_stats,
@@ -78,6 +80,8 @@ router = APIRouter(prefix="/api/player-profile", tags=["player-space"])
 
 _RATE_LIMITER = BoundedRateLimiter(max_attempts=20, window_seconds=60, max_tracked_ips=4096)
 _RECOVER_RATE_LIMITER = BoundedRateLimiter(max_attempts=3, window_seconds=900, max_tracked_ips=4096)
+# Wrong passphrases for a profile deletion, per profile.
+_DELETE_RATE_LIMITER = BoundedRateLimiter(max_attempts=5, window_seconds=900, max_tracked_ips=4096)
 _PATH_CACHE_SCHEMA_VERSION = 3
 _PATH_CACHE_MEM: dict[tuple[str, str, str, int | None, int], TournamentPathResponse] = {}
 
@@ -2085,7 +2089,7 @@ def _leaderboard_for_sport(
             "  FROM profile_community_elo pce"
             "  JOIN player_profiles pp ON pp.id = pce.profile_id"
             "  LEFT JOIN club_tiers ct ON ct.id = pce.tier_id"
-            " WHERE pce.community_id = ? AND pce.sport = ?",
+            " WHERE pce.community_id = ? AND pce.sport = ? AND pp.deleted_at IS NULL",
             (community_id, sport),
         ).fetchall()
         profile_rows = []
@@ -2998,6 +3002,43 @@ async def update_profile(
         )
 
     return _row_to_profile_out(dict(row))
+
+
+class ProfileDeleteRequest(BaseModel):
+    """The profile passphrase again, and consent to delete with payments that are not settled."""
+
+    passphrase: str = Field(min_length=1, max_length=256)
+    accept_open_payments: bool = False
+
+
+@router.get("/deletion-preview", response_model=DeletionPreview)
+def get_deletion_preview(identity: ProfileIdentity | None = Depends(get_current_profile)) -> DeletionPreview:
+    """What deleting the own profile would do, and what stands in its way."""
+    if identity is None:
+        raise HTTPException(401, "Profile authentication required")
+    return build_preview(identity.profile_id)
+
+
+@router.post("/delete")
+async def delete_own_profile(
+    req: ProfileDeleteRequest, identity: ProfileIdentity | None = Depends(get_current_profile)
+) -> dict:
+    """Delete the own profile for ever (see ``profile_erasure``). POST: some proxies drop a DELETE body.
+
+    A wrong passphrase is 403, not 401: a 401 signs the player out.
+    """
+    if identity is None:
+        raise HTTPException(401, "Profile authentication required")
+    pid = identity.profile_id
+    _DELETE_RATE_LIMITER.check(pid, "Too many wrong tries. Try again in 15 minutes")
+    with get_db() as conn:
+        row = conn.execute("SELECT passphrase FROM player_profiles WHERE id = ?", (pid,)).fetchone()
+    # Only the profile's own passphrase: the code of one event is not enough.
+    if row is None or not secrets.compare_digest(req.passphrase.strip().encode(), row["passphrase"].encode()):
+        _DELETE_RATE_LIMITER.record(pid)
+        raise HTTPException(403, "Wrong passphrase")
+    await erase_profile(pid, accept_open_payments=req.accept_open_payments)
+    return {"ok": True}
 
 
 @router.delete("/unlink")

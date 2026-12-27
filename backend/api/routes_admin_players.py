@@ -110,7 +110,7 @@ def list_profiles(
         limit: Maximum rows returned (newest profiles first), clamped to 2000.
     """
     elo_cols = ", elo_padel, elo_padel_matches, elo_tennis, elo_tennis_matches, k_factor_override, is_ghost"
-    where_clauses: list[str] = []
+    where_clauses: list[str] = ["p.deleted_at IS NULL"]
     params: list[str | int] = []
     if q.strip():
         pattern = f"%{q.strip()}%"
@@ -274,8 +274,12 @@ def merge_ghost_into_profile(primary_id: str, ghost_id: str) -> bool:
     if primary_id == ghost_id:
         return False
     with get_db() as conn:
-        ghost = conn.execute("SELECT is_ghost FROM player_profiles WHERE id = ?", (ghost_id,)).fetchone()
-        target = conn.execute("SELECT 1 FROM player_profiles WHERE id = ?", (primary_id,)).fetchone()
+        ghost = conn.execute(
+            "SELECT is_ghost FROM player_profiles WHERE id = ? AND deleted_at IS NULL", (ghost_id,)
+        ).fetchone()
+        target = conn.execute(
+            "SELECT 1 FROM player_profiles WHERE id = ? AND deleted_at IS NULL", (primary_id,)
+        ).fetchone()
         if ghost is None or not ghost["is_ghost"] or target is None:
             return False
         _reassign_profile_data(conn, primary_id, ghost_id)
@@ -323,7 +327,7 @@ async def consolidate_ghost_profiles(
     with get_db() as conn:
         placeholders = ",".join("?" for _ in unique_ids)
         profiles = conn.execute(
-            f"SELECT id, is_ghost FROM player_profiles WHERE id IN ({placeholders})",
+            f"SELECT id, is_ghost FROM player_profiles WHERE deleted_at IS NULL AND id IN ({placeholders})",
             unique_ids,
         ).fetchall()
 
@@ -510,7 +514,7 @@ def merge_candidates(
         elo_cols = ", elo_padel, elo_padel_matches, elo_tennis, elo_tennis_matches, k_factor_override, is_ghost"
         ghosts = conn.execute(
             f"SELECT id, name, email, passphrase, created_at{elo_cols} "
-            f"FROM player_profiles WHERE is_ghost = 1 AND id != ?",
+            f"FROM player_profiles WHERE is_ghost = 1 AND deleted_at IS NULL AND id != ?",
             (profile_id,),
         ).fetchall()
 
@@ -571,7 +575,7 @@ async def convert_ghost_to_hub_profile(
         row = conn.execute(
             "SELECT id, name, email, passphrase, created_at, is_ghost,"
             " elo_padel, elo_padel_matches, elo_tennis, elo_tennis_matches, k_factor_override"
-            " FROM player_profiles WHERE id = ?",
+            " FROM player_profiles WHERE id = ? AND deleted_at IS NULL",
             (profile_id,),
         ).fetchone()
 
@@ -660,7 +664,7 @@ def get_profile_detail(
             "SELECT id, name, email, contact, passphrase, created_at,"
             " elo_padel, elo_padel_matches, elo_tennis, elo_tennis_matches,"
             " k_factor_override, is_ghost"
-            " FROM player_profiles WHERE id = ?",
+            " FROM player_profiles WHERE id = ? AND deleted_at IS NULL",
             (profile_id,),
         ).fetchone()
         if profile is None:
@@ -1121,6 +1125,9 @@ def _purge_profile_record(conn, profile_id: str, *, is_ghost: bool) -> None:
         conn.execute("DELETE FROM player_secrets WHERE profile_id = ?", (profile_id,))
     else:
         conn.execute("UPDATE player_secrets SET profile_id = NULL WHERE profile_id = ?", (profile_id,))
+
+    conn.execute("UPDATE registrants SET profile_id = NULL WHERE profile_id = ?", (profile_id,))
+    conn.execute("DELETE FROM participation_claims WHERE profile_id = ?", (profile_id,))
 
     conn.execute("DELETE FROM player_history WHERE profile_id = ?", (profile_id,))
     conn.execute("DELETE FROM player_elo_log WHERE is_manual = 1 AND profile_id = ?", (profile_id,))
