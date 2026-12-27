@@ -31,6 +31,7 @@ def _clean_state(tmp_path):
     import backend.api.routes_gp as gp_mod
     import backend.api.routes_mex as mex_mod
     import backend.api.routes_playoff as po_mod
+    import backend.api.routes_pozo as pozo_mod
     import backend.api.routes_crud as crud_mod
     import backend.api.routes_explain as explain_mod
     import backend.auth.routes as auth_routes_mod
@@ -78,6 +79,7 @@ def _clean_state(tmp_path):
     mex_mod._create_rate_limiter.clear()
     mex_mod._flag_rate_limiter.clear()
     po_mod._create_rate_limiter.clear()
+    pozo_mod._create_rate_limiter.clear()
     reg_mod._create_rate_limiter.clear()
     reg_mod._public_register_rate_limiter.clear()
     reg_mod._public_passphrase_rate_limiter.clear()
@@ -258,6 +260,7 @@ def _clean_state(tmp_path):
         "gp_create": gp_mod.create_secrets_for_tournament,
         "mex_create": mex_mod.create_secrets_for_tournament,
         "po_create": po_mod.create_secrets_for_tournament,
+        "pozo_create": pozo_mod.create_secrets_for_tournament,
         "crud_delete": crud_mod.delete_secrets_for_tournament,
         "crud_get": crud_mod.get_secrets_for_tournament,
         "rpa_get": rpa_mod.get_secrets_for_tournament,
@@ -271,6 +274,7 @@ def _clean_state(tmp_path):
     gp_mod.create_secrets_for_tournament = _mock_create
     mex_mod.create_secrets_for_tournament = _mock_create
     po_mod.create_secrets_for_tournament = _mock_create
+    pozo_mod.create_secrets_for_tournament = _mock_create
     crud_mod.delete_secrets_for_tournament = _mock_delete
     crud_mod.get_secrets_for_tournament = _mock_get
     rpa_mod.get_secrets_for_tournament = _mock_get
@@ -313,6 +317,7 @@ def _clean_state(tmp_path):
     mex_mod._create_rate_limiter.clear()
     mex_mod._flag_rate_limiter.clear()
     po_mod._create_rate_limiter.clear()
+    pozo_mod._create_rate_limiter.clear()
     reg_mod._create_rate_limiter.clear()
     reg_mod._public_register_rate_limiter.clear()
     reg_mod._public_passphrase_rate_limiter.clear()
@@ -354,6 +359,7 @@ def _clean_state(tmp_path):
     gp_mod.create_secrets_for_tournament = _orig_route_refs["gp_create"]
     mex_mod.create_secrets_for_tournament = _orig_route_refs["mex_create"]
     po_mod.create_secrets_for_tournament = _orig_route_refs["po_create"]
+    pozo_mod.create_secrets_for_tournament = _orig_route_refs["pozo_create"]
     crud_mod.delete_secrets_for_tournament = _orig_route_refs["crud_delete"]
     crud_mod.get_secrets_for_tournament = _orig_route_refs["crud_get"]
     rpa_mod.get_secrets_for_tournament = _orig_route_refs["rpa_get"]

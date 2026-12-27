@@ -19,25 +19,27 @@ from pydantic import BaseModel
 
 from ..auth.deps import get_current_user_optional
 from ..auth.models import User, UserRole
-from ..models import GPPhase, MexPhase, Sport, TournamentType
+from ..models import GPPhase, MexPhase, PozoPhase, Sport, TournamentType
 from .event_time import EventDetails
 from .helpers import _is_editor, get_scope_branding, is_league
 from .routes_crud import get_tv_settings
 from .routes_gp import gp_groups, gp_playoffs, gp_status
 from .routes_mex import mex_matches, mex_playoffs, mex_status
 from .routes_playoff import po_playoffs, po_status
+from .routes_pozo import pozo_matches, pozo_playoffs, pozo_status
 from .schemas import EventDetailsOut
 from .state import _tournaments
 
 router = APIRouter(prefix="/api/tournaments", tags=["workspace"])
 
-WorkspacePrefix = Literal["gp", "mex", "po"]
+WorkspacePrefix = Literal["gp", "mex", "po", "pozo"]
 WorkspacePath = Literal["groups", "matches", "playoffs"]
 
 _PREFIX: dict[str, WorkspacePrefix] = {
     TournamentType.GROUP_PLAYOFF.value: "gp",
     TournamentType.MEXICANO.value: "mex",
     TournamentType.PLAYOFF.value: "po",
+    TournamentType.POZO.value: "pozo",
 }
 
 
@@ -79,7 +81,7 @@ class WorkspaceResponse(BaseModel):
     data: dict[str, Any]
     # Group+Play-off after the group stage: the group results, read-only.
     groups: dict[str, Any] | None = None
-    # Mexicano that ended without play-offs: the round history, read-only.
+    # Mexicano or Pozo after its rounds (play-offs or finished): the round history, read-only.
     rounds: dict[str, Any] | None = None
     tv_settings: dict[str, Any]
     access: WorkspaceAccess
@@ -151,6 +153,16 @@ async def get_workspace(tid: str, user: User | None = Depends(get_current_user_o
             payload = await mex_playoffs(tid, user=user)
             # The Mexicano rounds stay readable once the play-offs have started.
             rounds = await mex_matches(tid, user=user)
+    elif prefix == "pozo":
+        status = await pozo_status(tid, user=user)
+        group_stage = False
+        if status["phase"] == PozoPhase.ROUNDS:
+            path = "matches"
+            payload = await pozo_matches(tid, user=user)
+        else:
+            path = "playoffs"
+            payload = await pozo_playoffs(tid, user=user)
+            rounds = await pozo_matches(tid, user=user)
     else:
         status = await po_status(tid)
         group_stage = False

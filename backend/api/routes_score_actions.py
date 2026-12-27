@@ -38,6 +38,7 @@ from ..models import (
     TournamentType,
 )
 from ..tournaments import GroupPlayoffTournament
+from ..tournaments.pozo import PozoTournament
 from ..tournaments.errors import MatchClearBlocked
 from ..tournaments.set_format import match_decider, validate_decider_sets
 from .helpers import (
@@ -131,6 +132,7 @@ def _apply_score_to_tournament(
     score: tuple[int, int],
     sets: list[tuple[int, int]] | None = None,
     third_set_loss: bool = False,
+    outcome: dict[str, bool] | None = None,
 ) -> tuple[int, int]:
     """Apply a score to the underlying tournament engine (by type).
 
@@ -149,6 +151,9 @@ def _apply_score_to_tournament(
     re-applying a stored set score (accept, accept-correction,
     resolve-dispute) never silently clears the flag.
 
+    For a Pozo ladder match *outcome* (when given) receives
+    ``next_round_can_be_redrawn``.
+
     Returns:
         The score actually recorded (recomputed from *sets* when given).
 
@@ -157,6 +162,13 @@ def _apply_score_to_tournament(
             validation; callers map these to HTTP 400.
     """
     t = data["tournament"]
+    if _is_pozo_ladder_match(data, match):
+        if sets is not None:
+            raise ValueError(_LADDER_NO_SETS)
+        recorded = t.record_result(match.id, score)
+        if outcome is not None:
+            outcome["next_round_can_be_redrawn"] = recorded.next_round_can_be_redrawn
+        return score
     if is_league_round_match(t, match):
         # League: full matches in sets, strictly validated by the engine.
         if sets is None:
@@ -173,7 +185,9 @@ def _apply_score_to_tournament(
             third_set_loss = True
     tournament_type = data.get("type", "")
 
-    if tournament_type == TournamentType.MEXICANO.value:
+    if tournament_type == TournamentType.POZO.value:
+        t.record_playoff_result(match.id, score, sets=sets)
+    elif tournament_type == TournamentType.MEXICANO.value:
         if _is_mexicano_round_match(data, match):
             # record_result handles both first-time and re-recording.
             t.record_result(match.id, score)
@@ -207,6 +221,37 @@ def _is_mexicano_round_match(data: dict, match: Match) -> bool:
         return False
     t = data["tournament"]
     return any(m.id == match.id for m in t.all_matches())
+
+
+_LADDER_NO_SETS = "Pozo ladder matches are scored with one score, not in sets"
+
+
+def _is_pozo_ladder_match(data: dict, match: Match) -> bool:
+    """Return True for a Pozo ladder match (not a Pozo play-off match)."""
+    t = data["tournament"]
+    return isinstance(t, PozoTournament) and t.is_ladder_match(match)
+
+
+def _refuse_player_change_of_past_result(data: dict, match: Match) -> None:
+    """Keep players off Pozo results that only the organizer may change.
+
+    The engine accepts a new score for a walkover or an earlier round, for the organizer.
+    """
+    if not _is_pozo_ladder_match(data, match):
+        return
+    if match.walkover or match.round_number != data["tournament"].current_round:
+        raise HTTPException(409, "Only the organizer can change this result")
+
+
+def _check_points_correction(data: dict, match: Match, score1: int, score2: int) -> None:
+    """Raise 400 for a points correction that the match cannot end with."""
+    if _is_pozo_ladder_match(data, match):
+        try:
+            PozoTournament.check_score((score1, score2))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return
+    _check_mexicano_round_sum(data, match, score1, score2)
 
 
 def _check_mexicano_round_sum(data: dict, match: Match, score1: int, score2: int) -> None:
@@ -266,6 +311,8 @@ async def accept_score(
         # Only the opposing team may accept.
         if not _is_player_in_opposing_team(match, player.player_id, t):
             raise HTTPException(403, "Only an opposing team member may accept this score")
+
+        _refuse_player_change_of_past_result(data, match)
 
         tv = _get_tv_settings_from_data(data)
         mode = tv.get("score_confirmation", ScoreConfirmation.IMMEDIATE)
@@ -347,7 +394,7 @@ async def correct_score(
         if not _is_player_in_opposing_team(match, player.player_id, t):
             raise HTTPException(403, "Only an opposing team member may correct this score")
 
-        _check_mexicano_round_sum(data, match, req.score1, req.score2)
+        _check_points_correction(data, match, req.score1, req.score2)
 
         now = time.time()
         match.disputed = True
@@ -393,6 +440,8 @@ async def correct_score_tennis(
         match = _find_match_full(t, mid)
         if match is None:
             raise HTTPException(404, "Match not found")
+        if _is_pozo_ladder_match(data, match):
+            raise HTTPException(400, _LADDER_NO_SETS)
 
         total1, total2, sets_tuples, _, _decider = _prepare_set_score(data, match, req.sets)
 
@@ -477,6 +526,8 @@ async def accept_correction(
                 403,
                 "Only the original submitter's team may accept or reject a correction",
             )
+
+        _refuse_player_change_of_past_result(data, match)
 
         # Apply the correction score to the tournament engine.
         final_score = match.dispute_score
@@ -624,8 +675,9 @@ async def resolve_dispute(
         # Apply the resolved score to the tournament engine so standings / credits
         # reflect the final decision.  'original' re-applies the same score which
         # is safe (record_result reverses previous credits for Mexicano).
+        outcome: dict[str, bool] = {}
         try:
-            final_score = _apply_score_to_tournament(tid, data, match, final_score, final_sets)
+            final_score = _apply_score_to_tournament(tid, data, match, final_score, final_sets, outcome=outcome)
         except (ValueError, RuntimeError, KeyError) as e:
             raise HTTPException(400, str(e))
 
@@ -657,14 +709,19 @@ async def resolve_dispute(
             notify_champion(tid, data, [p.name for p in winners[0]])
         else:
             notify_winners(tid, data, [[p.name for p in team] for team in winners])
-    return {"ok": True}
+    return {"ok": True, **outcome}
 
 
 def _clear_in_tournament(data: dict, match: Match) -> None:
     """Dispatch a result clear to the engine matching the tournament type."""
     t = data["tournament"]
     tournament_type = data.get("type", "")
-    if tournament_type == TournamentType.MEXICANO.value:
+    if tournament_type == TournamentType.POZO.value:
+        if _is_pozo_ladder_match(data, match):
+            t.clear_result(match.id)
+        else:
+            t.clear_playoff_result(match.id)
+    elif tournament_type == TournamentType.MEXICANO.value:
         if _is_mexicano_round_match(data, match):
             t.clear_result(match.id)
         else:
@@ -843,6 +900,8 @@ async def set_match_format(
 
         if match.disputed:
             raise HTTPException(409, "Resolve the dispute before changing the format")
+        if _is_pozo_ladder_match(data, match):
+            raise HTTPException(400, "Pozo ladder matches have one format")
 
         is_league = is_league_round_match(t, match)
         # A league round match behaves like a set-scored match, not a points round.

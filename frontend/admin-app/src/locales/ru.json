@@ -2665,5 +2665,10 @@
   "Your team": "Ваша команда",
   "{name}, level {level}": "{name}, уровень {level}",
   "{players} players, {rounds} rounds": "Игроков: {players}, раундов: {rounds}",
-  "{players} teams, {rounds} rounds": "Команд: {players}, раундов: {rounds}"
+  "{players} teams, {rounds} rounds": "Команд: {players}, раундов: {rounds}",
+  "Only the organizer can change this result": "Этот результат может изменить только организатор",
+  "Only the organizer can change an earlier round": "Прошлый раунд может изменить только организатор",
+  "Pozo ladder matches have one format": "У матчей «Лесенки» только один формат",
+  "Pozo ladder matches are scored with one score, not in sets": "В матчах «Лесенки» вводится один счёт, без сетов",
+  "The round changed; look at it again": "Раунд изменился. Проверьте его ещё раз"
 }

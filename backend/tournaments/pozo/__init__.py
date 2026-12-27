@@ -337,6 +337,18 @@ class PozoTournament(RoundsPlayoffMixin):
     # Results
     # ------------------------------------------------------------------ #
 
+    @staticmethod
+    def check_score(score: tuple[int, int]) -> None:
+        """Refuse a score that no ladder match can end with.
+
+        Raises:
+            ValueError: A level score, or a number out of range.
+        """
+        if any(type(side) is not int or not 0 <= side <= MAX_SCORE for side in score):
+            raise ValueError("Scores must be whole numbers from 0 to 99")
+        if score[0] == score[1]:
+            raise ValueError("A match cannot end level. Play a golden point.")
+
     def record_result(self, match_id: str, score: tuple[int, int]) -> RecordOutcome:
         """Record or correct the score of a ladder match.  It replaces a walkover.
 
@@ -345,11 +357,20 @@ class PozoTournament(RoundsPlayoffMixin):
             ValueError: A level score, or a number out of range.
             RuntimeError: The winner of the last round after the play-offs started.
         """
-        if any(type(side) is not int or not 0 <= side <= MAX_SCORE for side in score):
-            raise ValueError("Scores must be whole numbers from 0 to 99")
-        if score[0] == score[1]:
-            raise ValueError("A match cannot end level. Play a golden point.")
+        self.check_score(score)
         return self._set_result(match_id, (score[0], score[1]), walkover=False)
+
+    def store_pending_score(self, match_id: str, score: tuple[int, int]) -> None:
+        """Keep a score that waits for the other side: nobody moves until it is recorded.
+
+        Raises:
+            KeyError: Not a ladder match.
+            ValueError: A level score, or a number out of range.
+        """
+        _, match = self._find(match_id)
+        self.check_score(score)
+        match.score = (score[0], score[1])
+        match.status = MatchStatus.IN_PROGRESS
 
     def record_walkover(self, match_id: str, winner: int) -> RecordOutcome:
         """One side did not finish: team *winner* (1 or 2) moves up.  Never rated."""
@@ -697,7 +718,8 @@ class PozoTournament(RoundsPlayoffMixin):
                             result=None if winner is None else "win" if winner == side + 1 else "loss",
                             partner=partner.name if partner else None,
                             partner_id=partner.id if partner else None,
-                            score=(match.score[side], match.score[1 - side]) if match.score else None,
+                            # A pending score is not a result yet.
+                            score=None if winner is None else (match.score[side], match.score[1 - side]),
                             walkover=match.walkover,
                         )
                     )

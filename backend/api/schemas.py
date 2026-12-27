@@ -286,6 +286,79 @@ class CreateMexicanoRequest(MexicanoOptions, EventDetailsIn):
         return self
 
 
+class PozoOptions(BaseModel):
+    """The settings of a Pozo, shared by every way to make one.  The engine checks the ranges."""
+
+    team_mode: bool = False
+    unit: Literal["games", "points"] = "games"
+    num_rounds: int = 8  # 0 = rolling
+    time_limit_minutes: int | None = None
+    shuffle_every: int = 1  # rounds a pair stays together; 0 = always
+
+
+class CreatePozoRequest(PozoOptions, EventDetailsIn):
+    @model_validator(mode="before")
+    @classmethod
+    def _default_name(cls, data: Any) -> Any:
+        return _with_default_name(data, "Pozo")
+
+    name: str = Field(max_length=255)
+    player_names: list[str] = Field(min_length=2, max_length=256)
+    court_names: list[str] = Field(default=["Court 1", "Court 2"], min_length=1, max_length=64)  # top court first
+    sport: Sport = Sport.PADEL
+    community_id: str = Field(default="open", max_length=64)
+    season_id: str | None = Field(default=None, max_length=64)
+    club_id: str | None = Field(default=None, max_length=64)
+    public: bool = True
+    player_emails: dict[str, str] = Field(default_factory=dict)
+    player_contacts: dict[str, str] = Field(default_factory=dict)
+    player_profile_ids: dict[str, str] = Field(default_factory=dict)
+    teams: list[list[str]] = Field(default_factory=list)
+    team_names: list[str | None] = Field(default_factory=list)
+
+    @field_validator("team_names", mode="before")
+    @classmethod
+    def coerce_team_names_pozo(cls, v: list[str | None]) -> list[str]:
+        return _coerce_team_names(v)
+
+    @field_validator("player_names")
+    @classmethod
+    def unique_player_names_pozo(cls, v: list[str]) -> list[str]:
+        return _normalized_unique_names(v, "player_names")
+
+    @field_validator("player_emails")
+    @classmethod
+    def validate_emails_pozo(cls, v: dict[str, str]) -> dict[str, str]:
+        return _validate_player_emails(v)
+
+    @model_validator(mode="after")
+    def validate_teams_pozo(self) -> "CreatePozoRequest":
+        if self.teams:
+            if not self.team_mode:
+                raise ValueError("teams requires team_mode=True")
+            seen: set[str] = set()
+            for team in self.teams:
+                if len(team) < 1:
+                    raise ValueError("Each team must have at least 1 player")
+                for name in team:
+                    if name in seen:
+                        raise ValueError(f"Player '{name}' appears in multiple teams")
+                    seen.add(name)
+        return self
+
+
+class PozoRoundRequest(BaseModel):
+    """A change to the list of rounds.  ``expected_round``: ``current_round`` as the sender saw it."""
+
+    expected_round: int = Field(ge=0)
+
+
+class PozoWalkoverRequest(BaseModel):
+    """One side did not finish: the team that moves up."""
+
+    winner: Literal[1, 2]
+
+
 class CreatePlayoffRequest(EventDetailsIn):
     @model_validator(mode="before")
     @classmethod

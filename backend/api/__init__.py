@@ -53,6 +53,7 @@ from .routes_player_auth import router as player_auth_router
 from .routes_player_space import router as player_space_router
 from .routes_playoff import router as playoff_router
 from .routes_playoff_start import router as playoff_start_router
+from .routes_pozo import router as pozo_router
 from .routes_payments import router as payments_router
 from .routes_registration import router as registration_router
 from .routes_partners import router as partners_router
@@ -469,6 +470,7 @@ app.include_router(player_cards_router)
 app.include_router(player_space_router)
 app.include_router(playoff_router)
 app.include_router(playoff_start_router)
+app.include_router(pozo_router)
 app.include_router(payments_router)
 app.include_router(registration_router)
 app.include_router(partners_router)

@@ -2653,5 +2653,10 @@
   "Your team": "Tu equipo",
   "{name}, level {level}": "{name}, nivel {level}",
   "{players} players, {rounds} rounds": "{players} jugadores, {rounds} rondas",
-  "{players} teams, {rounds} rounds": "{players} equipos, {rounds} rondas"
+  "{players} teams, {rounds} rounds": "{players} equipos, {rounds} rondas",
+  "Only the organizer can change this result": "Solo el organizador puede cambiar este resultado",
+  "Only the organizer can change an earlier round": "Solo el organizador puede cambiar una ronda anterior",
+  "Pozo ladder matches have one format": "Los partidos del Pozo tienen un solo formato",
+  "Pozo ladder matches are scored with one score, not in sets": "Los partidos del Pozo se anotan con un solo marcador, no por sets",
+  "The round changed; look at it again": "La ronda ha cambiado; revísala de nuevo"
 }

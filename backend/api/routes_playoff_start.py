@@ -1,7 +1,7 @@
 """Play-off preview and seeding, the same for every tournament format.
 
 ``{prefix}`` is the format's own path part: ``gp`` (groups), ``mex`` (Mexicano and
-League) or ``po`` (direct play-off, whose bracket exists from the creation on).
+League), ``pozo`` or ``po`` (direct play-off, whose bracket exists from the creation on).
 Starting the play-offs stays with each format; the helpers below are shared.
 """
 
@@ -39,6 +39,7 @@ _TYPES = {
     "gp": TournamentType.GROUP_PLAYOFF.value,
     "mex": TournamentType.MEXICANO.value,
     "po": TournamentType.PLAYOFF.value,
+    "pozo": TournamentType.POZO.value,
 }
 
 
@@ -138,7 +139,10 @@ def _seeding_response(t: SeedingMixin) -> PlayoffSeedingResponse:
 
 @router.post("/{tid}/{prefix}/playoff-preview")
 async def playoff_preview(
-    tid: str, prefix: Literal["gp", "mex"], req: StartGroupPlayoffsRequest, user: User = Depends(get_current_user)
+    tid: str,
+    prefix: Literal["gp", "mex", "pozo"],
+    req: StartGroupPlayoffsRequest,
+    user: User = Depends(get_current_user),
 ) -> PlayoffPreviewResponse:
     """Seeding that the same ``start-playoffs`` request would produce.  Changes nothing."""
     _require_editor_access(tid, user)
@@ -157,7 +161,7 @@ async def playoff_preview(
 
 @router.get("/{tid}/{prefix}/playoff-seeding")
 async def playoff_seeding(
-    tid: str, prefix: Literal["gp", "mex", "po"], user: User = Depends(get_current_user)
+    tid: str, prefix: Literal["gp", "mex", "po", "pozo"], user: User = Depends(get_current_user)
 ) -> PlayoffSeedingResponse:
     """Current play-off seeding and whether it can still be edited."""
     _require_editor_access(tid, user)
@@ -167,7 +171,7 @@ async def playoff_seeding(
 @router.put("/{tid}/{prefix}/playoff-seeding")
 async def set_playoff_seeding(
     tid: str,
-    prefix: Literal["gp", "mex", "po"],
+    prefix: Literal["gp", "mex", "po", "pozo"],
     req: SetPlayoffSeedingRequest,
     user: User = Depends(get_current_user),
 ) -> PlayoffSeedingResponse:
