@@ -740,3 +740,79 @@ def test_no_shuffle_is_announced_when_none_can_happen() -> None:
     _play(ended)
     ended.end_rounds()
     assert ended.upcoming_shuffle_round() is None
+
+
+# ── What the screens derive ─────────────────────────────────────────────────
+
+
+def test_the_redraw_is_due_only_while_the_winners_and_the_latest_round_differ() -> None:
+    t = _event()
+    _rounds(t, 1)
+    t.generate_next_round()
+    match = t.rounds[0][0]
+    score = match.score
+    assert not t.redraw_due()
+    t.record_result(match.id, _flip(match))
+    assert t.redraw_due()
+    assert _reload(t).redraw_due()  # Derived, so it is there after a restart.
+    t.record_result(match.id, score)
+    assert not t.redraw_due()
+    t.record_result(match.id, _flip(match))
+    t.redraw_round()
+    assert not t.redraw_due()
+
+
+def test_a_walkover_to_the_other_side_makes_the_redraw_due() -> None:
+    t = _event()
+    _rounds(t, 1, winner=1)
+    t.generate_next_round()
+    t.record_walkover(t.rounds[0][1].id, 2)
+    assert t.redraw_due()
+
+
+def test_no_redraw_is_due_once_the_latest_round_has_a_score() -> None:
+    t = _event()
+    _rounds(t, 1)
+    t.generate_next_round()
+    t.record_result(t.rounds[1][0].id, (4, 0))
+    t.record_result(t.rounds[0][0].id, _flip(t.rounds[0][0]))
+    assert not t.redraw_due()
+
+
+@pytest.mark.parametrize("team_mode", [False, True])
+def test_changes_after_the_draw_do_not_make_a_redraw_due(team_mode: bool) -> None:
+    """Only a changed winner counts: not the roster, the courts or the partner interval."""
+    rng = random.Random(3)
+    for seed in range(30):
+        entries = rng.randrange(8, 15)
+        t = _event(entries, rng.randrange(2, 5), seed=seed, team_mode=team_mode)
+        _rounds(t, rng.randrange(1, 4), winner=None)
+        t.generate_next_round()
+        assert not t.redraw_due()
+        t.add_player(Player(name="Late", id="late"))
+        if t.resting():
+            t.remove_player(rng.choice(t.resting()).id)
+        t.update_courts([Court(name=f"N{n}") for n in range(rng.randrange(1, 6))] or [Court(name="N")])
+        if not team_mode:
+            t.update_settings(PozoSettingsPatch(shuffle_every=rng.randrange(0, 4)))
+        assert not t.redraw_due()
+
+
+def test_the_table_of_a_first_round_shows_the_courts_played_on() -> None:
+    t = _event(13, 3)
+    assert {row["position"] for row in t.leaderboard()} == {None}
+    t.generate_next_round()
+    resting = {p.id for p in t.resting()}
+    for row in t.leaderboard():
+        if row["player_id"] in resting:
+            assert row["position"] is None and row["court"] is None
+        else:
+            match = t.rounds[0][row["position"] - 1]
+            assert row["player_id"] in [p.id for p in match.team1 + match.team2]
+            assert row["court"] == f"C{row['position']}"
+    assert {row["position"] for row in t.leaderboard(current_courts=False)} == {None}
+    _play(t)
+    # Complete: the court the result leads to, under the name the next draw gives it.
+    t.update_courts([Court(name="Top"), Court(name="Middle"), Court(name="Low")])
+    names = {1: "Top", 2: "Middle", 3: "Low", None: None}
+    assert all(row["court"] == names[row["position"]] for row in t.leaderboard())

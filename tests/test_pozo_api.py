@@ -445,11 +445,25 @@ class TestRounds:
         assert _record(client, ev, first["id"], (5, 1)).json()["next_round_can_be_redrawn"] is False
         r = _record(client, ev, first["id"], (1, 5))
         assert r.json()["next_round_can_be_redrawn"] is True
+        # The status says it too, so a reloaded screen still offers the redraw.
+        assert _status(client, ev)["redraw_due"] is True
         old = {m.id for m in _engine(ev).rounds[1]}
         r = _post(client, ev, "/pozo/redraw-round", {"expected_round": 2})
         assert r.status_code == 200, r.text
         assert _engine(ev).current_round == 2
+        assert _status(client, ev)["redraw_due"] is False
         assert old.isdisjoint(m.id for m in _engine(ev).rounds[1])
+
+    def test_the_first_round_table_names_the_courts(self, client: TestClient) -> None:
+        ev = _create(client)
+        assert {row["court"] for row in _status(client, ev)["leaderboard"]} == {None}
+        matches = _next_round(client, ev)
+        board = {row["player_id"]: row["court"] for row in _status(client, ev)["leaderboard"]}
+        for match in matches:
+            for pid in match["team1_ids"] + match["team2_ids"]:
+                assert board[pid] == match["court"]
+        _hide_schedule(client, ev)
+        assert {row["court"] for row in _status(client, ev)["leaderboard"]} == {None}
 
     def test_save_reload_save(self, client: TestClient) -> None:
         ev = _create(client)

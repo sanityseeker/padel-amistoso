@@ -251,7 +251,7 @@ async def pozo_status(tid: str, user: User | None = Depends(get_current_user_opt
     data, t = _get_pozo(tid)
     hidden = schedule_hidden_for(tid, user)
     info = t.round_info()
-    board = t.leaderboard()
+    board = t.leaderboard(current_courts=not hidden)
     elos = get_tournament_display_elos(tid, data.get("sport", "padel"))
     for row in board:
         row["elo"] = round(elos.get(row["player_id"], 0), 1) or None
@@ -272,6 +272,7 @@ async def pozo_status(tid: str, user: User | None = Depends(get_current_user_opt
         "rolling": t.num_rounds == 0,
         "rounds_ended": t.rounds_ended,
         "can_undo_round": t.can_undo_round(),
+        "redraw_due": not hidden and t.redraw_due(),
         "time_limit_minutes": t.time_limit_minutes,
         "started_at": t.started_at,
         "time_left_seconds": t.time_left_seconds(now),

@@ -8,7 +8,7 @@ import { StatusBadge } from '../../ui';
 import { TvRoundTimer } from '../roundtimer/ViewerTimer';
 import { toMatchView } from '../tournaments/adapters';
 import { MoveIcon } from './CourtCard';
-import { entryNames, entryOf, type LadderMatch, type PozoStatus } from './model';
+import { entryNames, entryOf, returnCourt, type LadderMatch, type PozoStatus } from './model';
 import classes from './TvLadder.module.css';
 
 /** Up to this many courts make one column; more are read down two columns. */
@@ -40,7 +40,7 @@ export function TvLadder({
   const courts = [...matches].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const columns = courts.length > ONE_COLUMN ? 2 : 1;
   const resting = status.resting.map((id) => names.get(id)).join(', ');
-  const back = courts.find((m) => m.position === status.return_position)?.court;
+  const back = returnCourt(status);
 
   if (!status.current_round)
     return (
@@ -113,10 +113,7 @@ export function TvLadder({
           {resting && (
             <Text fz="var(--fs-tv-md)" fw={600} data-testid="tv-resting">
               {back && !status.rounds_ended
-                ? tx('Rest: {names} (next: court {court})', {
-                    names: resting,
-                    court: status.return_position,
-                  })
+                ? tx('Rest: {names} (next: {court})', { names: resting, court: back })
                 : tx('Rest: {names}', { names: resting })}
             </Text>
           )}

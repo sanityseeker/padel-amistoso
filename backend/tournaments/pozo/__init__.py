@@ -37,6 +37,11 @@ MAX_SCORE = 99
 PLAYOFF_COURTS = (1, 2, 4)
 
 
+def _seats(round_: LadderRound) -> tuple[list[frozenset[str]], frozenset[str]]:
+    """Who is on which court and who rests, whatever the partners."""
+    return [frozenset(m.team1 + m.team2) for m in round_.courts], frozenset(round_.rests)
+
+
 class PozoTournament(RoundsPlayoffMixin):
     """A Pozo event.
 
@@ -162,12 +167,18 @@ class PozoTournament(RoundsPlayoffMixin):
         active = {p.id for p in self.players}
         return [self._player_map[pid] for pid in drawn + late if pid in active]
 
-    def leaderboard(self) -> list[dict]:
+    def leaderboard(self, *, current_courts: bool = True) -> list[dict]:
         """The table after the last complete round, best first; those who left come last.
 
         A row has ``rank`` (the court the last result leads to decides it; partners share
-        one; ``None`` when removed), ``position`` (that court, ``None`` while resting) and
-        ``path``.  Wins, points and the path include the running round.
+        one; ``None`` when removed), ``position`` and ``court`` and ``path``.  While a round
+        is open, ``position`` is where the entry plays now; else it is the court the last
+        result leads to.  It is ``None`` while resting.  Wins, points and the path include
+        the running round.
+
+        Args:
+            current_courts: ``False`` keeps the running round out of ``position``, for
+                readers who must not see the schedule.
         """
         complete = self._complete_rounds()
         active = [p.id for p in self.players]
@@ -175,6 +186,10 @@ class PozoTournament(RoundsPlayoffMixin):
         listed = {row.id for row in table}
         order = [(row.id, row.place, row.position) for row in table]
         order += [(p.id, None, None) for p in self._removed_players if p.id not in listed]
+        playing: dict[str, int] = {}
+        if current_courts and self.pending_matches():
+            playing = self._positions(self.current_round)
+            order = [(pid, place, playing.get(pid)) for pid, place, _ in order]
 
         board: list[dict] = []
         for pid, place, position in order:
@@ -195,6 +210,7 @@ class PozoTournament(RoundsPlayoffMixin):
                     "total_points": sum(step.score[0] for step in path if step.score and not step.walkover),
                     "removed": removed,
                     "position": None if removed else position,
+                    "court": None if removed or position is None else self._court_name(position, bool(playing)),
                     "path": [step.model_dump() for step in path],
                 }
             )
@@ -316,6 +332,30 @@ class PozoTournament(RoundsPlayoffMixin):
         if not self.rounds and now is not None:
             self.start_clock(now)
         return self._append(*drawn)
+
+    def redraw_due(self) -> bool:
+        """Whether a corrected winner no longer matches the latest round, which can still be redrawn.
+
+        Derived, not stored: draw that round again for the players and courts it was drawn
+        for, and compare who is on which court.  Later changes of the roster, the courts or
+        the partner interval therefore do not count.
+        """
+        if self.current_round < 2 or not self.can_undo_round():
+            return False
+        before = self._ladder_rounds(self.current_round - 1)
+        if any(match.winner is None for match in before[-1].courts):
+            return False
+        stored = self._ladder_rounds(self.current_round)[-1]
+        drawn_for = {pid for m in stored.courts for pid in m.team1 + m.team2} | set(stored.rests)
+        drawn = draw_round(
+            before,
+            [p.id for p in self.players + self._removed_players if p.id in drawn_for],
+            len(stored.courts),
+            team_mode=self.team_mode,
+            shuffle_every=self.shuffle_every,
+            seed=self.seed,
+        )
+        return _seats(drawn) != _seats(stored)
 
     def can_undo_round(self) -> bool:
         """Whether the latest round has no result, walkover or score in review."""
@@ -597,6 +637,13 @@ class PozoTournament(RoundsPlayoffMixin):
     # ------------------------------------------------------------------ #
     # Internals
     # ------------------------------------------------------------------ #
+
+    def _court_name(self, position: int, running: bool) -> str:
+        """The name of the court at *position*: of the running round, else of the next draw."""
+        if not running and position <= len(self.courts):
+            return self.courts[position - 1].name
+        court = self.rounds[-1][position - 1].court
+        return court.name if court else str(position)
 
     def _complete_rounds(self) -> int:
         """Rounds with every result: only the latest one can be open."""

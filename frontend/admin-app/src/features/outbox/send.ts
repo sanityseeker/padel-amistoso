@@ -62,19 +62,8 @@ export function reconcile(item: OutboxItem, match: Match): 'keep' | 'remove' | '
   return match.scored_by && !match.score_confirmed && !item.resent ? 'confirm' : 'keep';
 }
 
-type ReplyListener = (item: OutboxItem, reply: Reply) => void;
-const replyListeners = new Set<ReplyListener>();
-/** Every answer of the server to a sent score, from a form or from the background. */
-export function onOutboxReply(listener: ReplyListener) {
-  replyListeners.add(listener);
-  return () => void replyListeners.delete(listener);
-}
-
-async function deliver(item: OutboxItem): Promise<Reply> {
-  const reply = await (item.role === 'admin' ? sendAsAdmin(item) : sendAsPlayer(item));
-  replyListeners.forEach((listener) => listener(item, reply));
-  return reply;
-}
+const deliver = (item: OutboxItem): Promise<Reply> =>
+  item.role === 'admin' ? sendAsAdmin(item) : sendAsPlayer(item);
 
 // Safe to send again: the submission id stops a second write.
 const retriable = (error: unknown) =>

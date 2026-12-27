@@ -437,7 +437,9 @@ function EventView({ kind, id }: { kind: string; id: string }) {
         `[data-testid^="event-played"] [data-round="${CSS.escape(row.round_label)}"]`,
       ),
     );
-  const pathSection = ranked && (
+  // A Pozo path is the courts played: a rest in round 1 leaves nothing to show yet.
+  const noCourt = pozo && !path.data?.rounds.some((r) => r.court_position != null);
+  const pathSection = ranked && !noCourt && (
     <HubSection
       section="path"
       title={pozo ? tx('Your courts') : tx('Your tournament')}

@@ -108,7 +108,7 @@ test('a whole Pozo from a phone: draw, scores, undo, redraw, walkover, late play
   await next(page, 'Start first round').click();
   await expect(court(page, 1)).toContainText('Top court');
   await expect(court(page, 2)).toContainText('Court 2');
-  await expect(page.getByTestId('resting')).toContainText('(next: court 2)');
+  await expect(page.getByTestId('resting')).toContainText('(next: Court 2)');
   await expect(court(page, 1)).toBeInViewport();
 
   // The timer starts from here and leaves the courts on the first screen.
@@ -462,4 +462,81 @@ test('ten courts and long names fit a 320 px screen in Russian', async ({ page, 
     expect(await noSideScroll(page), tab).toBe(true);
   }
   expect(errors).toEqual([]);
+});
+
+test('desktop: each score box ends the row of its team', async ({ page, request }) => {
+  await page.setViewportSize(DESKTOP);
+  const { id, name } = await createPozo(request, 'Score rows');
+  await draw(request, id, 0);
+  await openTournament(page, id, name);
+  const card = court(page, 1);
+  for (const side of [1, 2]) {
+    const row = card.getByTestId(`court-team-${side}`);
+    const box = row.getByTestId(`quick-score-${side}`);
+    const team = (await currentMatches(request, id))[0]![side === 1 ? 'team1' : 'team2'];
+    await expect(box).toHaveAccessibleName(`Score: ${team.join(' & ')}`);
+    const [rowBox, boxBox] = [(await row.boundingBox())!, (await box.boundingBox())!];
+    expect(boxBox.x + boxBox.width).toBeGreaterThan(rowBox.x + rowBox.width - 8);
+  }
+  // Keyboard order: team 1, team 2, Save.
+  await card.getByTestId('quick-score-1').fill('4');
+  await page.keyboard.press('Tab');
+  await expect(card.getByTestId('quick-score-2')).toBeFocused();
+  await page.keyboard.type('2');
+  await page.keyboard.press('Tab');
+  await expect(card.getByTestId('quick-score-save')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveAttribute('data-status', 'completed');
+});
+
+test('before a round is complete the table shows courts, and rest only for who rests', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'First table', {
+    player_names: NAMES,
+    court_names: ['Centre', 'Garden'],
+  });
+  await openTournament(page, id, name);
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  const cells = page.getByTestId('ladder-court');
+  // No round yet: nobody rests and nobody has a court.
+  await expect(cells).toHaveText(Array(9).fill('—'));
+  await draw(request, id, 0);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  await expect(cells.filter({ hasText: /^(Centre|Garden)$/ })).toHaveCount(8);
+  await expect(cells.filter({ hasText: /^Rest$/ })).toHaveCount(1);
+  // One result: still no places.
+  const [top] = await currentMatches(request, id);
+  await post(request, id, 'record', { match_id: top!.id, score1: 4, score2: 1 });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  await expect(page.getByTestId('ladder-row').locator('td:first-child')).toHaveText(
+    Array(9).fill('—'),
+  );
+  await page.getByRole('tab', { name: 'Courts' }).click();
+  // Who rests reads the name of the court, not its number on the ladder.
+  await expect(page.getByTestId('resting')).toContainText('(next: Garden)');
+});
+
+test('the offer to draw again survives a reload', async ({ page, request }) => {
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Redraw reload');
+  await draw(request, id, 0);
+  await scoreAll(request, id);
+  const [top] = await currentMatches(request, id);
+  await draw(request, id, 1);
+  await openTournament(page, id, name);
+  await expect(page.getByTestId('redraw-offer')).toHaveCount(0);
+  // Another device corrects the winner of round 1.
+  await post(request, id, 'record', { match_id: top!.id, score1: 2, score2: 4 });
+  await expect(page.getByTestId('redraw-offer')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Draw round 2 again' }).click();
+  await expect(page.getByTestId('redraw-offer')).toHaveCount(0);
+  await page.reload();
+  await expect(court(page, 1)).toBeVisible();
+  await expect(page.getByTestId('redraw-offer')).toHaveCount(0);
 });

@@ -162,7 +162,17 @@ test('a player follows three rounds on a phone: court, partner, score, path', as
     'You rest this round. You return on Court 2.',
   );
   await expect(now(page).getByRole('button', { name: 'Enter score' })).toHaveCount(0);
+  // No court played yet: no path card, and the table says who rests and where the others are.
+  await expect(page.getByRole('heading', { name: 'Your courts' })).toHaveCount(0);
+  await expect(page.getByTestId('your-courts')).toHaveCount(0);
+  const courtCells = page.getByTestId('event-standings').getByTestId('ladder-court');
+  await expect(courtCells.filter({ hasText: /^Court [12]$/ })).toHaveCount(8);
+  await expect(courtCells.filter({ hasText: /^Rest$/ })).toHaveCount(1);
   await shot(page, 'player-390-resting');
+  await page.goto(`/tv/${id}`);
+  const tvCells = page.locator('[data-section="standings"] [data-testid="ladder-court"]');
+  await expect(tvCells.filter({ hasText: /^Court [12]$/ })).toHaveCount(8);
+  await expect(tvCells.filter({ hasText: /^Rest$/ })).toHaveCount(1);
 
   const playerId = await mover(request, id);
   const me = await profileFor(request, id, playerId);
@@ -405,7 +415,7 @@ test('the TV shows three courts, a running clock, zero and the next round', asyn
   await expect(page.getByTestId('tv-pozo-round')).toHaveText('Round 2 of 4');
   await expect(page.getByText('New partners this round')).toBeVisible();
   await expect(page.getByTestId('tv-ladder-court').first()).toContainText('Top court');
-  await expect(page.getByTestId('tv-resting')).toContainText('(next: court 3)');
+  await expect(page.getByTestId('tv-resting')).toContainText('(next: Court 3)');
   const timer = page.getByTestId('tv-round-timer');
   await expect(timer).toContainText('01:00');
   await post(request, id, 'round-timer', { action: 'start' });

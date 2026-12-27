@@ -18,10 +18,12 @@ export function LadderStandings({
   tv?: boolean;
 }) {
   useLocale();
-  // Before the first result every entry would share place 1.
-  const ranked = status.leaderboard.some((r) => r.wins + (r.losses ?? 0) > 0);
+  // Until a round is complete every entry shares place 1.
+  const ranked = status.leaderboard.some((r) => (r.rank ?? 1) > 1);
   const court = (row: LadderRow) =>
-    row.removed ? tx('Left') : (row.position ?? (status.current_round ? tx('Rest') : '—'));
+    row.removed
+      ? tx('Left')
+      : (row.court ?? (status.resting.includes(row.player_id) ? tx('Rest') : '—'));
   return (
     <Table
       verticalSpacing="xs"
@@ -69,7 +71,9 @@ export function LadderStandings({
                 </Text>
               )}
             </Table.Td>
-            <Table.Td ta="right">{court(row)}</Table.Td>
+            <Table.Td ta="right" className={classes.card} data-testid="ladder-court">
+              {court(row)}
+            </Table.Td>
             <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>
               {row.wins}–{row.losses ?? 0}
             </Table.Td>

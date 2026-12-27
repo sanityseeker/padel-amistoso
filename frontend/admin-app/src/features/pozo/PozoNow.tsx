@@ -9,7 +9,7 @@ import type { TournamentStatus } from '../../types';
 import { sideOf, type EventData, type ScoringEntry } from '../player/eventData';
 import { MatchActions } from '../player/MatchActions';
 import { HubRoundTimer } from '../roundtimer/ViewerTimer';
-import { asPozo, entryNames, entryOf, type Move, type PozoStatus } from './model';
+import { asPozo, entryNames, entryOf, returnCourt, type Move, type PozoStatus } from './model';
 
 const HEADLINE: Record<Move, (court: string) => string> = {
   up: (court) => tx('You move up to {court}', { court }),
@@ -154,10 +154,4 @@ export function PozoNow({
       {compact ? body : <Paper p="md">{body}</Paper>}
     </div>
   );
-}
-
-/** Where the resting entries come back. The next round takes the courts as they are set now. */
-function returnCourt(status: PozoStatus): string {
-  const position = status.return_position;
-  return position ? (status.courts?.[position - 1]?.name ?? '') : '';
 }

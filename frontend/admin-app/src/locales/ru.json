@@ -2736,7 +2736,7 @@
   "Reset the timer to change it.": "Чтобы изменить, сбросьте таймер.",
   "Rest": "Отдых",
   "Rest: {names}": "Отдыхают: {names}",
-  "Rest: {names} (next: court {court})": "Отдыхают: {names} (вернутся на корт {court})",
+  "Rest: {names} (next: {court})": "Отдыхают: {names} (вернутся на {court})",
   "Round {round} drawn": "Раунд {round} составлен",
   "Rounds ended. Finish the tournament or undo the end.": "Раунды завершены. Завершите турнир или отмените завершение раундов.",
   "Settle the disputed score first": "Сначала решите спор по счёту",

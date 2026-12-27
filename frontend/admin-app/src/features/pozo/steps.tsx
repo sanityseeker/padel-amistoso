@@ -17,7 +17,6 @@ import { lastMinutes, useRoundTimerAction } from '../roundtimer/RoundTimerPanel'
 import { timerPossible, useRoundTimer } from '../roundtimer/useRoundTimer';
 import type { MenuEntry, NextStep } from '../tournaments/WorkspaceHeader';
 import { asPozo, MAX_ROUNDS, serverMessage, useTimeLeft } from './model';
-import { offerRedraw } from './redraw';
 
 export const showError = (error: Error) =>
   notifications.show({ message: serverMessage(error.message), color: 'red', autoClose: 6000 });
@@ -82,10 +81,7 @@ export function useLadderSteps(
       write<{ current_round: number }>(`/tournaments/${tid}/pozo/undo-round`, {
         expected_round: current,
       }),
-    onSuccess: () => {
-      offerRedraw(tid, null);
-      onRound();
-    },
+    onSuccess: () => onRound(),
     onError: showError,
     onSettled: refresh,
   });
@@ -100,7 +96,6 @@ export function useLadderSteps(
       });
     },
     onSuccess: ({ current_round }, { current, extend }) => {
-      offerRedraw(tid, null);
       onRound();
       undoToast(tx('Round {round} drawn', { round: current_round }), async () => {
         await round.mutateAsync(current_round);

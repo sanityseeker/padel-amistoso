@@ -92,6 +92,41 @@ export function CourtCard({
     return <ScoreDigits score={m.score[side]} games={null} win={view.sides[side].win} />;
   };
 
+  // The score, or the box to type it, ends the row of its team.
+  const teams = (end: (side: 0 | 1) => ReactNode) => (
+    <div>
+      {([0, 1] as const).map((side) => {
+        const team = side ? m.team2 : m.team1;
+        const ids = (side ? m.team2_ids : m.team1_ids) ?? [];
+        return (
+          <Group
+            key={side}
+            className={classes.team}
+            justify="space-between"
+            wrap="nowrap"
+            gap="xs"
+            py={4}
+            data-testid={`court-team-${side + 1}`}
+            data-win={view.sides[side].win ? '' : undefined}
+          >
+            <Text component="div" miw={0} fw={view.sides[side].win ? 700 : 400}>
+              {team.map((name, i) => {
+                const move = players[ids[i] ?? '']?.move;
+                return (
+                  <span key={ids[i] ?? name} className={classes.member}>
+                    {move && <MoveIcon move={move} />}
+                    <span>{name}</span>
+                  </span>
+                );
+              })}
+            </Text>
+            {end(side)}
+          </Group>
+        );
+      })}
+    </div>
+  );
+
   return (
     <Paper
       withBorder
@@ -147,47 +182,20 @@ export function CourtCard({
             )}
           </Group>
         )}
-        <div>
-          {([0, 1] as const).map((side) => {
-            const team = side ? m.team2 : m.team1;
-            const ids = (side ? m.team2_ids : m.team1_ids) ?? [];
-            return (
-              <Group
-                key={side}
-                className={classes.team}
-                justify="space-between"
-                wrap="nowrap"
-                gap="xs"
-                py={4}
-                data-testid={`court-team-${side + 1}`}
-                data-win={view.sides[side].win ? '' : undefined}
-              >
-                <Text component="div" miw={0} fw={view.sides[side].win ? 700 : 400}>
-                  {team.map((name, i) => {
-                    const move = players[ids[i] ?? '']?.move;
-                    return (
-                      <span key={ids[i] ?? name} className={classes.member}>
-                        {move && <MoveIcon move={move} />}
-                        <span>{name}</span>
-                      </span>
-                    );
-                  })}
-                </Text>
-                {score(side)}
-              </Group>
-            );
-          })}
-        </div>
-        {item && <UnsentScore item={item} match={m} onEdit={() => onScore(m)} />}
-        {inline && quick && (
+        {inline && quick ? (
           <QuickScore
             names={[m.team1.join(' & '), m.team2.join(' & ')]}
             total={0}
             noLevel={quick.noLevel}
             onSave={(payload) => quick.onSave(m, payload)}
             onMore={() => onScore(m)}
-          />
+          >
+            {(boxes) => teams((side) => boxes[side])}
+          </QuickScore>
+        ) : (
+          teams(score)
         )}
+        {item && <UnsentScore item={item} match={m} onEdit={() => onScore(m)} />}
         {!quick && canEdit && !done && !item && !editor && (
           <Button
             size="touch"

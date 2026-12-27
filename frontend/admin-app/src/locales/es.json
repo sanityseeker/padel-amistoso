@@ -2724,7 +2724,7 @@
   "Reset the timer to change it.": "Reinicia el temporizador para cambiarlo.",
   "Rest": "Descanso",
   "Rest: {names}": "Descansan: {names}",
-  "Rest: {names} (next: court {court})": "Descansan: {names} (vuelven a la pista {court})",
+  "Rest: {names} (next: {court})": "Descansan: {names} (vuelven a {court})",
   "Round {round} drawn": "Ronda {round} sorteada",
   "Rounds ended. Finish the tournament or undo the end.": "Rondas terminadas. Finaliza el torneo o deshaz el final.",
   "Settle the disputed score first": "Resuelve primero el resultado disputado",

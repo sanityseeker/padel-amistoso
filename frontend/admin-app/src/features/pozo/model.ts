@@ -25,8 +25,10 @@ export interface PathStep {
 }
 
 export interface LadderRow extends Standing {
-  /** The court the last result leads to; `null` while resting. */
+  /** While a round is open the court played on, else the one the last result leads to. */
   position: number | null;
+  /** That court's name; `null` while resting. */
+  court: string | null;
   path: PathStep[];
 }
 
@@ -35,6 +37,8 @@ export interface PozoStatus extends TournamentStatus {
   num_rounds: number;
   rounds_ended: boolean;
   can_undo_round: boolean;
+  /** A corrected winner no longer matches the latest round, which has no result yet. */
+  redraw_due: boolean;
   time_limit_minutes: number | null;
   started_at: number | null;
   time_left_seconds: number | null;
@@ -78,6 +82,12 @@ export function restingIn(status: PozoStatus, round: number): string[] {
   return status.leaderboard
     .filter((r) => r.path.some((step) => step.round === round && step.result === 'rest'))
     .map((r) => r.player_id);
+}
+
+/** Where the resting entries come back. The next round takes the courts as they are set now. */
+export function returnCourt(status: PozoStatus): string {
+  const position = status.return_position;
+  return position ? (status.courts?.[position - 1]?.name ?? '') : '';
 }
 
 /**

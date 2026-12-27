@@ -2,7 +2,6 @@ import { Button, Group, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { t as tx } from '../../i18n';
-import { offerRedraw } from '../../features/pozo/redraw';
 import { write } from '../../api';
 import { useAuth } from '../../auth';
 import { expectedOf, submitScore } from '../../features/outbox/send';
@@ -157,10 +156,8 @@ export function useReviewActions(tid: string) {
   const base = `/tournaments/${tid}/matches`;
   const run = useMutation({
     networkMode: 'always',
-    mutationFn: ({ path, body }: { path: string; body?: unknown; matchId: string }) =>
-      write<{ next_round_can_be_redrawn?: boolean }>(path, body),
-    onSuccess: (reply, { matchId }) => {
-      if (reply?.next_round_can_be_redrawn) offerRedraw(tid, matchId);
+    mutationFn: ({ path, body }: { path: string; body?: unknown }) => write(path, body),
+    onSuccess: () => {
       notifications.show({ message: tx('Done'), color: 'green' });
     },
     onError: fail,
@@ -169,14 +166,14 @@ export function useReviewActions(tid: string) {
   return {
     pending: run.isPending,
     resolve: async (m: Match, body: ResolveDisputeBody): Promise<void> => {
-      await run.mutateAsync({ path: `${base}/${m.id}/resolve-dispute`, body, matchId: m.id });
+      await run.mutateAsync({ path: `${base}/${m.id}/resolve-dispute`, body });
     },
-    approve: (m: Match) => run.mutate({ path: `${base}/${m.id}/approve-review`, matchId: m.id }),
-    reject: (m: Match) => run.mutate({ path: `${base}/${m.id}/reject-review`, matchId: m.id }),
-    clear: (m: Match) => run.mutate({ path: `${base}/${m.id}/clear`, matchId: m.id }),
+    approve: (m: Match) => run.mutate({ path: `${base}/${m.id}/approve-review` }),
+    reject: (m: Match) => run.mutate({ path: `${base}/${m.id}/reject-review` }),
+    clear: (m: Match) => run.mutate({ path: `${base}/${m.id}/clear` }),
     record: (m: Match, ctx: Ctx, payload: ScorePayload) => {
       const { path, body } = recordRequest(tid, ctx, m.id, payload);
-      run.mutate({ path, body, matchId: m.id });
+      run.mutate({ path, body });
     },
   };
 }

@@ -1,5 +1,5 @@
 // The courts of one round, top court first: what an organizer holds in one hand next to the courts.
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Button, Group, Menu, Stack, Text, Title, VisuallyHidden } from '@mantine/core';
 import { useMutation } from '@tanstack/react-query';
 import { IconFlag, IconRefresh } from '@tabler/icons-react';
@@ -15,8 +15,7 @@ import { timerPossible, useRoundTimer } from '../roundtimer/useRoundTimer';
 import type { QuickProps } from '../tournaments/MatchList';
 import { CourtCard } from './CourtCard';
 import classes from './Ladder.module.css';
-import { asPozo, entryNames, restingIn, useTimeLeft, type LadderMatch } from './model';
-import { offerRedraw, useRedrawOffer } from './redraw';
+import { asPozo, entryNames, restingIn, returnCourt, useTimeLeft, type LadderMatch } from './model';
 import { showError, undoToast, useRefresh } from './steps';
 
 export interface LadderProps {
@@ -45,9 +44,8 @@ function useWalkover(tid: string) {
   const record = useMutation({
     networkMode: 'always',
     mutationFn: ({ match, winner }: { match: Match; winner: 1 | 2 }) =>
-      write<{ next_round_can_be_redrawn: boolean }>(path(match), { winner }),
-    onSuccess: (reply, { match, winner }) => {
-      if (reply.next_round_can_be_redrawn) offerRedraw(tid, match.id);
+      write(path(match), { winner }),
+    onSuccess: (_reply, { match, winner }) => {
       const undo = async () => {
         // Back to what the match was: another walkover, its score, or unplayed.
         if (match.walkover && match.score)
@@ -95,17 +93,10 @@ export function Ladder({
   const timeLeft = useTimeLeft(status.time_left_seconds, page.fetchedAt);
   const refresh = useRefresh(tid);
   const walkover = useWalkover(tid);
-  const offered = useRedrawOffer(tid);
-  const corrected = page.data.all_matches?.find((m) => m.id === offered);
-  const redrawable = canEdit && status.can_undo_round && corrected?.round_number === current - 1;
-  // An offer of a round that has gone is forgotten.
-  useEffect(() => {
-    if (offered && corrected && (corrected.round_number ?? 0) < current - 1) offerRedraw(tid, null);
-  }, [tid, offered, corrected, current]);
+  const redrawable = canEdit && status.redraw_due;
   const redraw = useMutation({
     networkMode: 'always',
     mutationFn: () => write(`/tournaments/${tid}/pozo/redraw-round`, { expected_round: current }),
-    onSuccess: () => offerRedraw(tid, null),
     onError: showError,
     onSettled: refresh,
   });
@@ -209,10 +200,10 @@ export function Ladder({
       </div>
       {resting.length > 0 && (
         <Text size="sm" data-testid="resting">
-          {latest && status.return_position && !status.rounds_ended
-            ? tx('Rest: {names} (next: court {court})', {
+          {latest && returnCourt(status) && !status.rounds_ended
+            ? tx('Rest: {names} (next: {court})', {
                 names: resting.map((id) => names.get(id)).join(', '),
-                court: status.return_position,
+                court: returnCourt(status),
               })
             : tx('Rest: {names}', { names: resting.map((id) => names.get(id)).join(', ') })}
         </Text>
