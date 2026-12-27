@@ -85,6 +85,7 @@ from .schemas import (
     StartGroupPlayoffsRequest,
     UpdateCourtsRequest,
 )
+from .routes_round_timer import load_timer, reset_timer, set_up_timer
 from .state import (
     _tournament_versions,
     _tournaments,
@@ -201,6 +202,8 @@ async def create_pozo(req: CreatePozoRequest, request: Request, user=Depends(get
     )
     async with get_tournament_lock(tid):
         apply_pozo_defaults(tid)
+        if req.round_timer_minutes is not None:
+            set_up_timer(tid, req.round_timer_minutes)
         await save_tournament(tid)
     create_secrets_for_tournament(
         tid,
@@ -324,12 +327,12 @@ def _check_expected_round(t: PozoTournament, expected: int) -> None:
         raise HTTPException(409, "The round changed; look at it again")
 
 
-def _draw_clock_start() -> float | None:
+def _draw_clock_start(tid: str) -> float | None:
     """When the total time starts at the first draw.
 
-    A round timer will own the start: then this returns ``None``.
+    ``None`` with a round timer: its first start starts the total time.
     """
-    return time.time()
+    return None if load_timer(tid) is not None else time.time()
 
 
 def _rated_among(tid: str, data: dict, matches: list[Match]) -> bool:
@@ -346,9 +349,10 @@ async def pozo_next_round(tid: str, req: PozoRoundRequest, user=Depends(get_curr
         data, t = _get_pozo(tid)
         _check_expected_round(t, req.expected_round)
         try:
-            matches = t.generate_next_round(now=_draw_clock_start())
+            matches = t.generate_next_round(now=_draw_clock_start(tid))
         except (RuntimeError, ValueError) as e:
             raise HTTPException(400, str(e))
+        reset_timer(tid)
         await save_tournament(tid)
     notify_matches_ready(tid, data, matches)
     return {"current_round": t.current_round}
@@ -366,6 +370,7 @@ async def pozo_undo_round(tid: str, req: PozoRoundRequest, user=Depends(get_curr
             t.undo_round()
         except RuntimeError as e:
             raise HTTPException(400, str(e))
+        reset_timer(tid)
         await save_tournament(tid)
         if rated:
             elo_recalculate_tournament(tid)
@@ -384,6 +389,7 @@ async def pozo_redraw_round(tid: str, req: PozoRoundRequest, user=Depends(get_cu
             matches = t.redraw_round()
         except (RuntimeError, ValueError) as e:
             raise HTTPException(400, str(e))
+        reset_timer(tid)
         await save_tournament(tid)
         if rated:
             elo_recalculate_tournament(tid)
@@ -536,6 +542,7 @@ async def pozo_end(tid: str, user=Depends(get_current_user)) -> dict:
             t.end_rounds()
         except RuntimeError as e:
             raise HTTPException(400, str(e))
+        reset_timer(tid)
         await save_tournament(tid)
     return {"phase": t.phase, "rounds_ended": t.rounds_ended}
 

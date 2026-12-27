@@ -67,6 +67,7 @@ from .routes_push import profile_router as profile_push_router
 from .routes_push import router as push_router
 from .sse import router as sse_router
 from .routes_withdrawals import router as withdrawals_router
+from .routes_round_timer import router as round_timer_router
 from .routes_workspace import router as workspace_router
 from .state import (  # noqa: F401  — re-exported for tests
     _load_state,
@@ -474,6 +475,7 @@ app.include_router(pozo_router)
 app.include_router(payments_router)
 app.include_router(registration_router)
 app.include_router(partners_router)
+app.include_router(round_timer_router)
 app.include_router(schema_router)
 app.include_router(score_actions_router)
 app.include_router(share_router)

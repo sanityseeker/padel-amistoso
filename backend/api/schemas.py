@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Any, Literal, get_args
 
 from email_validator import EmailNotValidError, validate_email as _validate_email
@@ -305,6 +306,7 @@ class CreatePozoRequest(PozoOptions, EventDetailsIn):
     name: str = Field(max_length=255)
     player_names: list[str] = Field(min_length=2, max_length=256)
     court_names: list[str] = Field(default=["Court 1", "Court 2"], min_length=1, max_length=64)  # top court first
+    round_timer_minutes: int | None = Field(default=None, ge=1, le=180)  # per match; None = no timer
     sport: Sport = Sport.PADEL
     community_id: str = Field(default="open", max_length=64)
     season_id: str | None = Field(default=None, max_length=64)
@@ -2180,3 +2182,38 @@ class UndoWithdrawalResponse(BaseModel):
     ok: bool = True
     phase: str
     elo_recalculated: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Round timer
+# ---------------------------------------------------------------------------
+
+
+class RoundTimer(BaseModel):
+    """Stored countdown of one round (``tournaments.round_timer``)."""
+
+    minutes: int
+    round_key: str
+    ends_at: float | None = None  # running (server clock)
+    remaining_seconds: float | None = None  # paused
+
+
+class RoundTimerAction(StrEnum):
+    START = "start"
+    PAUSE = "pause"
+    RESET = "reset"
+    OFF = "off"
+
+
+class RoundTimerRequest(BaseModel):
+    action: RoundTimerAction
+    minutes: int | None = Field(default=None, ge=1, le=180)
+
+
+class RoundTimerResponse(BaseModel):
+    """What the screens show. Time is sent as seconds left, never as a time of day."""
+
+    available: bool
+    state: Literal["off", "ready", "running", "paused", "finished"]
+    minutes: int | None = None
+    remaining_seconds: float | None = None

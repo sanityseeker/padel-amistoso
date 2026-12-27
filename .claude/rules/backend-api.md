@@ -24,6 +24,11 @@ paths:
   `routes_workspace.py` (`GET /api/tournaments/{tid}/workspace`: the organizer workspace
   in one call, built from the existing GET handlers), `routes_schema.py` (bracket
   preview), `routes_share.py` (HTML/PDF export).
+- `routes_round_timer.py`: the countdown of a Pozo round; only a Pozo in its rounds has one.
+  `tournaments.round_timer` is written only there, never by the `save_tournament` upsert; a change calls
+  `bump_tournament_version` and `notify_tournament` (or `save_tournament`). Answers carry seconds left,
+  never a time of day. `routes_pozo` calls `reset_timer` when a round is drawn, undone or ended. With a
+  timer the first START (not the first draw) sets the engine's `started_at`; so does switching it off.
 - Every score endpoint (`record*`) opens with `helpers._begin_score` (replay by `submission_id`, then
   permission, then the `expected` match state) inside the tournament lock, and passes `submission_id`
   to the history stamp. Return its dict at once: no engine call, rating or notification may run first.
