@@ -1,3 +1,9 @@
+## v3.18.1 (2026-12-28)
+
+### Fix
+
+- stop the Pozo sound test from missing the read after a reconnect
+
 ## v3.18.0 (2026-12-27)
 
 ### Feat
