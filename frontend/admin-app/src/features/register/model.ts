@@ -43,7 +43,8 @@ export interface PublicLobby extends EventDetails {
   message?: string | null;
   registrant_count: number;
   sport?: string;
-  registrants?: { player_id: string; player_name: string }[];
+  /** `paired`: in a confirmed pair (partner sign-up on); the payload never says with whom. */
+  registrants?: { player_id: string; player_name: string; paired?: boolean }[];
   questions?: Question[];
   join_code_required?: boolean;
   email_requirement?: 'required' | 'optional' | 'disabled';
@@ -63,6 +64,12 @@ export interface PublicLobby extends EventDetails {
     methods?: PaymentMethod[];
   } | null;
 }
+
+/** Names to suggest as a partner: players without one. */
+export const partnerNames = (lobby: PublicLobby, ownId?: string) =>
+  (lobby.registrants ?? [])
+    .filter((p) => !p.paired && p.player_id !== ownId)
+    .map((p) => p.player_name);
 /** The visitor's own entry in this lobby (from register, player-login or my-entry). */
 export interface Entry {
   player_id: string;

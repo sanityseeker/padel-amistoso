@@ -81,6 +81,12 @@ def _paired_with(rows: dict[str, dict], player_id: str) -> str | None:
     return other["player_id"]
 
 
+def paired_ids(registrants: list[dict]) -> set[str]:
+    """The players in a real pair, from full ``registrants`` rows."""
+    rows = {r["player_id"]: r for r in registrants}
+    return {pid for pid in rows if _paired_with(rows, pid) is not None}
+
+
 def _read_choice(rows: dict[str, dict], player_id: str) -> RegistrantPartnerOut | None:
     """One row's own choice as it may be shown: live name, broken links read as ``left``."""
     row = rows[player_id]

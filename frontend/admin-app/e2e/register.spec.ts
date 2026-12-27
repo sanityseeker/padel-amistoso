@@ -647,6 +647,55 @@ test('partner sign-up: name somebody who comes later, confirm, and see them leav
   await other.close();
 });
 
+test('partner sign-up: who has a partner is not suggested, and a typed name says so', async ({
+  page,
+  request,
+}) => {
+  const { alias, id, headers } = await lobby(request, { partner_signup: true, questions: [] });
+  const join = async (data: Record<string, string>) => {
+    const res = await request.post(`/api/registrations/${id}/register`, { data });
+    expect(res.ok()).toBeTruthy();
+    return (await res.json()).player_id as string;
+  };
+  await join({ player_name: 'Ana', partner_name: 'Bea' });
+  const bea = await join({ player_name: 'Bea', partner_name: 'Ana' });
+  await join({ player_name: 'Dina' });
+  const option = (name: string) => page.getByRole('option', { name, exact: true });
+
+  await page.goto(`/register/${alias}`);
+  await page.getByRole('textbox', { name: /^Your name/ }).fill('Cleo');
+  const field = page.getByRole('combobox', { name: 'Partner (optional)' });
+  await field.click();
+  await expect(option('Dina')).toBeVisible();
+  await expect(option('Ana')).toHaveCount(0);
+  await expect(option('Bea')).toHaveCount(0);
+  // The name can still be typed by hand.
+  await field.fill('Bea');
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  const card = page.getByTestId('partner-card');
+  const choice = card.getByTestId('partner-choice');
+  await expect(choice).toContainText('has a partner');
+  await expect(choice).not.toContainText('Waiting for confirmation');
+  await expect(card.getByRole('button', { name: 'Remove partner' })).toBeVisible();
+  await card.getByRole('button', { name: 'Change partner' }).click();
+  await card.getByRole('combobox', { name: "Partner's name" }).click();
+  await expect(option('Dina')).toBeVisible();
+  await expect(option('Ana')).toHaveCount(0);
+  await expect(option('Bea')).toHaveCount(0);
+
+  // The pair ends: the player is suggested again, and the request is a normal one.
+  const ended = await request.put(`/api/registrations/${id}/registrant/${bea}/partner`, {
+    headers,
+    data: { partner_id: null },
+  });
+  expect(ended.ok()).toBeTruthy();
+  await page.reload();
+  await expect(choice).toContainText('Waiting for confirmation');
+  await card.getByRole('button', { name: 'Change partner' }).click();
+  await card.getByRole('combobox', { name: "Partner's name" }).click();
+  await expect(option('Bea')).toBeVisible();
+});
+
 test('partner sign-up in Spanish on a phone', async ({ page, request }) => {
   const { alias, id } = await lobby(request, { partner_signup: true, questions: [] });
   const first = await request.post(`/api/registrations/${id}/register`, {

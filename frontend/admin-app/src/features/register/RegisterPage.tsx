@@ -45,6 +45,7 @@ import {
   isNotFound,
   kindOf,
   lobbyPath,
+  partnerNames,
   readHub,
   saveHub,
   type Answer,
@@ -256,7 +257,7 @@ function SignUp({
                 description={tx('Your partner must confirm.')}
                 value={partner}
                 onChange={setPartner}
-                names={(lobby.registrants ?? []).map((p) => p.player_name)}
+                names={partnerNames(lobby)}
               />
             )}
             {lobby.join_code_required && (

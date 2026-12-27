@@ -39,7 +39,8 @@ paths:
   profile and the shown entry has another name. A failed lookup offers nothing: the server does not stop
   a profile from registering twice under two names.
 - With `partner_signup` on, `PartnerCard` shows the visitor's own partner choice and requests
-  (`/player-partner/*`, entry token). The public payload never says who is paired.
+  (`/player-partner/*`, entry token). The public payload says who has a partner
+  (`registrants[].paired`, which the partner fields leave out of their suggestions), never with whom.
 - Saved entry tokens live in `src/player/entryTokens.ts` (`reg_token_<lobbyId>`: token, player and
   event name, time; the latest on top, up to nine earlier ones in `earlier`; older values are still read).
   Never store the passphrase there. The Hub login offers "Continue as {name}" from the latest one.

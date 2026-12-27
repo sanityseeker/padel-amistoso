@@ -13,7 +13,14 @@ import { IconCheck, IconCopy } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t as tx, useLocale } from '../../i18n';
 import { ConfirmAction, InfoHeading, Notice, StatusBadge, type StatusTone } from '../../ui';
-import { call, lobbyPath, type Entry, type PartnerState, type PublicLobby } from './model';
+import {
+  call,
+  lobbyPath,
+  partnerNames,
+  type Entry,
+  type PartnerState,
+  type PublicLobby,
+} from './model';
 
 /** A typed partner name; the listed names are suggestions, any other name is kept as typed. */
 export function PartnerInput({
@@ -77,9 +84,18 @@ export function PartnerCard({
   const paired = choice?.status === 'confirmed';
   const canChange = lobby.open && !lobby.archived;
   const picking = canChange && !paired && (!choice || choice.status !== 'pending' || changing);
-  const names = (lobby.registrants ?? [])
-    .filter((p) => p.player_id !== entry.player_id)
-    .map((p) => p.player_name);
+  // The choice carries no id, so match by name: every player of that name has a partner. An own row
+  // that is paired too means that this choice is older than the list (they have just confirmed).
+  const players = lobby.registrants ?? [];
+  const namesakes = players.filter(
+    (p) => p.player_id !== entry.player_id && p.player_name === choice?.name,
+  );
+  const taken =
+    choice?.status === 'pending' &&
+    choice.registered &&
+    !players.some((p) => p.player_id === entry.player_id && p.paired) &&
+    namesakes.length > 0 &&
+    namesakes.every((p) => p.paired);
 
   const act = async (action: string, method: string, body: Record<string, unknown> = {}) => {
     setBusy(true);
@@ -94,6 +110,8 @@ export function PartnerCard({
       // A poll that started before this action must not overwrite its answer.
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, next);
+      // Who has a partner may have changed: the suggestions follow.
+      void client.invalidateQueries({ queryKey: ['public', 'registration', rid] });
       setTyped('');
       setChanging(false);
       setRemoving(false);
@@ -152,7 +170,9 @@ export function PartnerCard({
         {choice && (
           <Group gap="xs" data-testid="partner-choice">
             <Text fw={700}>{choice.name}</Text>
-            <StatusBadge tone={TONES[choice.status]}>{choiceLabel(choice)}</StatusBadge>
+            <StatusBadge tone={taken ? 'warning' : TONES[choice.status]}>
+              {taken ? tx('has a partner') : choiceLabel(choice)}
+            </StatusBadge>
           </Group>
         )}
         {choice?.status === 'pending' && !choice.registered && canChange && (
@@ -194,7 +214,7 @@ export function PartnerCard({
               label={tx("Partner's name")}
               value={typed}
               onChange={setTyped}
-              names={names}
+              names={partnerNames(lobby, entry.player_id)}
             />
             <Button type="submit" loading={busy} disabled={!typed.trim()}>
               {tx('Save partner')}

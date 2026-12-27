@@ -464,6 +464,11 @@ def _status(client: TestClient, rid: str, player: dict):
     return client.post(f"/api/registrations/{rid}/player-partner/status", json={"token": player["token"]})
 
 
+def _paired(client: TestClient, rid: str) -> dict[str, bool]:
+    res = client.get(f"/api/registrations/{rid}/public")
+    return {r["player_name"]: r["paired"] for r in res.json()["registrants"]}
+
+
 class TestPlayerRoutes:
     def test_request_confirm_remove(self, client: TestClient, auth_headers: dict) -> None:
         rid = _lobby(client, auth_headers)
@@ -539,9 +544,59 @@ class TestPlayerRoutes:
         _join(client, rid, "Ana", partner_name="Nobody Yet")
         _join(client, rid, "Bea", partner_name="Ana")
         res = client.get(f"/api/registrations/{rid}/public")
-        assert [set(r) for r in res.json()["registrants"]] == [{"player_id", "player_name"}] * 2
+        assert [set(r) for r in res.json()["registrants"]] == [{"player_id", "player_name", "paired"}] * 2
         assert "Nobody Yet" not in res.text
         assert "pending" not in res.text
+
+    def test_public_list_marks_only_confirmed_pairs(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        ana, bea, cleo, dina = (_join(client, rid, n) for n in ("Ana", "Bea", "Cleo", "Dina"))
+        nobody = dict.fromkeys(("Ana", "Bea", "Cleo", "Dina"), False)
+        _name(client, rid, ana, "Bea")
+        assert _paired(client, rid) == nobody  # pending
+        answer = {"token": bea["token"], "player_id": ana["player_id"], "accept": False}
+        client.post(f"/api/registrations/{rid}/player-partner/answer", json=answer)
+        assert _paired(client, rid) == nobody  # declined
+        _name(client, rid, ana, "Bea")
+        _name(client, rid, bea, "Ana")
+        _name(client, rid, cleo, "Ana")
+        assert _paired(client, rid) == {**nobody, "Ana": True, "Bea": True}
+        res = client.get(f"/api/registrations/{rid}/public")
+        # The flag only: no partner id or name beside the list itself.
+        assert res.json()["registrants"] == [
+            {"player_id": p["player_id"], "player_name": name, "paired": paired}
+            for p, name, paired in (
+                (ana, "Ana", True),
+                (bea, "Bea", True),
+                (cleo, "Cleo", False),
+                (dina, "Dina", False),
+            )
+        ]
+        assert "partner_id" not in res.text and "partner_name" not in res.text
+        client.post(f"/api/registrations/{rid}/player-partner/remove", json={"token": bea["token"]})
+        assert _paired(client, rid) == nobody  # ended
+
+    def test_public_list_does_not_mark_a_broken_link(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        _join(client, rid, "Ana", partner_name="Bea")
+        bea = _join(client, rid, "Bea", partner_name="Ana")
+        with db_mod.get_db() as conn:
+            conn.execute("DELETE FROM registrants WHERE player_id = ?", (bea["player_id"],))
+        assert _paired(client, rid) == {"Ana": False}
+
+    def test_public_list_marks_nobody_with_the_switch_off(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers)
+        _join(client, rid, "Ana", partner_name="Bea")
+        _join(client, rid, "Bea", partner_name="Ana")
+        client.patch(f"/api/registrations/{rid}", json={"partner_signup": False}, headers=auth_headers)
+        assert _paired(client, rid) == {"Ana": False, "Bea": False}
+
+    def test_directory_still_names_nobody(self, client: TestClient, auth_headers: dict) -> None:
+        rid = _lobby(client, auth_headers, listed=True)
+        _join(client, rid, "Ana", partner_name="Bea")
+        _join(client, rid, "Bea", partner_name="Ana")
+        [listed] = client.get("/api/registrations/public").json()
+        assert (listed["id"], listed["registrants"]) == (rid, [])
 
 
 class TestOrganizerRoute:

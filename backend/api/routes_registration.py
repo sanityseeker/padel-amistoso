@@ -54,6 +54,7 @@ from .partner_store import (
     admin_partners,
     bind_name,
     name_partner,
+    paired_ids,
     partner_state,
     release_player,
     resolve_partner,
@@ -1462,6 +1463,7 @@ def get_registration_public(rid: str) -> RegistrationPublicOut:
     registrants = _get_registrants(reg_id)
     tids = _parse_tids(reg.get("converted_to_tids"))
     linked_tournaments = _get_linked_tournaments(tids)
+    paired = paired_ids(registrants) if reg.get("partner_signup") else set()
     return RegistrationPublicOut(
         id=reg["id"],
         name=reg["name"],
@@ -1484,7 +1486,10 @@ def get_registration_public(rid: str) -> RegistrationPublicOut:
         full=is_full(reg.get("max_players"), len(registrants)),
         partner_signup=bool(reg.get("partner_signup")),
         **EventDetails.from_row(reg).model_dump(),
-        registrants=[RegistrantPublicOut(player_id=p["player_id"], player_name=p["player_name"]) for p in registrants],
+        registrants=[
+            RegistrantPublicOut(player_id=p["player_id"], player_name=p["player_name"], paired=p["player_id"] in paired)
+            for p in registrants
+        ],
         community_id=community_id,
         community_name=branding["community_name"],
         club_name=branding["club_name"],

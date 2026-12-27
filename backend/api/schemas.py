@@ -1262,6 +1262,8 @@ class RegistrantPublicOut(BaseModel):
 
     player_id: str
     player_name: str
+    # In a confirmed pair (partner sign-up on). Never says with whom.
+    paired: bool = False
 
 
 class RegistrantAdminOut(BaseModel):
