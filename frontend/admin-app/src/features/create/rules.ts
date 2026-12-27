@@ -32,17 +32,24 @@ export interface EntryRules {
 //   Group + Play-off   padel: Team = fixed teams, Individual = dynamic pairs;  tennis: always team_mode.
 //   Mexicano           padel: Team = fixed teams;  tennis: Individual = 1 v 1 (team_mode), Team = 2 v 2.
 //   Play-offs          padel: always teams;  tennis: Individual = singles, Team = pairs.
-//   Pozo               padel and tennis: as Mexicano.
+//   Pozo               padel: as Mexicano;  tennis: Singles (team_mode, no roster) or Doubles, which
+//                      follows the padel Mexicano rule.
 export function entryRules(
   kind: TournamentKind,
   sport: Sport,
   entry: EntryMode,
   convert: boolean,
+  /** A tennis Pozo played 1 v 1; no other format reads it. */
+  singles = false,
 ): EntryRules {
   const team = entry === 'team';
   if (kind === 'group_playoff')
     return { choice: true, builder: team, teamMode: sport === 'tennis' ? true : team };
-  if (kind === 'mexicano' || kind === 'pozo') {
+  if (kind === 'pozo')
+    return singles
+      ? { choice: false, builder: false, teamMode: true }
+      : { choice: true, builder: team, teamMode: team };
+  if (kind === 'mexicano') {
     if (sport === 'tennis')
       // The builder is for composing fixed teams; tennis "Team" is dynamic pairing of individuals.
       // A lobby conversion is the exception: it forms the teams from the registrants.
@@ -64,11 +71,18 @@ export function entryFromTeamMode(
   teamMode: boolean,
 ): EntryMode | null {
   if (sport === 'tennis' && kind === 'group_playoff') return null;
-  // Tennis Mexicano and Pozo: "Individual" plays 1 v 1, which the server stores as `team_mode`.
-  const team =
-    sport === 'tennis' && (kind === 'mexicano' || kind === 'pozo') ? !teamMode : teamMode;
+  // Tennis Mexicano: "Individual" plays 1 v 1, which the server stores as `team_mode`.
+  const team = sport === 'tennis' && kind === 'mexicano' ? !teamMode : teamMode;
   return team ? 'team' : 'individual';
 }
+
+/** A tennis Pozo played 1 v 1. `team_mode` is also true for fixed teams; only those have a roster. */
+export const isSinglesPozo = (
+  kind: TournamentKind,
+  sport: Sport,
+  teamMode: boolean,
+  hasRoster: boolean,
+) => kind === 'pozo' && sport === 'tennis' && teamMode && !hasRoster;
 
 export const clean = (value: string) => value.trim();
 export const teamLabel = (team: Team) =>
@@ -353,12 +367,18 @@ export function defaultTitle(
   kind: TournamentKind | 'lobby',
   sport: string,
   clubName?: string | null,
-  entry?: EntryMode | null,
+  entry?: EntryMode | 'singles' | 'doubles' | null,
   league = false,
   eventDate?: Date,
 ): string {
   const date = titleDate(eventDate);
-  const entryLabel = entry === 'team' ? 'Teams' : entry === 'individual' ? 'Individual' : null;
+  const labels = {
+    team: 'Teams',
+    individual: 'Individual',
+    singles: 'Singles',
+    doubles: 'Doubles',
+  };
+  const entryLabel = entry ? labels[entry] : null;
   const kindLabel = league ? 'Dynamic League' : KIND_LABELS[kind];
   return [clubName, sport === 'tennis' ? 'Tennis' : 'Padel', kindLabel, entryLabel, date]
     .filter(Boolean)

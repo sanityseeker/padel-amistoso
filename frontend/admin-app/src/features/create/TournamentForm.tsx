@@ -94,6 +94,7 @@ import {
   uniquePlayers,
   defaultTitle,
   entryFromTeamMode,
+  isSinglesPozo,
   type EntryMode,
   type GroupDraw as Draw,
   type Seeding,
@@ -122,6 +123,8 @@ export interface RepeatSettings extends MexicanoServerOptions {
   assign_courts: boolean;
   court_names: string[];
   team_mode: boolean;
+  /** Pozo only: fixed teams, as opposed to 1 v 1. */
+  has_team_roster: boolean;
   timezone: string | null;
   location: string | null;
   /** The old date: only the base for the suggested one. */
@@ -202,9 +205,13 @@ export function TournamentForm({
   // The old date is never copied: a repeat suggests a later one.
   const [details, setDetails] = useState(() => (old ? nextWeek(old) : eventDetailsValue(lobby)));
   const [sport, setSport] = useState<Sport>((lobby?.sport as Sport) ?? old?.sport ?? 'padel');
+  const repeatsSingles =
+    !!old && isSinglesPozo(kind, old.sport, old.team_mode, old.has_team_roster);
+  // A repeat of singles made no Individual / Team choice: a change to Doubles starts afresh.
   const [entry, setEntry] = useState<EntryMode | null>(() =>
-    old ? entryFromTeamMode(kind, old.sport, old.team_mode) : null,
+    old && !repeatsSingles ? entryFromTeamMode(kind, old.sport, old.team_mode) : null,
   );
+  const [playSingles, setPlaySingles] = useState(repeatsSingles);
   const [text, setText] = useState('');
   const [meta, setMeta] = useState<Record<string, PlayerMeta>>({});
   const [seedingMode, setSeedingMode] = useState<Seeding>('elo');
@@ -290,8 +297,18 @@ export function TournamentForm({
     pairs.some((pair) => pair.every((n) => selectedSet.has(n))) &&
     entryRules(kind, sport, 'team', true).choice;
   const mode: EntryMode = entry ?? (pairSelected ? 'team' : defaultEntry(kind, sport));
-  const rules = entryRules(kind, sport, mode, !!lobby);
-  // The name starts as club + sport + format (+ Individual / Teams where it is a choice) + date and
+  const asksSingles = kind === 'pozo' && sport === 'tennis';
+  const singles = asksSingles && playSingles;
+  const rules = entryRules(kind, sport, mode, !!lobby, singles);
+  // A tennis Pozo names singles or doubles: "Individual" reads as singles there.
+  const titleEntry = singles
+    ? 'singles'
+    : asksSingles && mode === 'individual'
+      ? 'doubles'
+      : rules.choice
+        ? mode
+        : null;
+  // The name starts as club + sport + format (+ the entry where it is a choice) + date and
   // follows those choices until it is edited. A repeat keeps the old name, with its date moved on.
   const suggested = old
     ? nameFor(old, details.starts)
@@ -299,7 +316,7 @@ export function TournamentForm({
         kind,
         sport,
         clubs.data?.find((c) => c.id === club)?.name,
-        rules.choice ? mode : null,
+        titleEntry,
         league,
         wallDate(details.starts),
       );
@@ -727,6 +744,19 @@ export function TournamentForm({
             </Stack>
           </Fieldset>
           <Fieldset legend={lobby ? tx('Players from the lobby') : tx('Players')}>
+            {asksSingles && (
+              <SegmentedControl
+                fullWidth
+                mb="sm"
+                aria-label={tx('Singles or doubles')}
+                value={singles ? 'singles' : 'doubles'}
+                onChange={(v) => setPlaySingles(v === 'singles')}
+                data={[
+                  { value: 'singles', label: tx('Singles') },
+                  { value: 'doubles', label: tx('Doubles') },
+                ]}
+              />
+            )}
             {lobby ? (
               <Stack>
                 {rules.choice && (

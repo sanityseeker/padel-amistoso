@@ -89,7 +89,7 @@ interface TableContext {
 /**
  * Whether the entries are teams. A team roster always means teams. In padel `team_mode` means team
  * entries too. In tennis only a play-off's `team_mode` does: tennis Group+Playoff always stores
- * team_mode=true (an individual event just has no roster), and Mexicano's means singles.
+ * team_mode=true (an individual event just has no roster), and Mexicano's and Pozo's means singles.
  */
 export function isTeamEvent(status: TournamentStatus, prefix: string): boolean {
   if (Object.keys(status.team_roster ?? {}).length > 0) return true;

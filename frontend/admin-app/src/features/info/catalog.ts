@@ -772,7 +772,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'Start directly with a bracket. Seed the players in the order that you want, and the app generates the bracket immediately. You do not need a group stage. Use this format for knockout events or for draws with fully custom seeding.',
     txt_txt_info_formats_po_title: 'Direct Play-offs',
     txt_txt_info_formats_pozo_desc:
-      'Short matches on a ladder of courts. After each round the winners move one court up and the losers one court down. With single players, the partners change. One timer can run for all courts. Your place is the court that your last result takes you to. The event can end with a final or a short play-off.',
+      'Short matches on a ladder of courts. After each round the winners move one court up and the losers one court down. In doubles with individual entry, the partners change. One timer can run for all courts. Your place is the court that your last result takes you to. The event can end with a final or a short play-off.',
     txt_txt_info_formats_pozo_title: 'Pozo (ladder)',
     txt_txt_info_formats_schema_desc:
       'Use the schema generator below to see the full bracket structure before you create an event. You can export the diagram as PNG, SVG, or PDF.',
@@ -982,7 +982,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'Empieza directamente en un cuadro — siembra a los participantes en el orden deseado y el cuadro se genera de inmediato. No se necesita fase de grupos previa. Útil para eventos de eliminación directa o sorteos completamente personalizados.',
     txt_txt_info_formats_po_title: 'Play-offs Directos',
     txt_txt_info_formats_pozo_desc:
-      'Partidos cortos en una escalera de pistas. Después de cada ronda, quien gana sube una pista y quien pierde baja una pista. Con jugadores individuales, las parejas cambian. Un temporizador puede servir para todas las pistas. Tu puesto es la pista a la que te lleva tu último resultado. El evento puede terminar con una final o unos play-offs cortos.',
+      'Partidos cortos en una escalera de pistas. Después de cada ronda, quien gana sube una pista y quien pierde baja una pista. En dobles con inscripción individual, las parejas cambian. Un temporizador puede servir para todas las pistas. Tu puesto es la pista a la que te lleva tu último resultado. El evento puede terminar con una final o unos play-offs cortos.',
     txt_txt_info_formats_pozo_title: 'Pozo',
     txt_txt_info_formats_schema_desc:
       'Usa el generador de esquemas integrado a continuación para visualizar y exportar la estructura completa del cuadro (PNG, SVG o PDF) antes de comprometerte a crear el evento.',
@@ -1192,7 +1192,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'Начните сразу с сетки. Задайте нужный посев, и приложение сразу создаст сетку. Групповой этап не нужен. Этот формат подходит для событий на выбывание и для сеток с полностью своим посевом.',
     txt_txt_info_formats_po_title: 'Плей-офф',
     txt_txt_info_formats_pozo_desc:
-      'Короткие матчи на лесенке кортов. После каждого раунда победители поднимаются на корт выше, а проигравшие опускаются на корт ниже. При одиночной регистрации партнёры меняются. Один таймер может идти для всех кортов. Ваше место определяет корт, на который вы переходите после последнего результата. Событие можно завершить финалом или коротким плей-офф.',
+      'Короткие матчи на лесенке кортов. После каждого раунда победители поднимаются на корт выше, а проигравшие опускаются на корт ниже. В парной игре при личной регистрации партнёры меняются. Один таймер может идти для всех кортов. Ваше место определяет корт, на который вы переходите после последнего результата. Событие можно завершить финалом или коротким плей-офф.',
     txt_txt_info_formats_pozo_title: 'Лесенка',
     txt_txt_info_formats_schema_desc:
       'Создайте схему ниже, чтобы увидеть полную структуру сетки до создания события. Схему можно экспортировать как PNG, SVG или PDF.',

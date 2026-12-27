@@ -12,7 +12,8 @@ const line = (page: Page) => page.getByTestId('pozo-partners');
 const summary = (page: Page) => page.getByTestId('pozo-summary').filter({ visible: true });
 const create = (page: Page) =>
   page.getByRole('button', { name: 'Create tournament', exact: true }).click();
-const radio = (page: Page, group: 'Sport' | 'Entries', name: string) =>
+const shape = (page: Page) => page.getByRole('radiogroup', { name: 'Singles or doubles' });
+const radio = (page: Page, group: 'Sport' | 'Entries' | 'Singles or doubles', name: string) =>
   page.getByRole('radiogroup', { name: group }).getByText(name, { exact: true }).click();
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -186,14 +187,23 @@ test('pozo: fixed teams have no partner setting', async ({ page }) => {
   expect(body.player_names).toHaveLength(8);
 });
 
-test('pozo: tennis individual is 1 v 1', async ({ page }) => {
+test('pozo: tennis singles is 1 v 1', async ({ page }) => {
   await pozoForm(page, players(4));
   await radio(page, 'Sport', 'Tennis');
+  // Doubles is the first choice, as in padel: four people are too few.
+  await expect(shape(page).getByRole('radio', { name: 'Doubles' })).toBeChecked();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Add at least 8 players.' }),
+  ).toBeVisible();
+  await radio(page, 'Singles or doubles', 'Singles');
+  await expect(page.getByRole('radiogroup', { name: 'Entries' })).toHaveCount(0);
   await expect(interval(page)).toHaveCount(0);
   await expect(summary(page)).toContainText('4 play, 0 rest each round');
+  await expect(page.getByLabel('Tournament name')).toHaveValue(/^Tennis · Pozo · Singles · /);
   const { body } = await submit(page);
   expect(body).toMatchObject({ sport: 'tennis', team_mode: true, shuffle_every: 0 });
   expect(body.teams).toBeUndefined();
+  expect(body.player_names).toHaveLength(4);
 });
 
 test('pozo: too few courts or players is said at the field and stops the submit', async ({
