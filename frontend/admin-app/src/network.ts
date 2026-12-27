@@ -37,3 +37,15 @@ export function confirmed<T>(body: T): T {
   if ((body as { ok?: unknown } | null)?.ok !== true) throw new NetworkError();
   return body;
 }
+
+/** True when the server itself answers, not the browser cache or a Wi-Fi login page. */
+export async function serverReachable(): Promise<boolean> {
+  try {
+    return await withTimeout(async (signal) => {
+      const response = await request('/api/config', { cache: 'no-store', signal });
+      return response.ok && 'demo_instance' in (await response.json());
+    });
+  } catch {
+    return false;
+  }
+}

@@ -643,3 +643,115 @@ test('a Wi-Fi login page is not taken for success', async ({ page, request }) =>
   await unsent(page).getByRole('button', { name: 'Send now' }).click();
   await expect.poll(serverScore(request, id)).toEqual([15, 9]);
 });
+
+// ---- Chunks that cannot be loaded ---------------------------------------------------------------
+
+test.describe('a chunk that cannot be loaded', () => {
+  // The service worker would serve the shell chunks from its cache.
+  test.use({ serviceWorkers: 'block' });
+
+  // The Events page: not loaded or preloaded by the Player Hub until its link is used.
+  const EVENTS_CHUNK = '**/admin-assets/EventsPage-*.js';
+  const eventsLink = (page: Page) =>
+    page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Events' });
+  const bootId = (page: Page) => page.evaluate(() => window.__bootId);
+
+  test('a failed background preload offline leaves the page and its unsent score', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await eventPage(page, request, 'Chunk preload');
+    const boot = await bootId(page);
+    await context.setOffline(true);
+    const failed = page.waitForEvent('requestfailed', (r) => r.url().includes('/EventsPage-'));
+    await eventsLink(page).hover();
+    await failed;
+    await playerScore(page, 14, 10);
+    await expect(unsent(page)).toContainText('Not sent yet: 14-10');
+    expect(await bootId(page)).toBe(boot);
+    await context.setOffline(false);
+    await eventsLink(page).click();
+    await expect(page.getByRole('tab', { name: /^Live/ })).toBeVisible();
+    expect(await bootId(page)).toBe(boot);
+  });
+
+  test('a stylesheet that failed offline is loaded with its page later', async ({
+    page,
+    context,
+    request,
+  }) => {
+    // Logged in without opening an admin page, so its styles are not in the browser cache.
+    const login = await request.post('/api/auth/login', {
+      data: { username: 'admin', password: 'test-admin-2026' },
+    });
+    await page.addInitScript(
+      (session) => {
+        localStorage.setItem('padel-auth-token', session.access_token);
+        localStorage.setItem('padel-auth-username', session.username);
+        localStorage.setItem('padel-auth-role', session.role);
+      },
+      await login.json(),
+    );
+    await page.goto('/events');
+    await expect(page.getByRole('tab', { name: /^Live/ })).toBeVisible();
+    const admin = page
+      .getByRole('navigation', { name: 'Pages' })
+      .getByRole('link', { name: 'Admin' });
+    await context.setOffline(true);
+    const failed = page.waitForEvent('requestfailed', (r) =>
+      /\/TournamentsHub-.*\.css$/.test(r.url()),
+    );
+    await admin.hover();
+    await failed;
+    await context.setOffline(false);
+    await admin.click();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          [...document.styleSheets].some(
+            (sheet) => sheet.href?.includes('/TournamentsHub-') && sheet.cssRules.length > 0,
+          ),
+        ),
+      )
+      .toBe(true);
+  });
+
+  test('a missing chunk reloads once while the server answers', async ({ page }) => {
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.route(EVENTS_CHUNK, (route) => route.fulfill({ status: 404 }));
+    await page.goto('/player');
+    const boot = await bootId(page);
+    await eventsLink(page).hover();
+    await expect.poll(() => loads).toBe(2);
+    expect(await bootId(page)).not.toBe(boot);
+    const failed = page.waitForEvent('requestfailed', (r) => r.url().includes('/EventsPage-'));
+    const answered = page.waitForResponse((r) => r.url().includes('/EventsPage-'));
+    await eventsLink(page).hover();
+    await Promise.race([failed, answered]);
+    await page.waitForTimeout(1000);
+    expect(loads).toBe(2);
+  });
+
+  test('a page opened offline shows the error screen and loads once online', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/player');
+    await expect(page.getByRole('heading', { name: 'Player Hub' })).toBeVisible();
+    const boot = await bootId(page);
+    await context.setOffline(true);
+    await eventsLink(page).click();
+    await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+    await expectFooter(page);
+    await page.getByRole('button', { name: 'Reload' }).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'No connection. Check your network and try again.',
+    );
+    expect(await bootId(page)).toBe(boot);
+    await context.setOffline(false);
+    await page.getByRole('button', { name: 'Reload' }).click();
+    await expect(page.getByRole('tab', { name: /^Live/ })).toBeVisible();
+  });
+});
