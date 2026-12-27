@@ -935,11 +935,7 @@ function Workspace({ id }: { id: string }) {
       : null;
   const earlierRounds =
     playoffCtx && !earlierGroups && loaded?.rounds ? allMatches(loaded.rounds) : [];
-  const earlierName = earlierGroups
-    ? tx('Group stage')
-    : prefix === 'pozo'
-      ? tx('Ladder rounds')
-      : roundsTitle(league);
+  const earlierName = earlierGroups ? tx('Group stage') : roundsTitle(league, prefix);
   const earlierAll = earlierGroups ? Object.values(earlierGroups).flat() : earlierRounds;
   const hasEarlier = earlierAll.length > 0;
   const stageSwitch = hasEarlier && (

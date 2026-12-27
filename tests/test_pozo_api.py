@@ -639,7 +639,10 @@ class TestEnd:
     def test_finish_without_play_offs(self, client: TestClient) -> None:
         ev = _create(client)
         match = _play_round(client, ev)[0]
-        assert _post(client, ev, "/pozo/end").json() == {"phase": "rounds", "rounds_ended": True}
+        ended = {"phase": "rounds", "rounds_ended": True}
+        assert _post(client, ev, "/pozo/end").json() == {**ended, "ended_now": True}
+        # A second call did not end them, so its caller must not take the end back.
+        assert _post(client, ev, "/pozo/end").json() == {**ended, "ended_now": False}
         assert _post(client, ev, "/pozo/next-round", {"expected_round": 1}).status_code == 400
         assert _post(client, ev, "/pozo/undo-end").json()["rounds_ended"] is False
         assert _post(client, ev, "/pozo/finish").json() == {"phase": "finished", "is_finished": True}
@@ -676,6 +679,60 @@ class TestEnd:
             assert r.status_code == 200, r.text
         status = _status(client, ev)
         assert (status["phase"], status["is_finished"], len(status["champion"])) == ("finished", True, 2)
+
+    def test_a_start_with_teams_a_correction_replaced_is_refused(self, client: TestClient) -> None:
+        ev = _create(client)
+        _play_round(client, ev)
+        last = _play_round(client, ev)
+        _post(client, ev, "/pozo/end")
+        shown = _status(client, ev)["playoff_teams"][:2]
+        _record(client, ev, last[0]["id"], (2, 4))  # another organizer, after the dialog opened
+        fresh = _status(client, ev)["playoff_teams"][:2]
+        assert {p for team in fresh for p in team} != {p for team in shown for p in team}
+
+        def start(teams: list[list[str]]):
+            body = {"advancing_player_ids": [p for team in teams for p in team], "seed_order": teams}
+            return _post(client, ev, "/pozo/start-playoffs", body)
+
+        r = start(shown)
+        assert (r.status_code, r.json()["detail"]) == (409, "The teams changed; look at them again")
+        assert _engine(ev).phase == "rounds"
+        assert start(fresh).status_code == 200
+
+    @pytest.mark.parametrize("pick", ["lower courts", "half a court", "other pairs"])
+    def test_a_start_takes_the_teams_of_the_first_courts_only(self, client: TestClient, pick: str) -> None:
+        ev = _create(client)
+        _play_round(client, ev)
+        _post(client, ev, "/pozo/end")
+        teams = _status(client, ev)["playoff_teams"]
+        (a, b), (c, d) = teams[:2]
+        body = {
+            "lower courts": {"advancing_player_ids": [p for team in teams[2:] for p in team]},
+            "half a court": {"advancing_player_ids": [a, b]},
+            "other pairs": {"advancing_player_ids": [a, b, c, d], "playoff_teams": [[a, c], [b, d]]},
+        }[pick]
+        assert _post(client, ev, "/pozo/start-playoffs", body).status_code == 409
+        assert _engine(ev).phase == "rounds"
+
+    def test_a_partner_who_left_is_replaced_and_the_old_teams_are_refused(self, client: TestClient) -> None:
+        ev = _create(client, player_names=[f"P{i}" for i in range(9)])
+        _play_round(client, ev)
+        _post(client, ev, "/pozo/end")
+        old = [p for team in _status(client, ev)["playoff_teams"][:2] for p in team]
+        assert client.delete(ev.url(f"/players/{old[0]}"), headers=ev.owner).status_code == 200
+        new = [p for team in _status(client, ev)["playoff_teams"][:2] for p in team]
+        assert _post(client, ev, "/pozo/start-playoffs", {"advancing_player_ids": old}).status_code == 409
+        assert _post(client, ev, "/pozo/start-playoffs", {"advancing_player_ids": new}).status_code == 200
+
+    def test_the_organizer_may_change_the_seed_order(self, client: TestClient) -> None:
+        ev = _create(client)
+        _play_round(client, ev)
+        _post(client, ev, "/pozo/end")
+        teams = _status(client, ev)["playoff_teams"][:4]
+        body = {"advancing_player_ids": [p for team in teams for p in team], "seed_order": teams[::-1]}
+        assert _post(client, ev, "/pozo/start-playoffs", body).status_code == 200
+        bracket = _engine(ev).playoff_bracket
+        assert [[p.id for p in team] for team in bracket.original_teams] == teams[::-1]
 
     def test_the_last_round_keeps_its_winner_once_the_play_offs_run(self, client: TestClient) -> None:
         ev = _create(client)

@@ -92,14 +92,28 @@ export function EndDialog({
     mutationFn: async () => {
       if (!playoffs) return write(`/tournaments/${tid}/pozo/finish`);
       // The seeding preview needs ended rounds; "Undo end of rounds" takes this back.
-      if (!status.rounds_ended) await write(`/tournaments/${tid}/pozo/end`);
-      if (mode !== storedMode)
-        await write(
-          `/tournaments/${tid}/tv-settings`,
-          { score_mode: { 'pozo-playoff': mode } },
-          'PATCH',
-        );
-      if (direct) await write(`/tournaments/${tid}/pozo/start-playoffs`, body);
+      const ended =
+        !status.rounds_ended &&
+        (await write<{ ended_now: boolean }>(`/tournaments/${tid}/pozo/end`)).ended_now;
+      try {
+        if (mode !== storedMode)
+          await write(
+            `/tournaments/${tid}/tv-settings`,
+            { score_mode: { 'pozo-playoff': mode } },
+            'PATCH',
+          );
+        // The pairs as shown: the server refuses when they are not the current ones.
+        if (direct)
+          await write(`/tournaments/${tid}/pozo/start-playoffs`, {
+            ...body,
+            seed_order: teams.slice(0, 2),
+          });
+      } catch (error) {
+        // "Start final" was one tap: a refused start must not leave the rounds ended.
+        // The server refuses this once the play-offs run.
+        if (direct && ended) await write(`/tournaments/${tid}/pozo/undo-end`).catch(() => {});
+        throw error;
+      }
     },
     onSuccess: () => {
       if (playoffs && !direct) return setSeeding(true);

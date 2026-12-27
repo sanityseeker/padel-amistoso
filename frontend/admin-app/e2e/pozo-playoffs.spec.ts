@@ -195,6 +195,9 @@ test('a final from the phone: one tap, the player enters the score, champions', 
   await expect(places(player).first()).toContainText(final!.team1.join(' & '));
   await expect(places(player).first()).toHaveAttribute('data-self', '');
   await expect(player.getByTestId('ladder-row')).toHaveCount(9);
+  // The table holds the ladder places, so it is not called the final standings.
+  await expect(player.getByRole('heading', { name: 'Final standings' })).toHaveCount(0);
+  await expect(player.getByRole('button', { name: /Pozo rounds/ })).toBeVisible();
   await shot(player, 'finished-player-390', true);
   expect(await noSideScroll(player)).toBeTruthy();
   await other.close();
@@ -203,6 +206,9 @@ test('a final from the phone: one tap, the player enters the score, champions', 
     `Champions: ${final!.team1.join(' & ')}`,
   );
   await expect(places(page).nth(1)).toContainText(final!.team2.join(' & '));
+  await expect(
+    page.getByRole('radiogroup', { name: 'Stage' }).getByText('Pozo rounds'),
+  ).toBeVisible();
   await shot(page, 'finished-390', true);
   await page.setViewportSize(DESKTOP);
   await expect(page.getByTestId('ladder-row')).toHaveCount(9);
@@ -232,6 +238,9 @@ test('semi-finals with a match for 3rd place, the final on the top court', async
   // No external participants, and no points that mean nothing.
   await expect(dialog(page)).not.toContainText('External');
   await expect(dialog(page)).not.toContainText('pts');
+  // A pair has one place, not one per partner.
+  for (const row of await dialog(page).getByTestId('seed-row').all())
+    await expect(row.getByText(/^#\d+$/)).toHaveCount(1);
   await shot(page, 'end-seeding-1280');
   await dialog(page).getByRole('button', { name: 'Start play-offs' }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -363,36 +372,66 @@ test('ended rounds can be reopened until the play-offs start', async ({ page, re
   await expect.poll(state).toEqual([2, 2, true]);
 });
 
-test('a final that cannot start says why, and the ended rounds can be reopened', async ({
+test('a refused final says why and leaves the rounds as the tap found them', async ({
   page,
   request,
 }) => {
   await page.setViewportSize(PHONE);
   const { id, name } = await createPozo(request, 'Refused final');
   await play(request, id);
-  await page.route('**/pozo/start-playoffs', (route) =>
-    route.fulfill({
-      status: 400,
-      json: { detail: 'These play-offs do not fit the courts in play' },
-    }),
-  );
+  const refuse = () =>
+    page.route('**/pozo/start-playoffs', (route) =>
+      route.fulfill({
+        status: 400,
+        json: { detail: 'These play-offs do not fit the courts in play' },
+      }),
+    );
+  await refuse();
   await openTournament(page, id, name);
   await primary(page, 'End rounds').click();
   await dialog(page).getByRole('button', { name: 'Start final' }).click();
   await expect(dialog(page)).toContainText('These play-offs do not fit the courts in play');
-  // The rounds ended before the start was refused.
-  expect((await status(request, id)).rounds_ended).toBe(true);
-  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-  await menu(page, 'Undo end of rounds');
-  await expect(primary(page, 'End rounds')).toBeVisible();
+  // This tap ended the rounds, so they are open again.
   await expect.poll(async () => (await status(request, id)).rounds_ended).toBe(false);
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(primary(page, 'End rounds')).toBeVisible();
 
-  // Once it can start, the same button starts it from ended rounds too.
-  await page.unroute('**/pozo/start-playoffs');
+  // Rounds that were ended before the tap stay ended.
   await post(request, id, 'pozo/end');
   await primary(page, 'Start play-offs').click();
+  await dialog(page).getByRole('button', { name: 'Start final' }).click();
+  await expect(dialog(page)).toContainText('These play-offs do not fit the courts in play');
+  expect((await status(request, id)).rounds_ended).toBe(true);
+  await page.unroute('**/pozo/start-playoffs');
   await startFinal(page);
   await expect.poll(async () => (await status(request, id)).phase).toBe('playoffs');
+});
+
+test('a score corrected behind the open dialog: the final waits for the new teams', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize(PHONE);
+  const { id, name } = await createPozo(request, 'Corrected');
+  await play(request, id);
+  const last = await current(request, id);
+  // Without live updates the dialog keeps the teams it opened with.
+  await page.route('**/api/**/events', (route) => route.abort());
+  await openTournament(page, id, name);
+  await primary(page, 'End rounds').click();
+  const offered = await choice(page, '1').innerText();
+  await post(request, id, 'pozo/record', { match_id: last[0]!.id, score1: 2, score2: 4 });
+  await dialog(page).getByRole('button', { name: 'Start final' }).click();
+  await expect(dialog(page)).toContainText('The teams changed; look at them again');
+  await expect.poll(() => choice(page, '1').innerText()).not.toBe(offered);
+  const after = await status(request, id);
+  expect([after.phase, after.rounds_ended]).toEqual(['rounds', false]);
+
+  await startFinal(page);
+  const [final] = (await playoffs(request, id)).pending;
+  expect(new Set([...final!.team1_ids, ...final!.team2_ids])).toEqual(
+    new Set((after.playoff_teams as string[][]).slice(0, 2).flat()),
+  );
 });
 
 test('a stale screen that changes a winner after the start is told why not', async ({

@@ -638,6 +638,18 @@ class PozoTournament(RoundsPlayoffMixin):
             raise ValueError("These play-offs do not fit the courts in play")
         return teams[: 2 * courts]
 
+    def is_playoff_selection(self, ids: list[str], pairs: list[list[str]] | None = None) -> bool:
+        """Whether *ids* are exactly the play-off entries of the first 1, 2 or 4 courts now.
+
+        A start is confirmed on teams the organizer read; a score corrected since then must
+        not send others into the bracket.  *pairs*, when given, must be the current ones too.
+        """
+        for courts in self.playoff_court_choices():
+            teams = self.playoff_teams(courts)
+            if sorted(ids) == sorted(pid for team in teams for pid in team):
+                return pairs is None or {frozenset(p) for p in pairs} == {frozenset(team) for team in teams}
+        return False
+
     def plan_playoffs(
         self,
         advancing_player_ids: list[str] | None = None,

@@ -544,13 +544,15 @@ async def pozo_end(tid: str, user=Depends(get_current_user)) -> dict:
     _require_editor_access(tid, user)
     async with get_tournament_lock(tid):
         _, t = _get_pozo(tid)
+        ended_now = not t.rounds_ended
         try:
             t.end_rounds()
         except RuntimeError as e:
             raise HTTPException(400, str(e))
         reset_timer(tid)
         await save_tournament(tid)
-    return {"phase": t.phase, "rounds_ended": t.rounds_ended}
+    # ``ended_now`` tells a caller whether it may take this end back.
+    return {"phase": t.phase, "rounds_ended": t.rounds_ended, "ended_now": ended_now}
 
 
 @router.post("/{tid}/pozo/undo-end")
@@ -582,6 +584,19 @@ async def pozo_finish(tid: str, user=Depends(get_current_user)) -> dict:
     return {"phase": t.phase, "is_finished": t.is_finished}
 
 
+def _check_playoff_selection(t: PozoTournament, req: StartGroupPlayoffsRequest) -> None:
+    """Refuse teams that are not the current ones of the first courts (409)."""
+    # In any other state the engine says what is wrong.
+    if not t.rounds_ended or t.playoff_bracket is not None:
+        return
+    pairs = req.playoff_teams if req.playoff_teams is not None else req.seed_order
+    ids = [*(req.advancing_player_ids or []), *(req.oro_player_ids or []), *(req.plata_player_ids or [])]
+    if not ids:
+        ids = [pid for team in req.playoff_teams or [] for pid in team]
+    if not t.is_playoff_selection(ids, pairs):
+        raise HTTPException(409, "The teams changed; look at them again")
+
+
 @router.post("/{tid}/pozo/start-playoffs")
 async def pozo_start_playoffs(tid: str, req: StartGroupPlayoffsRequest, user=Depends(get_current_user)) -> dict:
     """Start the play-offs.  ``advancing_player_ids``: the entries of the first 1, 2 or 4 courts."""
@@ -590,6 +605,7 @@ async def pozo_start_playoffs(tid: str, req: StartGroupPlayoffsRequest, user=Dep
         data, t = _get_pozo(tid)
         with start_errors():
             check_standings(t, req)
+            _check_playoff_selection(t, req)
             t.start_planned_playoffs(t.plan_playoffs(**start_options(req)))
         await save_tournament(tid)
     notify_matches_ready(tid, data, t.pending_playoff_matches())
