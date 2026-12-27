@@ -1180,6 +1180,65 @@ class RegistrantOut(BaseModel):
     lang: EmailLang = "en"
 
 
+PartnerStatus = Literal["pending", "confirmed", "declined", "left"]
+
+
+class PartnerChoiceOut(BaseModel):
+    """A player's own partner choice, as that player sees it."""
+
+    name: str
+    status: PartnerStatus
+    registered: bool
+
+
+class PartnerRequestOut(BaseModel):
+    """Somebody who asks this player to be their partner."""
+
+    player_id: str
+    player_name: str
+
+
+class PartnerStateOut(BaseModel):
+    partner: PartnerChoiceOut | None = None
+    requests: list[PartnerRequestOut] = Field(default_factory=list)
+
+
+class RegistrantPartnerOut(BaseModel):
+    """A registrant's partner choice for the organizer."""
+
+    player_id: str | None
+    name: str
+    status: PartnerStatus
+
+
+class PartnerAuthIn(BaseModel):
+    """A player action proves who acts with the entry token only."""
+
+    token: str = Field(min_length=1, max_length=256)
+
+
+class PartnerNameIn(PartnerAuthIn):
+    partner_name: str = Field(min_length=1, max_length=128)
+
+    @field_validator("partner_name")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("partner_name must not be blank")
+        return value.strip()
+
+
+class PartnerAnswerIn(PartnerAuthIn):
+    player_id: str = Field(min_length=1, max_length=64)
+    accept: bool
+
+
+class SetPartnerRequest(BaseModel):
+    """Organizer pairing. Null ends the pair or clears the choice."""
+
+    partner_id: str | None = Field(max_length=64)
+
+
 class RegistrantPublicOut(BaseModel):
     """Names-only view of a registrant, safe for the public lobby page."""
 

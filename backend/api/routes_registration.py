@@ -15,7 +15,6 @@ import json
 import logging
 import secrets
 import sqlite3
-import unicodedata
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -46,6 +45,7 @@ from ..tournaments.player_secrets import generate_passphrase, generate_token
 from .db import add_co_editor, get_db, get_registration_co_editors, get_shared_registration_ids
 from .calendar_file import calendar_link, calendar_response
 from .elo_integration import elo_init_tournament
+from .partner_store import normalize_name as _normalize_name
 from .event_time import EventDetails, apply_event_patch, format_when
 from .club_elo import resolve_initial_strengths, team_strength
 from .routes_mex import build_mexicano_engine
@@ -2537,13 +2537,6 @@ async def send_waitlist_email(
 # corrupt ELO history).  Instead the player raises a *claim* that the organizer,
 # who knows who actually played, approves.  The name search is scoped to the
 # current lobby's club/community to limit who-played-what exposure.
-
-
-def _normalize_name(name: str) -> str:
-    """Lowercase, collapse whitespace, and strip accents ("José" → "jose")."""
-    folded = unicodedata.normalize("NFKD", name)
-    stripped = "".join(ch for ch in folded if not unicodedata.combining(ch))
-    return " ".join(stripped.strip().lower().split())
 
 
 def _name_matches(query: str, candidate: str) -> bool:
