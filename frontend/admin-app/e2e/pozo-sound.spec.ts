@@ -91,9 +91,11 @@ const offline = (page: Page) =>
 const online = (page: Page) => page.unroute('**/round-timer');
 /** The connection comes back: the page reads the timer again. */
 async function reconnect(page: Page) {
+  // Listen first: the retry of a read that failed offline can come while the clock runs, and then
+  // the page does not read again.
+  const read = page.waitForResponse((r) => r.url().endsWith('/round-timer'));
   // A read younger than this is not repeated.
   await page.clock.runFor(11_000);
-  const read = page.waitForResponse((r) => r.url().endsWith('/round-timer'));
   await page.evaluate(() => {
     window.dispatchEvent(new Event('offline'));
     window.dispatchEvent(new Event('online'));
