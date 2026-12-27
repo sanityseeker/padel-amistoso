@@ -1,5 +1,6 @@
 import { t as tx } from '../../i18n';
 import { formatRoundLabel } from '../../roundLabel';
+import type { LobbyDetail } from '../../types';
 
 export type TournamentKind = 'group_playoff' | 'mexicano' | 'playoff';
 export type EntryMode = 'individual' | 'team';
@@ -83,6 +84,59 @@ export const newTeam = (members: string[] = ['', '']): Team => ({
   members,
   name: '',
 });
+
+/** Each confirmed partner pair of a lobby once, as names, in sign-up order. Empty with the switch off. */
+export function lobbyPairs(lobby: LobbyDetail): [string, string][] {
+  if (!lobby.partner_signup) return [];
+  const names = new Map(lobby.registrants.map((r) => [r.player_id, r.player_name]));
+  const seen = new Set<string>();
+  const out: [string, string][] = [];
+  for (const r of lobby.registrants) {
+    const partner = r.partner?.status === 'confirmed' ? r.partner.player_id : null;
+    const name = partner ? names.get(partner) : undefined;
+    if (!partner || !name || seen.has(r.player_id)) continue;
+    seen.add(partner);
+    out.push([r.player_name, name]);
+  }
+  return out;
+}
+
+/**
+ * The teams of a lobby conversion after the selection went from `before` to `after`: deselected
+ * players leave their slot, and a pair that is now fully selected becomes a team. A pair that was
+ * already selected is left alone, so one the organizer split by hand stays split.
+ */
+export function syncTeams(
+  teams: Team[],
+  pairs: [string, string][],
+  before: Set<string>,
+  after: Set<string>,
+): Team[] {
+  const left = teams.map((team) => ({
+    ...team,
+    members: team.members.map((m) => (before.has(m) && !after.has(m) ? '' : m)),
+  }));
+  const taken = new Set(left.flatMap(teamMembers));
+  const added = pairs
+    .filter(
+      (pair) =>
+        pair.every((n) => after.has(n) && !taken.has(n)) && pair.some((n) => !before.has(n)),
+    )
+    .map((pair) => newTeam([...pair]));
+  const filled = filledTeams([...left, ...added]);
+  return filled.length ? filled : [newTeam(), newTeam()];
+}
+
+/** Deal `pool` into full teams, keeping the confirmed pairs together. Leftovers stay out. */
+export function dealTeams(pool: string[], pairs: [string, string][], size: number): string[][] {
+  const inPool = new Set(pool);
+  const kept = size === 2 ? pairs.filter((pair) => pair.every((n) => inPool.has(n))) : [];
+  const paired = new Set(kept.flat());
+  const rest = pool.filter((n) => !paired.has(n));
+  const out: string[][] = kept.map((pair) => [...pair]);
+  for (let i = 0; i + size - 1 < rest.length; i += size) out.push(rest.slice(i, i + size));
+  return out;
+}
 
 export const defaultGroupName = (index: number) => String.fromCharCode(65 + (index % 26));
 
