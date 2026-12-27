@@ -78,6 +78,9 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   see `public-pages.md`.
 - The nav dots are worked out in `PlayerLayout` and shared with the phone tab bar through `player/dots.ts`.
 - `HubPushToggle` (all events) is for the Hub, `PushToggle` (one tournament) for the TV page.
+- A browser has ONE push subscription for the whole site, also used by the organizer alerts
+  (`features/organization/organizerPush.ts`). Use `src/pwa/push.ts`: each user keeps a
+  `padel-push-*` key, and the subscription ends only when no key is left.
 
 ## First steps (onboarding lists)
 
@@ -123,6 +126,31 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   `TieBreakInfo` explains the order (`status.tie_rule`); never re-sort the server order.
 - Player League calls ("I can't play", my-availability) go through `leaguePlayerApi` in
   `player/api.ts` with the tournament player token, never the admin token.
+
+## Score outbox (`features/outbox`)
+
+- First entries and organizer edits through the `record*` endpoints are stored in localStorage
+  (`amistoso-score-outbox:<role>:<tid>:<matchId>`, never a token) before the request and sent later.
+  Corrections, accept, escalate, resolve, clear, Undo, format changes and rounds are not queued: they
+  use `networkMode: 'always'` and fail with `NetworkError` (`network.ts`).
+- `OutboxHost` picks the role by path: `/admin` organizer (`adminSend.ts`, the only file that may use
+  `api()`), `/player` and `/tv/` player (`playerSend.ts`, tournament tokens only). Other pages send nothing.
+- The banner leaves out an item while its `UnsentScore` notice has a layout box (`markShown`).
+  Its "Open event" link passes the match (`reveal.ts`); a page that can hide a match opens it there.
+- A failed refetch must not replace a loaded page, and only a 401/403 from `/auth/me` drops the organizer
+  login.
+
+## Pozo (`features/pozo`, `features/roundtimer`)
+
+- A tennis Pozo asks Singles or Doubles first. Doubles uses the padel rules (`entryRules`), not the
+  tennis Mexicano flip. Singles is `team_mode` without `team_roster`: never read `team_mode` alone as
+  fixed teams.
+- The organizer's timer panel is one row on a phone in every state and language: the courts must stay
+  on the first screen. There Reset is an icon (its `aria-label` carries the word, also the
+  "Confirm: reset" step) and "Time is up" is small text. `e2e/pozo.spec.ts` checks the height.
+- A Pozo story is a second organizer story (`MORE_STORIES` in `features/guide/guide.ts`, `?story=`).
+  `guide-shots/z-pozo.spec.ts` sorts last so its event is in no other picture, and runs alone with
+  `playwright test -c playwright.guide.config.ts z-pozo`.
 
 ## Sessions and API clients
 

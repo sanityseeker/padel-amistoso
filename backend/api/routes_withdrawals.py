@@ -74,6 +74,8 @@ def _stage_key(data: dict) -> str:
         return "gp-group" if t.phase == GPPhase.GROUPS else "gp-playoff"
     if ttype == TournamentType.PLAYOFF.value:
         return "po-playoff"
+    if ttype == TournamentType.POZO.value:
+        return "pozo-playoff"
     return "mex-playoff"
 
 

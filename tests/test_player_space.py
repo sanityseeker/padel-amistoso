@@ -21,13 +21,12 @@ from backend.api.player_secret_store import (
 )
 from backend.api.state import maybe_update_live_stats, _tournaments
 from backend.auth.security import create_profile_email_verify_token, create_profile_token
+from tests.conftest import live_profile_headers
 
 
 def _lb_headers() -> dict[str, str]:
     """Auth headers for the members-only leaderboard (any valid profile JWT)."""
-    from backend.auth.security import create_profile_token
-
-    return {"Authorization": f"Bearer {create_profile_token('lb-viewer')}"}
+    return live_profile_headers("lb-viewer")
 
 
 def _lb_club_headers(club_id: str) -> dict[str, str]:
@@ -1500,10 +1499,10 @@ class TestProfileJWT:
         res = client.get("/api/player-profile/space", headers=_headers(player_token))
         assert res.status_code == 401
 
-    def test_nonexistent_profile_id_in_token_returns_404(self, client: TestClient) -> None:
+    def test_nonexistent_profile_id_in_token_is_refused(self, client: TestClient) -> None:
         fake_token = create_profile_token(str(uuid.uuid4()))
         res = client.get("/api/player-profile/space", headers=_headers(fake_token))
-        assert res.status_code == 404
+        assert res.status_code == 401
 
 
 # ────────────────────────────────────────────────────────────────────────────

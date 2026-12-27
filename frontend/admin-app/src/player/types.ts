@@ -1,3 +1,4 @@
+import type { EventDetails } from '../eventTime';
 import type { Announcement, Match } from '../types';
 
 export interface Profile {
@@ -23,7 +24,7 @@ export interface Counterpart {
   wins: number;
   win_pct?: number;
 }
-export interface Entry {
+export interface Entry extends EventDetails {
   entity_type: 'tournament' | 'registration';
   entity_id: string;
   entity_name: string;
@@ -183,6 +184,9 @@ export interface PathRound {
   stage: string;
   walkover: boolean;
   walkover_lost: boolean;
+  /** Pozo rounds: the court played on (1 = top court), and a round sat out. */
+  court_position?: number | null;
+  rested?: boolean;
 }
 export interface TournamentPath {
   entity_id: string;

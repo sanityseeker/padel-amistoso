@@ -1,8 +1,8 @@
 """Routing of the React public pages: the spectator screen, sign-up, club landing and 404 page.
 
 Each route serves the React shell when a build exists and a "not built" notice (or a plain 404 page) when
-there is none. The shell is static: these routes never put tournament, lobby or player data into
-the HTML, so private tournaments, unlisted lobbies and player secrets stay behind the API's own checks.
+there is none. The only event data in the shell is the link preview (name, date, place, club, sport):
+what the page shows to anyone with the link. Player data and secrets stay behind the API's own checks.
 """
 
 from __future__ import annotations
@@ -83,22 +83,60 @@ def test_an_empty_slug_goes_to_the_events_directory(client, react_build, path):
     assert response.headers["location"] == "/events"
 
 
-def test_the_shell_never_carries_event_data(client, react_build, auth_headers):
-    """A private tournament, an unlisted lobby and a player secret are not in the page: only the API has them."""
+def test_the_shell_carries_only_what_the_page_shows(client, react_build, auth_headers):
+    """A private tournament and an unlisted lobby get a preview, and nothing else about them."""
     created = client.post(
         "/api/tournaments/mexicano",
-        json={"name": "Secret Cup", "player_names": ["A", "B", "C", "D"], "public": False},
+        json={"name": "Secret Cup", "player_names": ["Zelda", "Yuri", "Xavi", "Wren"], "public": False},
         headers=auth_headers,
     )
     assert created.status_code in (200, 201), created.text
     tid = created.json()["id"]
+    client.put(f"/api/tournaments/{tid}/notes", json={"admin_notes": "NOTE-HIDDEN"}, headers=auth_headers)
     secrets = client.get(f"/api/tournaments/{tid}/player-secrets", headers=auth_headers).json()["players"]
-    passphrase = next(iter(secrets.values()))["passphrase"]
-    for path in (f"/tv/{tid}", f"/register/{tid}", f"/club/{tid}"):
+
+    rid = client.post(
+        "/api/registrations",
+        json={
+            "name": "Quiet Lobby",
+            "join_code": "CODE-HIDDEN",
+            "message": "MESSAGE-HIDDEN",
+            "description": "DESCRIPTION-HIDDEN",
+        },
+        headers=auth_headers,
+    ).json()["id"]
+    client.patch(f"/api/registrations/{rid}", json={"admin_notes": "NOTE-HIDDEN"}, headers=auth_headers)
+    client.patch(
+        f"/api/registrations/{rid}/payment-settings",
+        json={"fee_cents": 500, "instructions": "IBAN-HIDDEN"},
+        headers=auth_headers,
+    )
+    entry = client.post(
+        f"/api/registrations/{rid}/register",
+        json={"player_name": "Vera", "join_code": "CODE-HIDDEN", "email": "vera@hidden.example.com"},
+    ).json()
+
+    hidden = [info["passphrase"] for info in secrets.values()] + [info["token"] for info in secrets.values()]
+    hidden += [
+        "Zelda",
+        "Yuri",
+        "Vera",
+        "-HIDDEN",
+        "hidden.example",
+        "admin",
+        "join",
+        entry["passphrase"],
+        entry["token"],
+    ]
+    for path, name in ((f"/tv/{tid}", "Secret Cup"), (f"/register/{rid}", "Quiet Lobby")):
         html = client.get(path).text
-        assert "Secret Cup" not in html
-        assert passphrase not in html
-        assert tid not in html.replace(path, "")
+        assert f'<meta property="og:title" content="{name}">' in html
+        assert '<meta name="robots" content="noindex">' in html
+        for value in hidden:
+            assert value not in html, value
+    # An address of nothing gets the plain shell.
+    for path in (f"/register/{tid}", f"/club/{tid}"):
+        assert client.get(path).text == SHELL
     # The directory feed still hides it, and the secrets still need the organizer.
     assert all(item["id"] != tid for item in client.get("/api/public-events").json())
     assert client.get(f"/api/tournaments/{tid}/player-secrets").status_code in (401, 403)

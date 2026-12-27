@@ -8,13 +8,14 @@ Torneos Amistosos is an app to organize **padel** and **tennis** events. With th
 
 Did you find a bug or unexpected behavior, or do you have a suggestion? [Open an issue on GitHub](https://github.com/sanityseeker/padel-amistoso/issues/new).
 
-The app supports four tournament formats:
+The app supports five tournament formats:
 
 | Format | Description |
 | --- | --- |
 | **Group + Play-off** | Round-robin groups, then a single-elimination or double-elimination bracket |
 | **Mexicano** | New pairings each round from the ratings, a fixed total of points per match, and optional seeded play-offs |
 | **Dynamic League** | Rounds over many weeks with full matches in sets; new opponents each round from the standings |
+| **Pozo** | Short matches on a ladder of courts for one evening: winners move up, losers move down, with a round timer and an optional final |
 | **Direct Play-offs** | No group stage: seed the players and play a bracket immediately |
 
 You can try the app on two demo sites:
@@ -46,6 +47,7 @@ This project is a prototype and it continues to change. One data scientist with 
 - [Reference](#reference) — the detailed settings and formulas
   - [Mexicano advanced settings](#mexicano-advanced-settings)
   - [Dynamic League](#dynamic-league)
+  - [Pozo](#pozo)
   - [Starting seeding (new tournaments)](#starting-seeding-new-tournaments)
   - [Seeding logic (play-offs)](#seeding-logic-play-offs)
   - [ELO rating system](#elo-rating-system)
@@ -146,15 +148,34 @@ Mexicano has many settings for scoring and pairing. See [Mexicano advanced setti
 
 **Dynamic League:** a league over many weeks. Each round is a match day with a deadline, the players play full matches in sets, and the standings give league points (3/1/0). See [Dynamic League](#dynamic-league).
 
+**Pozo:** short matches on a ladder of courts. After each round the winners move one court up and the losers one court down. A round timer can stop all courts together. See [Pozo](#pozo).
+
 **Direct Play-offs:** there is no group stage. Seed the players in the order that you want, and play the bracket immediately.
+
+**Date and place:** a tournament can have a start, an end (optional) and a place. Set them in the create form, or later in Tournament settings → **General**. A tournament made from a lobby takes the lobby's date and place, and then keeps its own copy. Every date shows in the time zone of the event, which is the time zone of the organizer's browser.
+
+**Repeat event:** the menu of a tournament opens the create form with the same settings. The players and teams stay empty. The form suggests the same time a week later, the next one that is ahead. The date stays empty when the old tournament had none. After the create, the app also copies the TV, message and payment settings and the co-editors.
 
 ### Registration lobbies
 
 1. Create a sign-up lobby.
 2. Send the link to the players. Players register themselves with their name and answer the custom questions that you set.
-3. When the registration closes, convert the lobby into a tournament with one click. The player passphrases stay the same.
+3. When the registration closes, convert the lobby into a tournament with one click. The player passphrases stay the same. In a team tournament, each team member keeps their own passphrase.
 
 You can also add **co-editors** (collaborators) to a registration lobby. Then more than one organizer can manage the registrations.
+
+**Date, place and player limit:** a lobby can have a start, an end, a place and a limit of players (2 to 1000). The sign-up page, the Events page, the club page and the Player Hub show them, with a count such as "12 / 16". At the limit, the sign-up page refuses new players ("This sign-up is full."). An organizer can still add a player. There is no waiting list.
+
+**Partner sign-up:** a switch in the lobby settings (off by default). A player can name a partner in the sign-up form or later. The partner does not have to be signed up yet.
+
+- A pair exists only after the partner confirms, or after the organizer sets it (player menu → **Set partner**). Two players who name each other are a pair at once.
+- A player without a partner is always fine. A named partner holds no place in a player limit. Each player pays their own fee.
+- The public page does not show who is paired. The app sends push (or email, without push) to a signed-up player about a request, a confirmation, a refusal or the end of a pair. It never writes to a partner who has not signed up, and it sends at most 5 such messages per player per hour.
+- When you convert the lobby, confirmed pairs are the teams, and **Auto pair** keeps them together.
+
+**Calendar and reminder:** a dated event has an "Add to calendar" link (an `.ics` file; 2 hours when there is no end time). The day before, the app reminds the players. A lobby has the switch in **Email → Reminder**. A tournament has the method **Event reminder** in Settings → **Notifications**. If the date changes after the reminder went out, the app sends a new one the day before the new date. A change of date or place sends no message by itself.
+
+**Repeat event:** the menu of a lobby makes a new lobby with the same settings, a week later. Players and payments are not copied. A join code is replaced by a new one.
 
 Tip for organizers: tell players to link their registrations to the passphrase of their **Player Hub** profile, or to use the same email. Then the events show automatically on their `/player` dashboard.
 
@@ -210,11 +231,12 @@ The app gives each player a unique **passphrase** (for example, `brave-little-ti
 - **Confirmation of player scores**: select how the app processes scores from players:
   - **Immediate**: the app applies the score immediately.
   - **Required**: the score stays pending until the opponent team does one of these actions: it accepts the score, it sends a correction, or it sends the score to the organizer.
+- **Scores without a connection**: a score that cannot be sent stays on the device and the app sends it later, while a page of the app is open. The match and a banner show it until the server has it. If someone recorded another score in the meantime, nothing is overwritten: you see both and choose **Use my score** or **Keep the recorded score**. Corrections, confirmations, disputes, clearing and new rounds are not stored: they need a connection. A page must have loaded online first.
 - **Match comments**: add a short note to a match (for example, "Moved to Court 2"). The public screen shows the note.
 - **Announcement banner**: show a message to all players on the public screen and on their Player Hub event page.
 - **Announcements**: post short Markdown messages during play from the tournament's **Announcements** tab (up to 1000 characters each; the app keeps the 20 newest, pinned ones are kept first). They show on each player's Player Hub event page and on the TV screen, newest first with the posting time, and update live. Pin a post to keep it on top, or delete it. With **Notify players** (on by default), players who turned notifications on get a push notification that opens their event page. The Hub card shows an *Announcement* badge, marked *New announcement* until the player opens the event page or marks it as seen.
 - **Co-editing**: share a tournament with other registered users as co-editors. Co-editors can manage rounds and scores. Only the owner or an admin can delete the tournament or manage the collaborators.
-- **Player list changes**: you can add players during the tournament (in Mexicano, and in Group + Play-off during the group phase). In Mexicano rounds, you can also remove a player if the player has no pending match. In the other cases, use [Withdraw](#withdrawing-a-participant).
+- **Player list changes**: you can add players during the tournament (in Mexicano and Pozo, and in Group + Play-off during the group phase). In Mexicano and Pozo rounds, you can also remove a player if the player has no pending match. In the other cases, use [Withdraw](#withdrawing-a-participant).
 - **Player contacts and email**: record the contact data and email of each player. If SMTP is configured, the app can send these emails: passphrase reminders, round schedules, organizer announcements, and final results.
 
 ### Withdrawing a participant
@@ -225,8 +247,8 @@ On the tournament page, in the **Players** tab, each row has a **Withdraw** butt
 |---|---|---|
 | Group stage, fixed teams or singles | **The 50% rule.** If the entry played fewer than half of its group matches, all its group results are **annulled** and it leaves the group. If it played half or more, the played results stand and its remaining matches become **walkovers (W/O)** for the opponents. | Yes, during the group stage, while the group roster does not change |
 | Group stage, rotating partners | The person is **left out of all following rounds**. Played matches stay. If the person has an unplayed match in the current round, that match is removed and its other three players sit out this round (they play first in the next round). | Yes, until the next round is generated |
-| Any play-off bracket (Group + Play-off, Play-offs, Mexicano play-offs) | **Forfeit.** The pending match becomes a walkover and the opponent advances. If the opponent is not known yet, the walkover is recorded as soon as it is known. In double elimination, the entry does not play in the losers bracket: that opponent also advances by walkover. The same applies to a 3rd-place match. | No |
-| Mexicano rounds | Use the existing remove button (unchanged). | No |
+| Any play-off bracket (Group + Play-off, Play-offs, Mexicano and Pozo play-offs) | **Forfeit.** The pending match becomes a walkover and the opponent advances. If the opponent is not known yet, the walkover is recorded as soon as it is known. In double elimination, the entry does not play in the losers bracket: that opponent also advances by walkover. The same applies to a 3rd-place match. | No |
+| Mexicano or Pozo rounds | Use the existing remove button. | No |
 
 Rules for all cases:
 
@@ -248,6 +270,8 @@ Each tournament has a public TV view at `/tv/<id>`, or at a custom alias, for ex
 - The bracket rendering.
 - The confirmation mode of player scores.
 
+Until the start time, the TV page also shows the date and place of the tournament.
+
 ### Exporting results
 
 When the tournament has a champion, you can export a self-contained HTML or PDF summary. The summary contains a bracket diagram and, optionally, all match results.
@@ -256,7 +280,11 @@ When the tournament has a champion, you can export a self-contained HTML or PDF 
 
 ### Self-registration
 
-If the organizer opened a registration lobby, open the link from the organizer and enter your name to register.
+If the organizer opened a registration lobby, open the link from the organizer and enter your name to register. The page shows the date and place, when the organizer set them. When all places are taken, you cannot register. You can still open and change your own entry.
+
+**Playing with a partner:** when the organizer turned on partner sign-up, name your partner in the form or on your sign-up page. Your partner must confirm it on their own sign-up page. If your partner did not sign up yet, send them the sign-up link. You can change or remove your partner while the sign-up is open.
+
+A shared link to a sign-up page, a tournament or a club shows a preview in chat apps: the name, date, place and club. An unlisted lobby and a private tournament tell search engines not to index the page.
 
 **Did you play before but you do not have your code?** On the registration page, the "Played before?" section gives three ways to identify yourself:
 
@@ -288,6 +316,8 @@ Players can enter the scores of their own matches without an admin account:
 2. After you log in, a "Record Score" form shows on your pending matches.
 3. If score confirmation is **Required**, the opponent team examines the score. The team can accept it, send a correction, or send it to the organizer for a decision.
 
+With no connection, the score stays on the phone and is sent later, while a page of the app is open (on iPhone, open the app again). If the other team or the organizer recorded a score first, the player sees both and nothing is overwritten.
+
 The organizer can disable self-scoring at any time in Tournament settings → Scoring → Player scoring.
 
 ### Player Hub
@@ -299,6 +329,20 @@ Each player can use a personal **Player Hub** at `/player`. The Hub shows all th
 - **Career stats**: total wins, losses, and draws, points for and against, your best teammates, and your strongest rivals.
 - **Participant lookup**: find a player that you played with or against. See your records as partners and as opponents, and your win rate in each case.
 - **Linking events**: link an event with its passphrase from the registration, or use "Link existing" in the Player Hub. The app can link registrations with the same email automatically.
+- **Deleting the profile**: see below.
+
+#### Delete a profile
+
+A player can delete their own Player Hub profile with **Profile → Delete my profile**. It cannot be undone. The app asks for the profile passphrase again (the code of one event is not enough) and sends a confirmation to a verified email.
+
+- **Not possible** while the player is in a running event. The organizer must remove or withdraw the player first, or the event must end. An event without any activity for 60 days does not count.
+- **Open sign-ups** are cancelled, and the organizers get an alert.
+- **Unsettled payments** (reported, to refund, or paid for a sign-up that is cancelled) need a second confirmation.
+- **What stays**: match results, standings, rating numbers, and the amount, status, method and dates of payments. In all events the player gets one new name, `Anon` and four characters.
+- **What goes**: the name, email, contact, passphrase, sign-in links, sign-up answers, club memberships, participation claims, push subscriptions and "I can't play" notes.
+- **Not reached**: text that other people wrote (announcements, comments, organizer notes, custom team names that do not contain the exact name), emails already sent and mail logs, exported files, server logs and backups.
+
+An organizer account is separate from a player profile and stays.
 
 ---
 
@@ -476,7 +520,7 @@ Above `0`, `skill_gap` applies before the balance, and the app does not look ahe
 
 In 2v2 with individual players, the app uses the Mexicano grouping and its repeat weights. The same two pairs do not play against each other again while the round can avoid it.
 
-**"I can't play".** In the Player Hub, a player can flag "I can't play" for the current round or the next round, with an optional note. The call uses the player's tournament token, never an organizer token. A flag is not possible after the player has a score in that round. When a player sets a flag, the owner and the co-editors with an email address get an email. The workspace shows the flags, and each match with a flagged player gets a "A player can't play" mark. A flag for the next round is applied when that round is drafted: the player is not in the pool. Organizers can set or clear flags for a player too.
+**"I can't play".** In the Player Hub, a player can flag "I can't play" for the current round or the next round, with an optional note. The call uses the player's tournament token, never an organizer token. A flag is not possible after the player has a score in that round. When a player sets a flag, the owner and the co-editors with an email address get an email, and a push alert if they turned alerts on. The workspace shows the flags, and each match with a flagged player gets a "A player can't play" mark. A flag for the next round is applied when that round is drafted: the player is not in the pool. Organizers can set or clear flags for a player too.
 
 **Regenerate.** The organizer can pair the latest draft or published round again:
 - **Full**: pair all available players again. This is possible only when no match of the round has a score, a pending score or a postponement.
@@ -549,6 +593,78 @@ All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor 
 
 **Find your setup.** The button above the league settings shows one card for each setting: the pairing balance (singles and fixed pairs), the skill gap limit and the teammate repeat weight (rotating partners), and the minimum participation. The settings of a running league have the button too, without the minimum participation. For the pairing balance, an example shows made-up leagues of 6 to 32 players and 2 to 16 rounds: the average number of rematches, the average level difference between opponents, and the season of one player. It uses the real pairing engine (`POST /api/explain/league`, organizer login). The app simulates 5 leagues with fixed seeds, or 3 when players × rounds is more than 200. The example never changes the form. The minimum participation has a small example table (`POST /api/explain/league/participation`).
 
+
+### Pozo
+
+A **Pozo** is one evening of short matches on a ladder of courts. The first court in the list is the top court (position 1). To create one, select **Pozo (ladder)** in the create form (`POST /api/tournaments/pozo`). A Pozo needs at least 2 courts, and 8 players or 4 fixed teams. Tennis can also be singles (1 v 1): then 4 players are enough.
+
+#### Rules
+
+- Round 1 puts the entries on the courts at random. Ratings are not used.
+- After each round the winners move one court up and the losers one court down. Winners on the top court and losers on the bottom court stay.
+- With individual entry, partners change on a schedule: the two teams that meet on a court exchange players. Fixed teams and 1 v 1 never change.
+- When not all entries fit, only entries due on the bottom court rest, and they come back there.
+- A late player joins the players who rest. A player who leaves can cause a resting player to take the place, or the bottom court to close.
+- The next round needs every score. **Undo** removes a round that has no score. The same data gives the same draw, thus undo cannot draw different courts.
+- A corrected winner does not move the players of a later round. While the latest round has no score, the app offers to draw it again.
+- A walkover (W/O) moves the winners up and is never rated.
+
+#### Settings
+
+| Setting | Values | While the event runs |
+| --- | --- | --- |
+| Entry | Individual or fixed teams; in tennis also singles | No |
+| Rounds | 1 to 100, or rolling | Yes, not below the current round |
+| New partners every … rounds | 0 to 100 (0 = never); individual entry only | Yes, from the next draw |
+| Score in | Games or points | Only before the first score |
+| Minutes per match | 1 to 180, or empty for no timer | Yes, in the timer panel |
+| Total time | 15 to 600 minutes, or empty | Yes |
+| Courts | Ordered list, top court first | Yes, from the next draw |
+
+The app never ends an event by itself. When the rounds or the total time are used up, **End rounds** becomes the main action.
+
+#### Scoring and places
+
+A match has one score, two whole numbers from 0 to 99. It cannot end level: play a golden point. Players can enter and confirm scores as in the other formats.
+
+The place is the court that the last result leads to. On the same court, the entry that comes from the higher court is first. With changing partners, the two partners share a place. Entries that rest come after the courts, and entries that left have no place. There is no points total.
+
+#### Rating
+
+A ladder match counts by the points really played: $F = 0.6 \cdot \min(1,\ \text{points} / 32)$, and one game counts as 6 points. The usual change of at least 1 ELO does not apply to these matches: the smallest change is $F$. Play-off matches use the normal score format weight.
+
+#### Final and play-offs
+
+**End rounds** offers only what fits the courts in play: a final (court 1), semi-finals (courts 1–2) or quarter-finals (courts 1–4), with an optional third-place match, or the finish without play-offs. The pairs of the last round stay together. External participants cannot join. The export lists the final places, the ladder table, each round and the play-offs.
+
+#### Round timer
+
+Only a Pozo has a round timer: one countdown for all courts. The organizer starts, pauses and resets it. A new round shows the full time, not started. It never closes a match or blocks a score. The total time starts with the first start of the timer (without a timer: with the draw of round 1).
+
+The TV page and the organizer's timer panel have a sound switch: a tone at the start, one minute before the end and at zero. Browsers play no sound before a tap, thus tap the switch again after a reload. A locked phone stays silent.
+
+#### Notifications
+
+A new Pozo sends **Match ready** by push notification only, because an email for each short round is too much. The organizer can change this in **Settings → Notifications**.
+
+#### Pozo endpoints
+
+All paths are under `/api/tournaments`. "Editor" means the owner or a co-editor (organizer JWT). With a hidden schedule, other callers get no matches that are still to play.
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/pozo` | Organizer | Create a Pozo. No round is drawn. |
+| `GET` | `/{tid}/pozo/status`, `/{tid}/pozo/matches` | Anyone | Settings, courts, movement, table; ladder matches with `position`. |
+| `POST` | `/{tid}/pozo/next-round`, `/undo-round`, `/redraw-round` | Editor | Draw, remove or redraw a round (`expected_round`; 409 when it changed). |
+| `POST` | `/{tid}/pozo/record` | Editor or player | Record a ladder score (`score1`, `score2`). |
+| `POST` | `/{tid}/pozo/matches/{mid}/walkover` | Editor | Give the match to team `winner` (1 or 2). |
+| `PATCH` | `/{tid}/pozo/settings`, `/{tid}/pozo/courts` | Editor | Change settings or courts. |
+| `POST` | `/{tid}/pozo/end`, `/undo-end`, `/finish` | Editor | End the rounds, take that back, or finish without play-offs. |
+| `POST` | `/{tid}/pozo/playoff-preview`, `/start-playoffs` | Editor | Preview and start the play-offs. `GET`/`PUT /{tid}/pozo/playoff-seeding` edits the seeding. |
+| `GET` | `/{tid}/pozo/playoffs`, `/playoffs-schema` | Anyone | Play-off matches and bracket image. |
+| `POST` | `/{tid}/pozo/record-playoff`, `/record-playoff-tennis` | Editor or player | Play-off score in points or sets. |
+| `GET` | `/{tid}/round-timer` | Anyone | The countdown, as seconds left. |
+| `POST` | `/{tid}/round-timer` | Editor | `action`: `start`, `pause`, `reset` or `off`; `minutes` (1–180). |
 
 ### Group and league tie-breaks
 
@@ -635,7 +751,7 @@ Real set and game scores are stronger signals than points rounds. The app multip
 | One set | 0.8 |
 | Points (every tournament type) | 0.6 |
 
-The app never reads a points score as a set score. In a **Mexicano** round scored in points, $F$ is also multiplied by $\min(1,\ \text{points target} / 32)$. The points target is the configured target of the match, not the points played. A Mexicano match scored in sets (for example a play-off) has no length factor. The club rating chain uses the same weight.
+The app never reads a points score as a set score. In a **Mexicano** round scored in points, $F$ is also multiplied by $\min(1,\ \text{points target} / 32)$. The points target is the configured target of the match, not the points played. A Mexicano match scored in sets (for example a play-off) has no length factor. A [Pozo](#pozo) ladder match is weighted by the points played instead. The club rating chain uses the same weight.
 
 For a match with two or more sets, the margin mixes the sets and the games in equal parts: $\text{margin} = 0.5 \cdot \text{set share} + 0.5 \cdot \text{game share}$, where each share is $(a - b) / (a + b)$, and $R = 0.5 + \text{margin} / 2$. A match tie-break counts as one game. One-set and points matches use the plain ratio $R$ above. At equal ratings, a first match with $K = 40$ moves the rating by these shares of $K$ (weight included): 6-0 6-0 about 0.50, 6-4 6-3 about 0.41, 7-6 7-6 about 0.39, one set 6-4 about 0.24, a Mexicano round 13-11 with a 24-point target about 0.12.
 
@@ -664,7 +780,7 @@ When a player has 20 or more matches and an opponent has fewer, the player's cha
 
 #### Minimum delta clamping
 
-A winner always gets at least **+1** ELO. A loser always loses at least **−1** ELO. This rule applies for all margins and expected scores. Thus each result changes the rating.
+Except in a Pozo ladder match (see [Pozo](#pozo)), a winner always gets at least **+1** ELO. A loser always loses at least **−1** ELO. This rule applies for all margins and expected scores. Thus each result changes the rating.
 
 #### Tennis matches
 
@@ -682,6 +798,13 @@ The app calculates the match counts and the current ratings from the ELO log of 
 ### Authentication & API
 
 All actions that change tournaments need authentication. Examples are: create a tournament, record a score, and start the next round. Read-only endpoints are public. Examples are: view a tournament, and get the standings.
+
+#### Safe retries of scores
+
+The score endpoints (`.../gp/record-*`, `.../mex/record*`, `.../po/record*`) accept two optional fields:
+
+- `submission_id` (8 to 64 characters): the same sender can send the request again. A score that is already recorded answers `{"ok": true, "replayed": true}` and changes nothing.
+- `expected` (`activity_at`, `team1_ids`, `team2_ids`): the match as the sender saw it (`last_activity_at` and the team ids). If the match changed, the answer is `409` and nothing is written.
 
 #### Default credentials
 
@@ -785,9 +908,11 @@ You can use a reset link only one time. The link expires automatically.
 - The app signs JWT tokens with **HS256**.
 - The app reads the JWT secret from the `PADEL_JWT_SECRET` environment variable. If this variable is not set, the app generates a secret at the first start and saves it to `data/.jwt_secret`.
 - The app saves user data in `data/padel.db` (the same SQLite database as the tournaments).
+- Backups in `<data dir>/backups` (one a day, 7 kept) still hold a profile that a player deleted. If you restore a backup, the profile comes back: delete it again.
 - For production:
   - Set a strong `PADEL_JWT_SECRET` in the environment.
   - `AMISTOSO_CREATE_RATE_LIMIT` (default: `20`) caps tournament and lobby creation per client IP per minute.
+  - `AMISTOSO_TIMEZONE` (default: `UTC`) is the time zone for an event time that an API caller sends without one, for example `Europe/Madrid`. The app itself sends the zone of the organizer's browser.
   - Change the default admin password immediately.
   - Use HTTPS through a reverse proxy (for example, nginx or Caddy).
   - Examine `ACCESS_TOKEN_EXPIRE_MINUTES` in `backend/auth/security.py`.
@@ -796,6 +921,31 @@ You can use a reset link only one time. The link expires automatically.
     - `PADEL_SQLITE_TIMEOUT_SECS` (default: `15`)
     - `PADEL_SQLITE_BUSY_TIMEOUT_MS` (default: `15000`)
     - `PADEL_SQLITE_SYNCHRONOUS` (`NORMAL` by default)
+
+#### Event date, calendar and repeat endpoints
+
+Create, update and convert requests take `starts_at`, `ends_at`, `timezone` and `location`. A time without an offset is local time in `timezone`. Responses give UTC times that end in `Z`, plus `timezone`. In a `PATCH`, a field that you leave out keeps its value and `null` clears it. Lobbies also take `max_players`.
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| `PATCH` | `/api/tournaments/{tid}/event-details` | Editor | Set the date and place of a tournament. |
+| `GET` | `/api/registrations/{rid}/calendar.ics` | Anyone with the link | The calendar file of a dated lobby. |
+| `GET` | `/api/tournaments/{tid}/calendar.ics` | Anyone with the link | The calendar file of a dated tournament. |
+| `POST` | `/api/registrations/{rid}/repeat` | Editor | Make a new lobby with the same settings (`name` and the date fields are optional). |
+| `GET` | `/api/tournaments/{tid}/repeat-settings` | Editor | The create-form settings of a tournament, without players. |
+| `POST` | `/api/tournaments/{tid}/copy-settings` | Editor of both | Copy TV, message and payment settings and co-editors from `source_id`. |
+
+#### Partner endpoints
+
+Player endpoints take the entry `token` of the player in the body, under `/api/registrations/{rid}`. A passphrase is not accepted.
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/registrations/{rid}/player-partner/status` | Player | The own partner choice and the requests. |
+| `PUT` | `/api/registrations/{rid}/player-partner` | Player | Name a partner (`partner_name`). |
+| `POST` | `/api/registrations/{rid}/player-partner/answer` | Player | Confirm or decline a request (`player_id`, `accept`). |
+| `POST` | `/api/registrations/{rid}/player-partner/remove` | Player | Remove the own partner. |
+| `PUT` | `/api/registrations/{rid}/registrant/{player_id}/partner` | Editor | Pair two players (`partner_id`, or `null` to end the pair). |
 
 #### Payment endpoints
 
@@ -838,12 +988,26 @@ Each notification type of a tournament has its own method (**Settings → Notifi
 | Match ready, score to review, score disputed | Automatically | Notification and email |
 | Score confirmed, tournament finished, payment confirmed | Automatically | Notification only |
 | Announcements | When you post one with **Notify players** on | Notification only |
+| Event reminder | Automatically, the day before the start | Notification and email |
 | Tournament started, next round, final results, message to players, payment reminder | When you press **Send** | Notification and email |
 | Login codes | When you press **Send** | Always email |
 
 If email is not configured on the server, automatic notifications that are not off go by push.
 
 A player turns notifications on once per device in the Player Hub (Profile, or any event page). The switch covers all their events, also future ones. A notification opens the event in the Player Hub; players without a Hub account turn it on for one tournament on its TV page, and it opens that page.
+
+#### Alerts for organizers
+
+The owner and the co-editors of an event can get push alerts. Turn them on for each device in the account menu, **Alerts**. Each account chooses the types of alert, for all its devices.
+
+| Alert | When |
+| --- | --- |
+| Disputed score | A player corrects a score or escalates it |
+| New sign-up, cancelled sign-up | A player signs up for a lobby or cancels |
+| Reported payment | A player reports that they paid |
+| Cannot play | A Dynamic League player cannot play a round |
+
+The first sign-up, cancellation or payment of an event is sent at once. Those that follow in the next 10 minutes come in one summary. Alerts contain no email, amount or note.
 
 #### Email transports
 
@@ -990,8 +1154,8 @@ Then open <http://localhost:8000>.
 
 `/guide/players` and `/guide/organizers` are public step-by-step runbooks with screenshots. The same
 content is on the Info page (`/admin/info`). Each role has a share link and a one-file HTML download.
-Each role starts with a story: one event from sign-up to the final table, stage by stage. After it
-come single tasks to look up. A story or a task opens as slides: the stages stay at the top, and the
+Each role starts with a story: one event from sign-up to the final table, stage by stage. Organizers
+also have a Pozo story. After the stories come single tasks to look up. A story or a task opens as slides: the stages stay at the top, and the
 reader goes on with a button, a swipe, an arrow key or a tap on the ringed control. In a small space,
 the picture shows the area around that control.
 

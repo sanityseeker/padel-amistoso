@@ -1,7 +1,8 @@
 import { t as tx } from '../../i18n';
 import { formatRoundLabel } from '../../roundLabel';
+import type { LobbyDetail } from '../../types';
 
-export type TournamentKind = 'group_playoff' | 'mexicano' | 'playoff';
+export type TournamentKind = 'group_playoff' | 'mexicano' | 'playoff' | 'pozo';
 export type EntryMode = 'individual' | 'team';
 export type Sport = 'padel' | 'tennis';
 /** The formats offered in the form. `league` (Dynamic League) is the `mexicano` API type with
@@ -31,15 +32,23 @@ export interface EntryRules {
 //   Group + Play-off   padel: Team = fixed teams, Individual = dynamic pairs;  tennis: always team_mode.
 //   Mexicano           padel: Team = fixed teams;  tennis: Individual = 1 v 1 (team_mode), Team = 2 v 2.
 //   Play-offs          padel: always teams;  tennis: Individual = singles, Team = pairs.
+//   Pozo               padel: as Mexicano;  tennis: Singles (team_mode, no roster) or Doubles, which
+//                      follows the padel Mexicano rule.
 export function entryRules(
   kind: TournamentKind,
   sport: Sport,
   entry: EntryMode,
   convert: boolean,
+  /** A tennis Pozo played 1 v 1; no other format reads it. */
+  singles = false,
 ): EntryRules {
   const team = entry === 'team';
   if (kind === 'group_playoff')
     return { choice: true, builder: team, teamMode: sport === 'tennis' ? true : team };
+  if (kind === 'pozo')
+    return singles
+      ? { choice: false, builder: false, teamMode: true }
+      : { choice: true, builder: team, teamMode: team };
   if (kind === 'mexicano') {
     if (sport === 'tennis')
       // The builder is for composing fixed teams; tennis "Team" is dynamic pairing of individuals.
@@ -53,6 +62,27 @@ export function entryRules(
 
 export const defaultEntry = (kind: TournamentKind, sport: Sport): EntryMode =>
   kind === 'playoff' && sport === 'padel' ? 'team' : 'individual';
+
+/** The Individual / Team choice behind a stored `team_mode`; `null` when it does not tell them apart
+ *  (tennis Group + Play-off is always `team_mode`). */
+export function entryFromTeamMode(
+  kind: TournamentKind,
+  sport: Sport,
+  teamMode: boolean,
+): EntryMode | null {
+  if (sport === 'tennis' && kind === 'group_playoff') return null;
+  // Tennis Mexicano: "Individual" plays 1 v 1, which the server stores as `team_mode`.
+  const team = sport === 'tennis' && kind === 'mexicano' ? !teamMode : teamMode;
+  return team ? 'team' : 'individual';
+}
+
+/** A tennis Pozo played 1 v 1. `team_mode` is also true for fixed teams; only those have a roster. */
+export const isSinglesPozo = (
+  kind: TournamentKind,
+  sport: Sport,
+  teamMode: boolean,
+  hasRoster: boolean,
+) => kind === 'pozo' && sport === 'tennis' && teamMode && !hasRoster;
 
 export const clean = (value: string) => value.trim();
 export const teamLabel = (team: Team) =>
@@ -70,6 +100,59 @@ export const newTeam = (members: string[] = ['', '']): Team => ({
   members,
   name: '',
 });
+
+/** Each confirmed partner pair of a lobby once, as names, in sign-up order. Empty with the switch off. */
+export function lobbyPairs(lobby: LobbyDetail): [string, string][] {
+  if (!lobby.partner_signup) return [];
+  const names = new Map(lobby.registrants.map((r) => [r.player_id, r.player_name]));
+  const seen = new Set<string>();
+  const out: [string, string][] = [];
+  for (const r of lobby.registrants) {
+    const partner = r.partner?.status === 'confirmed' ? r.partner.player_id : null;
+    const name = partner ? names.get(partner) : undefined;
+    if (!partner || !name || seen.has(r.player_id)) continue;
+    seen.add(partner);
+    out.push([r.player_name, name]);
+  }
+  return out;
+}
+
+/**
+ * The teams of a lobby conversion after the selection went from `before` to `after`: deselected
+ * players leave their slot, and a pair that is now fully selected becomes a team. A pair that was
+ * already selected is left alone, so one the organizer split by hand stays split.
+ */
+export function syncTeams(
+  teams: Team[],
+  pairs: [string, string][],
+  before: Set<string>,
+  after: Set<string>,
+): Team[] {
+  const left = teams.map((team) => ({
+    ...team,
+    members: team.members.map((m) => (before.has(m) && !after.has(m) ? '' : m)),
+  }));
+  const taken = new Set(left.flatMap(teamMembers));
+  const added = pairs
+    .filter(
+      (pair) =>
+        pair.every((n) => after.has(n) && !taken.has(n)) && pair.some((n) => !before.has(n)),
+    )
+    .map((pair) => newTeam([...pair]));
+  const filled = filledTeams([...left, ...added]);
+  return filled.length ? filled : [newTeam(), newTeam()];
+}
+
+/** Deal `pool` into full teams, keeping the confirmed pairs together. Leftovers stay out. */
+export function dealTeams(pool: string[], pairs: [string, string][], size: number): string[][] {
+  const inPool = new Set(pool);
+  const kept = size === 2 ? pairs.filter((pair) => pair.every((n) => inPool.has(n))) : [];
+  const paired = new Set(kept.flat());
+  const rest = pool.filter((n) => !paired.has(n));
+  const out: string[][] = kept.map((pair) => [...pair]);
+  for (let i = 0; i + size - 1 < rest.length; i += size) out.push(rest.slice(i, i + size));
+  return out;
+}
 
 export const defaultGroupName = (index: number) => String.fromCharCode(65 + (index % 26));
 
@@ -155,6 +238,26 @@ export function matchesPerSide(sizes: number[]): string {
 
 /** Players who rest in one round of rotating-partner groups: those left over after fours. */
 export const restsPerRound = (sizes: number[]) => sizes.reduce((sum, size) => sum + (size % 4), 0);
+
+/** Who plays a Pozo round, counted in entries (players, or teams in team mode). A court holds 4
+ *  players or 2 teams, and a ladder needs 2 courts. */
+export function pozoSize(entries: number, courts: number, teamMode: boolean) {
+  const perCourt = teamMode ? 2 : 4;
+  const used = Math.min(courts, Math.floor(entries / perCourt));
+  return {
+    min: 2 * perCourt,
+    ready: used >= 2,
+    play: used * perCourt,
+    rest: entries - used * perCourt,
+  };
+}
+
+/** The rounds that change partners, up to `last`: 1+every, 1+2*every, ... */
+export function partnerRounds(every: number, last: number): number[] {
+  const out: number[] = [];
+  for (let round = 1 + every; every > 0 && round <= last; round += every) out.push(round);
+  return out;
+}
 
 export const nextPowerOfTwo = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
 
@@ -251,23 +354,31 @@ const KIND_LABELS: Record<TournamentKind | 'lobby', string> = {
   group_playoff: 'GP',
   mexicano: 'Mexicano',
   playoff: 'Playoffs',
+  pozo: 'Pozo',
   lobby: 'Lobby',
 };
 
-/** The suggested name of a new event: club, sport, format and today's date (as the legacy form did). */
+/** The date as `defaultTitle` writes it. */
+export const titleDate = (date: Date = new Date()) =>
+  date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** The suggested name of a new event: club, sport, format and the event's date, or today's when none is set. */
 export function defaultTitle(
   kind: TournamentKind | 'lobby',
   sport: string,
   clubName?: string | null,
-  entry?: EntryMode | null,
+  entry?: EntryMode | 'singles' | 'doubles' | null,
   league = false,
+  eventDate?: Date,
 ): string {
-  const date = new Date().toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-  const entryLabel = entry === 'team' ? 'Teams' : entry === 'individual' ? 'Individual' : null;
+  const date = titleDate(eventDate);
+  const labels = {
+    team: 'Teams',
+    individual: 'Individual',
+    singles: 'Singles',
+    doubles: 'Doubles',
+  };
+  const entryLabel = entry ? labels[entry] : null;
   const kindLabel = league ? 'Dynamic League' : KIND_LABELS[kind];
   return [clubName, sport === 'tennis' ? 'Tennis' : 'Padel', kindLabel, entryLabel, date]
     .filter(Boolean)

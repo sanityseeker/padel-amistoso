@@ -24,6 +24,16 @@ paths:
   `routes_workspace.py` (`GET /api/tournaments/{tid}/workspace`: the organizer workspace
   in one call, built from the existing GET handlers), `routes_schema.py` (bracket
   preview), `routes_share.py` (HTML/PDF export).
+- `routes_round_timer.py`: the countdown of a Pozo round; only a Pozo in its rounds has one.
+  `tournaments.round_timer` is written only there, never by the `save_tournament` upsert; a change calls
+  `bump_tournament_version` and `notify_tournament` (or `save_tournament`). Answers carry seconds left,
+  never a time of day. `routes_pozo` calls `reset_timer` when a round is drawn, undone or ended. With a
+  timer the first START (not the first draw) sets the engine's `started_at`; so does switching it off.
+- `routes_pozo.py`: a new Pozo sends `match_ready` by push only (`apply_pozo_defaults`); every other way
+  to make one (lobby conversion, repeat) must call it and `build_pozo_engine` too.
+- Every score endpoint (`record*`) opens with `helpers._begin_score` (replay by `submission_id`, then
+  permission, then the `expected` match state) inside the tournament lock, and passes `submission_id`
+  to the history stamp. Return its dict at once: no engine call, rating or notification may run first.
 - Mexicano League routes are in `routes_mex.py` (`/mex/rounds/...`, `/mex/matches/{mid}/postpone`;
   README table). `helpers.is_league(t)` detects the mode. Event lists send
   `league` next to `type` (`is_league_tournament(tid)` when only the id is known); a new list must too. A draft round is visible only
@@ -67,6 +77,21 @@ paths:
   A player subscribes per tournament (TV page, `push_subscriptions`) or once for the whole Hub profile
   (`profile_push_subscriptions`, `/api/player-profile/push/*`); the senders in `push.py` merge both.
   `_send_alert` takes a localized text per player (`body_in`) and links Hub players to the Hub event page.
+- Event date and place: `event_time.py` (pure). `starts_at` / `ends_at` are stored as UTC text
+  `YYYY-MM-DDTHH:MM:SSZ` next to the event's IANA `timezone` and `location`, on both `registrations`
+  and `tournaments`; every date is shown in the event's zone. Requests without an offset are wall
+  clock in that zone; `PATCH` keeps an absent field and clears a `null` one. `calendar_file.py` builds
+  the `.ics`, `routes_repeat.py` repeats an event, `link_preview.py` writes the shell's preview tags.
+- A lobby's `max_players` is enforced inside the INSERT (`insert_registrant(enforce_limit=True)`);
+  an organizer may add past it.
+- Partner sign-up (`registrations.partner_signup`): each registrant row holds its own choice
+  (`partner_id`, `partner_name`, `partner_status`); a pair is two confirmed rows that point at each
+  other, and reading treats a broken link as `left`. `partner_store.py` has the rules (functions take
+  an open `conn`; run them under the lobby lock), `partner_notices.py` the rate-limited push/email,
+  `routes_partners.py` the routes (entry token only). Call `partner_store.release_player` before every
+  registrant `DELETE`. `partner_name` is the only column that holds another person's name.
+- `event_reminders.py`: hourly task, one reminder per event, player and start time
+  (`event_reminders_sent`); a moved event is reminded again.
 - `payment_reminders.py`: hourly task, one automatic reminder per fee and due date (`payment_auto_reminders`),
   switched by `PaymentSettings.auto_remind`.
 - `push.py` and `push_events.py` are web push. `conftest.py` stubs
@@ -75,6 +100,14 @@ paths:
   `AMISTOSO_DEMO_TTL_DAYS` (demo instance only).
 - `backup.py`: periodic SQLite backups, started and stopped in the app lifespan.
 - `rate_limit.py`, `leaderboard_cache.py`.
+- `organizer_alerts.py` (+ `routes_organizer_alerts.py`): push alerts to the owner and co-editors.
+  Call a `notify_*` function at the end of a success path; it never raises. Sign-ups, cancellations
+  and payments are bundled in memory (`_bundles`, reset in `conftest.py`).
+- `profile_erasure.py`: a player deletes their own profile. The person becomes a tombstone ghost
+  (`player_profiles.deleted_at`, name `Anon XXXX`). Two rules: a new query that lists or finds ghosts
+  or profiles must exclude `deleted_at IS NOT NULL`; a new place that stores a player's name, email or
+  code must be handled in `profile_erasure` (`tests/test_profile_erasure.py` scans for traces).
+  A profile token works only while its profile exists (`auth/deps.py`).
 - Rating modules (`elo_*`, `club_elo`, `community_elo*`, `rating_scope`, `player_card`,
   `tournament_card`) are described in `ratings-elo.md`.
 

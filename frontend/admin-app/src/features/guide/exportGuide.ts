@@ -2,6 +2,7 @@ import { downloadHtml } from '../../admin/tournament/exportReport';
 import { currentLanguage, t as tx } from '../../i18n';
 import {
   GUIDE,
+  MORE_STORIES,
   STORIES,
   guideUrl,
   othersLabel,
@@ -78,8 +79,14 @@ dd{margin:0 0 .75rem}
 /** Saves one role as a single HTML file with the pictures inside, to send or to print. */
 export async function downloadRunbook(role: Role) {
   const title = role === 'players' ? tx('Guide for players') : tx('Guide for organizers');
-  const story = STORIES[role];
-  const stages = await Promise.all(story.stages.map((stage, i) => chapter(role, stage, i)));
+  const stories = await Promise.all(
+    [STORIES[role], ...MORE_STORIES[role].map((name) => STORIES[name]!)].map(
+      async (story) =>
+        `<h2>${esc(text(story.title))}</h2><p>${line(story.intro)}</p>${(
+          await Promise.all(story.stages.map((stage, i) => chapter(role, stage, i)))
+        ).join('')}`,
+    ),
+  );
   const tasks = await Promise.all(
     GUIDE[role].map(
       async (task) =>
@@ -92,6 +99,6 @@ export async function downloadRunbook(role: Role) {
     `<!doctype html><html lang="${currentLanguage()}"><head><meta charset="utf-8">` +
       `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>` +
       `<style>${STYLE}</style></head><body class="${role}"><h1>${esc(title)}</h1>` +
-      `<p><a href="${esc(link)}">${esc(link)}</a></p><h2>${esc(text(story.title))}</h2><p>${line(story.intro)}</p>${stages.join('')}${tasks.join('')}</body></html>`,
+      `<p><a href="${esc(link)}">${esc(link)}</a></p>${stories.join('')}${tasks.join('')}</body></html>`,
   );
 }

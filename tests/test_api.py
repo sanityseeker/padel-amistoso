@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 # Captured at module load time, before conftest's autouse fixture replaces
 # ``player_secret_store.delete_secrets_for_tournament`` with an in-memory
 # no-op for test speed/isolation (see test_player_auth.py for the same
@@ -856,6 +858,21 @@ class TestMexicanoAPI:
         r = client.post("/api/tournaments/mexicano", json=body, headers=auth_headers)
         assert r.status_code == 422
 
+    @pytest.mark.parametrize("body", [{}, {"n_teams": 4}])
+    def test_no_playoffs_after_the_tournament_is_finished(self, client, auth_headers, body):
+        tid = self._create(client, auth_headers)
+        client.post(f"/api/tournaments/{tid}/mex/next-round", headers=auth_headers)
+        for m in client.get(f"/api/tournaments/{tid}/mex/matches").json()["current_matches"]:
+            client.post(
+                f"/api/tournaments/{tid}/mex/record",
+                json={"match_id": m["id"], "score1": 20, "score2": 12},
+                headers=auth_headers,
+            )
+        assert client.post(f"/api/tournaments/{tid}/mex/finish", headers=auth_headers).status_code == 200
+        r = client.post(f"/api/tournaments/{tid}/mex/start-playoffs", json=body, headers=auth_headers)
+        assert (r.status_code, r.json()["detail"]) == (400, "The tournament is finished")
+        assert client.get(f"/api/tournaments/{tid}/mex/status").json()["phase"] == "finished"
+
     def test_playoffs_schema_double_elim_splits_by_side(self, client, auth_headers):
         tid = self._create(client, auth_headers)
         client.post(f"/api/tournaments/{tid}/mex/next-round", headers=auth_headers)
@@ -1520,7 +1537,7 @@ class TestRegistrationAPI:
         # names-only player list is public; no secrets/answers/emails leak
         [public_entry] = pub.json()["registrants"]
         assert public_entry["player_name"] == "Alice"
-        assert set(public_entry.keys()) == {"player_id", "player_name"}
+        assert set(public_entry.keys()) == {"player_id", "player_name", "paired"}
 
         # admin endpoint still returns full registrant data
         admin = client.get(f"/api/registrations/{rid}", headers=auth_headers)
@@ -1688,7 +1705,7 @@ class TestRegistrationAPI:
         pub = client.get(f"/api/registrations/{rid}/public")
         assert pub.status_code == 200
         [public_entry] = pub.json()["registrants"]
-        assert set(public_entry.keys()) == {"player_id", "player_name"}
+        assert set(public_entry.keys()) == {"player_id", "player_name", "paired"}
 
         # admin endpoint still returns full answers
         admin = client.get(f"/api/registrations/{rid}", headers=auth_headers)

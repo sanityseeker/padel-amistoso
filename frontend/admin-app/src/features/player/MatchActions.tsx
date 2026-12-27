@@ -11,6 +11,8 @@ import { formatScore, matchDecider } from '../../admin/tournament/scoring';
 import type { Score } from '../../types';
 import { lifecycleIn, refreshAfterError, type ScoringData } from './eventData';
 import { ScoreSheet } from './ScoreSheet';
+import { UnsentScore } from '../outbox/UnsentScore';
+import { useBusy, useOutboxItem } from '../outbox/useOutbox';
 import { Notice } from '../../ui/Notice';
 
 const shown = (
@@ -70,7 +72,10 @@ export function MatchActions({
   const client = useQueryClient();
   const [sheet, setSheet] = useState<'submit' | 'correct' | null>(null);
   const state = lifecycleIn(match, data, entry.player_id);
+  const item = useOutboxItem('player', entry.entity_id, match.id);
+  const busy = useBusy(item?.id);
   const act = useMutation({
+    networkMode: 'always',
     mutationFn: ({
       action,
     }: {
@@ -87,7 +92,15 @@ export function MatchActions({
     // The other side may have acted first: show the card as it is now.
     onError: (error) => refreshAfterError(client, entry.entity_id, error),
   });
-  if (!token || !data.tv.allow_player_scoring) return null;
+  const unsent = item && (
+    <UnsentScore item={item} match={match} viewer={entry.player_id} lifecycle={state} />
+  );
+  if (!token || !data.tv.allow_player_scoring)
+    return unsent ? (
+      <Stack gap="xs" mt="xs">
+        {unsent}
+      </Stack>
+    ) : null;
   const error = act.error && <Notice tone="danger">{tx(act.error.message)}</Notice>;
   const original = shown(match, data, match.score, match.sets);
   const proposed = shown(match, data, match.dispute_score, match.dispute_sets);
@@ -103,11 +116,13 @@ export function MatchActions({
   let body = null;
   switch (state) {
     case 'open':
-      body = (
-        <Button size="touch" variant="light" onClick={() => setSheet('submit')}>
-          {tx('Enter score')}
-        </Button>
-      );
+      // An unsent score takes the button's place.
+      body =
+        item && busy !== 'first' ? null : (
+          <Button size="touch" variant="light" onClick={() => setSheet('submit')}>
+            {tx('Enter score')}
+          </Button>
+        );
       break;
     case 'confirm':
       body = (
@@ -206,6 +221,7 @@ export function MatchActions({
   }
   return (
     <Stack gap="xs" mt="xs">
+      {unsent}
       {body}
       {error}
       {sheet && (

@@ -13,10 +13,21 @@ import type { TournamentPrefix } from './query';
 
 // Scoring contexts.
 // `mex-league`: Mexicano League rounds, scored in sets only (`/mex/record-tennis`).
-export type Ctx = 'gp-group' | 'gp-playoff' | 'mex' | 'mex-league' | 'mex-playoff' | 'po-playoff';
+// `pozo`: ladder rounds, one score only.
+export type Ctx =
+  | 'gp-group'
+  | 'gp-playoff'
+  | 'mex'
+  | 'mex-league'
+  | 'mex-playoff'
+  | 'po-playoff'
+  | 'pozo'
+  | 'pozo-playoff';
 
 export interface TournamentPageData {
   type: Tournament['type'];
+  /** When the server sent this, on the device's clock (countdowns start from it). */
+  fetchedAt?: number;
   prefix: TournamentPrefix;
   /** The caller's rights on this tournament (booleans from the server, never the owner's name). */
   access: { canEdit: boolean; isOwnerOrAdmin: boolean };
@@ -57,9 +68,11 @@ const ENDPOINTS: Record<Ctx, { points: string; sets: string | null }> = {
   'mex-league': { points: 'mex/record', sets: 'mex/record-tennis' },
   'mex-playoff': { points: 'mex/record-playoff', sets: 'mex/record-playoff-tennis' },
   'po-playoff': { points: 'po/record', sets: 'po/record-tennis' },
+  pozo: { points: 'pozo/record', sets: null },
+  'pozo-playoff': { points: 'pozo/record-playoff', sets: 'pozo/record-playoff-tennis' },
 };
 
-export const canScoreSets = (ctx: Ctx) => ctx !== 'mex';
+export const canScoreSets = (ctx: Ctx) => ENDPOINTS[ctx].sets !== null;
 /** League matches take sets only; there is no points entry. */
 export const setsOnly = (ctx: Ctx) => ctx === 'mex-league';
 
@@ -132,6 +145,7 @@ export type ScoreError =
   | { code: 'shape'; n: number }
   | { code: 'extra' }
   | { code: 'sum'; target: number }
+  | { code: 'level' }
   | { code: 'empty' };
 
 /** League match format: strict set shapes (6-4, 7-5, 7-6 for 6-game sets) in a best-of-1 or best-of-3 match. */
@@ -186,8 +200,10 @@ function validateMatchShape(
   return Math.max(won1, won2) < need ? { code: 'winner' } : null;
 }
 
-export function validatePoints(boxes: SetRow, target: number): ScoreError | null {
+/** `noLevel`: a Pozo ladder match cannot end level. */
+export function validatePoints(boxes: SetRow, target: number, noLevel = false): ScoreError | null {
   if (boxes[0] === '' || boxes[1] === '') return { code: 'empty' };
+  if (noLevel && Number(boxes[0]) === Number(boxes[1])) return { code: 'level' };
   if (target > 0 && Number(boxes[0]) + Number(boxes[1]) !== target) return { code: 'sum', target };
   return null;
 }
@@ -251,6 +267,7 @@ export function optimisticMatch(match: Match, payload: ScorePayload): Match {
     status: 'completed',
     score,
     sets: payload.kind === 'sets' ? payload.sets : null,
+    walkover: false,
     scored_by: null,
     score_confirmed: true,
     disputed: false,

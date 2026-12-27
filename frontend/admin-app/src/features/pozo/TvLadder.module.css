@@ -1,0 +1,145 @@
+/* One line per court. The type shrinks with the number of rows and columns, so the whole ladder
+   stays on a landscape screen. */
+.board {
+  --ladder-fz: clamp(1rem, min(14vh / var(--rows), 3.4vw / var(--cols)), 2.75rem);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--ladder-fz);
+  line-height: 1.2;
+}
+@media (min-width: 62em) {
+  .board[data-columns='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(var(--rows), auto);
+    grid-auto-flow: column;
+  }
+}
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.6em;
+  padding: 0.25em 0.5em;
+  border: 1px solid var(--app-border);
+  border-radius: var(--mantine-radius-md);
+}
+.row[data-yours] {
+  box-shadow: inset 4px 0 0 var(--sport-accent);
+}
+.court {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 3.2em;
+  max-width: 6em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.position {
+  font-family: var(--font-display);
+  font-size: 1.3em;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--sport-accent);
+}
+.top,
+.courtName {
+  font-size: max(0.75rem, 0.45em);
+  color: var(--color-text-muted);
+}
+.top {
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.team {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.team[data-side='2'] {
+  align-items: flex-end;
+  text-align: right;
+}
+.member {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+}
+.team[data-side='2'] .member {
+  flex-direction: row-reverse;
+}
+.member svg {
+  width: 0.7em;
+  height: 0.7em;
+}
+.name {
+  font-size: inherit;
+  font-weight: 600;
+  line-height: inherit;
+}
+.team[data-side='2'] .name {
+  text-align: right;
+}
+.score {
+  font-family: var(--font-display);
+  font-size: 1.3em;
+  font-weight: 700;
+  white-space: nowrap;
+  min-width: 2.6em;
+  text-align: center;
+}
+.extra {
+  grid-column: 1 / -1;
+  font-size: var(--mantine-font-size-sm);
+  text-align: center;
+}
+/* A phone reads each court as a small card: the teams one under the other. */
+@media (max-width: 40em) {
+  .board {
+    --ladder-fz: 1rem;
+  }
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'court one score'
+      'court two score';
+    row-gap: 0.4em;
+  }
+  .court {
+    grid-area: court;
+  }
+  .team[data-side='1'] {
+    grid-area: one;
+  }
+  .team[data-side='2'] {
+    grid-area: two;
+    align-items: flex-start;
+    text-align: left;
+    border-top: 1px solid var(--app-border);
+    padding-top: 0.4em;
+  }
+  .team[data-side='2'] .member {
+    flex-direction: row;
+  }
+  .team[data-side='2'] .name {
+    text-align: left;
+  }
+  .score {
+    grid-area: score;
+    min-width: 0;
+  }
+  .extra {
+    grid-area: auto;
+  }
+}
+/* A long translation wraps on a narrow screen. */
+.badge {
+  white-space: normal;
+  text-align: center;
+}

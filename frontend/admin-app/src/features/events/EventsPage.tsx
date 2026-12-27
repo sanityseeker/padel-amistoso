@@ -15,6 +15,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { formatType } from '../../api';
 import { ErrorState, Loading } from '../../components';
+import { formatEventWhen } from '../../eventTime';
 import { t as tx, useLocale } from '../../i18n';
 import {
   EmptyState,
@@ -59,7 +60,13 @@ function Rows({ events }: { events: PublicEvent[] }) {
           key={event.kind + ':' + event.id}
           href={publicEventUrl(event)}
           title={event.name}
-          meta={event.club_name || event.community_name}
+          meta={[
+            event.club_name || event.community_name,
+            formatEventWhen(event, { short: true }),
+            event.location,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           testId="public-event"
           density="compact"
           sport={event.sport}
@@ -79,10 +86,20 @@ function Rows({ events }: { events: PublicEvent[] }) {
                 {tx(STATUS_LABEL[event.status])}
               </StatusBadge>
               <Text size="xs" c="dimmed">
-                {event.kind === 'registration'
-                  ? tx('{count} registered', { count: event.registrant_count || 0 })
-                  : formatType(event.type, event.league)}
+                {event.kind !== 'registration'
+                  ? formatType(event.type, event.league)
+                  : event.max_players != null
+                    ? tx('{count} / {max} registered', {
+                        count: event.registrant_count || 0,
+                        max: event.max_players,
+                      })
+                    : tx('{count} registered', { count: event.registrant_count || 0 })}
               </Text>
+              {event.full && (
+                <StatusBadge size="xs" tone="warning">
+                  {tx('Full')}
+                </StatusBadge>
+              )}
               {event.join_code_required && (
                 <StatusBadge size="xs" variant="outline">
                   {tx('Code required')}

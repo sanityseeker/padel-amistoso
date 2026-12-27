@@ -31,6 +31,7 @@ class TournamentType(StrEnum):
     GROUP_PLAYOFF = "group_playoff"
     MEXICANO = "mexicano"
     PLAYOFF = "playoff"
+    POZO = "pozo"
 
 
 class GPPhase(StrEnum):
@@ -53,6 +54,14 @@ class MexPhase(StrEnum):
 class POPhase(StrEnum):
     """Phases of a standalone Play-off tournament."""
 
+    PLAYOFFS = "playoffs"
+    FINISHED = "finished"
+
+
+class PozoPhase(StrEnum):
+    """Phases of a Pozo (ladder) tournament."""
+
+    ROUNDS = "rounds"
     PLAYOFFS = "playoffs"
     FINISHED = "finished"
 

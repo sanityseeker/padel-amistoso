@@ -203,7 +203,7 @@ def resolve_current_identities(conn: sqlite3.Connection, player_ids: Sequence[st
                     SELECT player_id, profile_id FROM player_history
                      WHERE player_id IN ({placeholders}) AND profile_id IS NOT NULL
                    ) AS link
-              JOIN player_profiles pp ON pp.id = link.profile_id
+              JOIN player_profiles pp ON pp.id = link.profile_id AND pp.deleted_at IS NULL
             """,
             (*chunk, *chunk),
         ).fetchall()

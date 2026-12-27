@@ -25,8 +25,10 @@ from ..auth.models import User
 from ..auth.security import create_player_token, create_profile_token
 from ..models import GPPhase, MexPhase, Player, TournamentType
 from ..tournaments.player_secrets import generate_passphrase, generate_token
+from ..tournaments.pozo import PozoTournament
 from .club_elo import resolve_initial_strengths
 from .db import get_db
+from .elo_integration import elo_init_tournament
 from .elo_recalc import mark_elo_dirty
 from .elo_store import refresh_profile_elo
 from .helpers import _require_editor_access, is_league, player_visible_matches, schedule_hidden_for
@@ -145,6 +147,20 @@ class AddPlayerRequest(BaseModel):
             "When provided, a ghost profile is created/reused to track ELO continuity."
         ),
     )
+    member_names: list[str] = Field(
+        default_factory=list,
+        max_length=2,
+        description="The two players of a late team (Pozo with fixed teams); `name` is then the team name",
+    )
+
+
+class AddedMember(BaseModel):
+    """Login of one player of a late team."""
+
+    player_id: str
+    player_name: str
+    passphrase: str
+    token: str
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -302,6 +318,70 @@ def _seed_late_joiner(t: object, data: dict, pid: str, profile_id: str) -> None:
         t._est_cache = None
 
 
+def _add_pozo_team(tid: str, data: dict, t: PozoTournament, req: AddPlayerRequest) -> dict:
+    """Add a late fixed team: one entry on the ladder, a login and a rating for each member.
+
+    The caller holds the tournament lock and saves.
+    """
+    name = req.name.strip()
+    member_names = [n.strip() for n in req.member_names]
+    if len(member_names) != 2 or not all(0 < len(n) <= 128 for n in member_names):
+        raise HTTPException(422, "Give the names of both players of the team")
+    if req.past_player_id:
+        raise HTTPException(422, "A past participant cannot be picked for a team")
+    taken = {p.name for p in t.players}
+    taken.update(n for team in t.players for n in t.team_member_names.get(team.id, []))
+    if name in taken:
+        raise HTTPException(409, f"A player named '{name}' already exists in this tournament")
+    if len(set(member_names)) != 2 or taken.intersection(member_names):
+        raise HTTPException(409, "A player with this name already exists in this tournament")
+
+    team = Player(name=name)
+    _add_pozo_entry(t, team)
+    members = [Player(name=n) for n in member_names]
+    t.team_roster[team.id] = [m.id for m in members]
+    t.team_member_names[team.id] = member_names
+
+    added: list[AddedMember] = []
+    for member in members:
+        login = AddedMember(
+            player_id=member.id, player_name=member.name, passphrase=generate_passphrase(), token=generate_token()
+        )
+        add_player_secret(tid, member.id, member.name, login.passphrase, login.token)
+        added.append(login)
+    elo_init_tournament(tid, [m.id for m in members], data.get("sport", "padel"))
+
+    return {
+        "player_id": team.id,
+        "player_name": name,
+        "passphrase": added[0].passphrase,
+        "token": added[0].token,
+        "group_name": None,
+        "members": [login.model_dump() for login in added],
+    }
+
+
+def _add_pozo_entry(t: PozoTournament, entry: Player) -> None:
+    try:
+        t.add_player(entry)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+def _remove_pozo_entry(tid: str, t: PozoTournament, entry_id: str) -> None:
+    """Take a player or a whole team out of a running Pozo and end their logins."""
+    if any(entry_id in members for members in t.team_roster.values()):
+        raise HTTPException(409, "Teams are fixed: remove the whole team")
+    try:
+        t.remove_player(entry_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Player not found in this tournament") from exc
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    for player_id in t.team_roster.get(entry_id) or [entry_id]:
+        remove_player_secret(tid, player_id)
+
+
 @router.post("/{tid}/players")
 async def add_player_to_tournament(
     tid: str,
@@ -319,9 +399,9 @@ async def add_player_to_tournament(
         if data is None:
             raise HTTPException(404, "Tournament not found")
         t_type = data["type"]
-        if t_type not in (TournamentType.MEXICANO, TournamentType.GROUP_PLAYOFF):
+        if t_type not in (TournamentType.MEXICANO, TournamentType.GROUP_PLAYOFF, TournamentType.POZO):
             raise HTTPException(
-                409, "Adding players mid-tournament is only supported for Mexicano and Group-Playoff formats"
+                409, "Adding players mid-tournament is only supported for Mexicano, Pozo and Group-Playoff formats"
             )
         t = data["tournament"]
         if str(getattr(t, "phase", "")) == GPPhase.FINISHED:
@@ -330,6 +410,13 @@ async def add_player_to_tournament(
             raise HTTPException(409, "Players can only be added during the group stage")
         if t_type == TournamentType.GROUP_PLAYOFF and not req.group_name:
             raise HTTPException(422, "group_name is required when adding a player to a Group-Playoff tournament")
+
+        if t_type == TournamentType.POZO and t.team_roster:
+            added_team = _add_pozo_team(tid, data, t, req)
+            await save_tournament(tid)
+            return added_team
+        if req.member_names:
+            raise HTTPException(422, "Only a Pozo with fixed teams takes a late team")
 
         name = req.name.strip()
         if any(p.name == name for p in t.players):
@@ -340,6 +427,8 @@ async def add_player_to_tournament(
 
         if t_type == TournamentType.MEXICANO:
             t.add_player(player)
+        elif t_type == TournamentType.POZO:
+            _add_pozo_entry(t, player)
         elif t_type == TournamentType.GROUP_PLAYOFF:
             try:
                 t.add_player_to_group(player, req.group_name)  # type: ignore[arg-type]
@@ -373,6 +462,10 @@ async def add_player_to_tournament(
                 # A league late joiner starts at 0 points and is paired from their rating.
                 _seed_late_joiner(t, data, pid, ghost_profile_id)
 
+        if t_type == TournamentType.POZO:
+            # After the profile link, so that a known player starts from their rating.
+            elo_init_tournament(tid, [pid], data.get("sport", "padel"))
+
         await save_tournament(tid)
 
     return {
@@ -390,7 +483,7 @@ async def remove_player_from_tournament(
     player_id: str,
     user: User = Depends(get_current_user),
 ) -> dict:
-    """Remove a player from a running Mexicano tournament (organizer/admin only).
+    """Remove a player (Pozo with fixed teams: a team) from a running Mexicano or Pozo (organizer/admin only).
 
     The player is removed from the active roster so they are excluded from
     future round pairings.  All completed-match records and accumulated stats
@@ -406,8 +499,12 @@ async def remove_player_from_tournament(
         data = _tournaments.get(tid)
         if data is None:
             raise HTTPException(404, "Tournament not found")
+        if data["type"] == TournamentType.POZO:
+            _remove_pozo_entry(tid, data["tournament"], player_id)
+            await save_tournament(tid)
+            return {"ok": True, "player_id": player_id}
         if data["type"] != TournamentType.MEXICANO:
-            raise HTTPException(409, "Removing players mid-tournament is only supported for Mexicano format")
+            raise HTTPException(409, "Removing players mid-tournament is only supported for Mexicano and Pozo")
         t = data["tournament"]
         if str(getattr(t, "phase", "")) == GPPhase.FINISHED:
             raise HTTPException(409, "Cannot remove players from a finished tournament")
@@ -641,6 +738,9 @@ async def get_player_opponents(
         pending_matches += [m for m in t.pending_playoff_matches() if m.team1 and m.team2]
     elif t_type == TournamentType.PLAYOFF:
         pending_matches = [m for m in t.pending_matches() if m.team1 and m.team2]
+    elif t_type == TournamentType.POZO:
+        # The current round, then the play-offs; a resting player has no match.
+        pending_matches = t.pending_matches() + [m for m in t.pending_playoff_matches() if m.team1 and m.team2]
 
     my_matches = [m for m in pending_matches if _player_in_side(m.team1) or _player_in_side(m.team2)]
 

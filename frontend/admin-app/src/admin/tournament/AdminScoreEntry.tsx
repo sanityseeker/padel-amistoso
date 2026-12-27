@@ -1,8 +1,12 @@
 import { t as tx, useLocale } from '../../i18n';
+import { useRef } from 'react';
 import { formatRoundLabel } from '../../roundLabel';
 import type { InputFormat, Match, TvSettings } from '../../types';
 import { ResponsiveSheet } from '../../ui';
 import { ScoreEntry, type ScoreRules } from '../../features/tournaments';
+import { expectedOf } from '../../features/outbox/send';
+import type { Expected } from '../../features/outbox/store';
+import { useOutboxItem } from '../../features/outbox/useOutbox';
 import { MatchFormat } from './MatchFormat';
 import {
   canScoreSets,
@@ -28,7 +32,8 @@ export interface AdminScoreProps {
   onClose: () => void;
   /** Phone: save, then open the next pending match. */
   onNext?: () => void;
-  onSubmit: (payload: ScorePayload) => Promise<void> | void;
+  /** `expected` is the match as this form showed it. */
+  onSubmit: (payload: ScorePayload, expected: Expected) => Promise<void> | void;
   /** Mexicano League: best-of and games per set, for the strict set check. */
   shape?: MatchShape;
 }
@@ -73,28 +78,39 @@ export function AdminScoreEntry(
   } = props;
   const review = useReviewActions(tid);
   const resolve = purpose === 'resolve';
+  // The match may change behind the open form; the score belongs to what was on screen.
+  const seen = useRef<Expected | null>(expectedOf(match));
+  // Editing an unsent score starts from that score.
+  const unsent = useOutboxItem('admin', tid, match.id);
   const rules: ScoreRules = {
     modes: setsOnly(ctx) ? ['sets'] : canScoreSets(ctx) ? ['points', 'sets'] : ['points'],
     defaultMode: setsOnly(ctx) || settings.score_mode[ctx] === 'sets' ? 'sets' : 'points',
     total: pointsTarget(match, ctx, totalPoints),
     decider: matchDecider(match, settings),
     shape: setsOnly(ctx) ? shape : undefined,
+    noLevel: ctx === 'pozo',
   };
   return (
     <ScoreEntry
       names={[match.team1.join(' & '), match.team2.join(' & ')]}
       meta={[formatRoundLabel(match.round_label), match.court].filter(Boolean).join(' · ')}
       rules={rules}
-      initial={resolve ? null : scorePayloadOf(match.score, match.sets)}
-      initialMode={initialMode(props)}
+      // The score of a walkover is only a marker: a correction starts empty.
+      initial={
+        resolve || match.walkover
+          ? null
+          : (unsent?.payload ?? scorePayloadOf(match.score, match.sets))
+      }
+      initialMode={!resolve && unsent ? unsent.payload.kind : initialMode(props)}
       surface={surface}
       submitLabel={resolve ? tx('Resolve dispute') : tx('Save score')}
-      onSubmit={onSubmit}
+      onSubmit={(payload) => onSubmit(payload, seen.current ?? expectedOf(match))}
       onClose={onClose}
       onNext={resolve ? undefined : onNext}
       onClear={!resolve && canClear ? () => review.clear(match) : undefined}
       extra={
-        resolve
+        // A Pozo ladder match has one format.
+        resolve || ctx === 'pozo'
           ? undefined
           : ({ replacement, setMode }) => (
               <MatchFormat
@@ -104,6 +120,8 @@ export function AdminScoreEntry(
                 totalPoints={totalPoints}
                 replacement={replacement}
                 onApplied={(o) => {
+                  // The organizer's own format change moves the match on: use the current one.
+                  seen.current = null;
                   if (o?.mode) setMode(o.mode);
                 }}
               />

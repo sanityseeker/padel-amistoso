@@ -6,11 +6,13 @@ import {
   Group,
   Input,
   NativeSelect,
+  NumberInput,
   Paper,
   SimpleGrid,
   Stack,
   Switch,
   Tabs,
+  Text,
   TextInput,
   Textarea,
 } from '@mantine/core';
@@ -23,7 +25,15 @@ import { CommunicateSection } from '../../admin/settings/CommunicateSection';
 import { ScopeEditor } from '../../admin/settings/ScopeEditor';
 import { t as tx, useLocale } from '../../i18n';
 import type { LobbyDetail, Question } from '../../types';
-import { FormActions, MutationError, Section } from '../../ui';
+import {
+  EventDetailsFields,
+  eventDetailsBody,
+  eventDetailsError,
+  eventDetailsValue,
+  FormActions,
+  MutationError,
+  Section,
+} from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 
 const TYPES = ['text', 'choice', 'multichoice', 'number'];
@@ -38,7 +48,11 @@ function Details({ lobby }: { lobby: LobbyDetail }) {
     email_requirement: lobby.email_requirement ?? 'optional',
     auto_send_email: !!lobby.auto_send_email,
     listed: lobby.listed,
+    partner_signup: !!lobby.partner_signup,
   });
+  const [details, setDetails] = useState(() => eventDetailsValue(lobby));
+  const [limit, setLimit] = useState<number | string>(lobby.max_players ?? '');
+  const hasTournaments = !!(lobby.linked_tournaments?.length || lobby.converted_to_tids?.length);
   const save = useAdminMutation({
     request: () =>
       write(
@@ -54,6 +68,9 @@ function Details({ lobby }: { lobby: LobbyDetail }) {
           email_requirement: form.email_requirement,
           auto_send_email: form.auto_send_email,
           listed: form.listed,
+          partner_signup: form.partner_signup,
+          ...eventDetailsBody(details),
+          max_players: limit === '' ? null : Number(limit),
         },
         'PATCH',
       ),
@@ -93,6 +110,14 @@ function Details({ lobby }: { lobby: LobbyDetail }) {
           onChange={(e) => set('message', e.currentTarget.value)}
         />
       </Section>
+      <Section title={tx('Date and place')}>
+        <EventDetailsFields value={details} onChange={setDetails} />
+        {hasTournaments && (
+          <Text size="sm" c="dimmed">
+            {tx('Tournaments already created keep their own date and place.')}
+          </Text>
+        )}
+      </Section>
       <Section title={tx('Sign-up rules')}>
         <SimpleGrid cols={{ base: 1, xs: 2 }}>
           <TextInput
@@ -118,6 +143,21 @@ function Details({ lobby }: { lobby: LobbyDetail }) {
             ]}
           />
         </SimpleGrid>
+        <NumberInput
+          label={tx('Player limit')}
+          description={tx('Empty: no limit.')}
+          min={2}
+          max={1000}
+          allowDecimal={false}
+          value={limit}
+          onChange={setLimit}
+        />
+        <Switch
+          label={tx('Partner sign-up')}
+          description={tx('Players can name a partner.')}
+          checked={form.partner_signup}
+          onChange={(e) => set('partner_signup', e.currentTarget.checked)}
+        />
         <Switch
           label={tx('Email login details on sign-up')}
           checked={form.auto_send_email}
@@ -131,7 +171,11 @@ function Details({ lobby }: { lobby: LobbyDetail }) {
       </Section>
       <MutationError error={save.error} />
       <FormActions>
-        <Button loading={save.isPending} onClick={() => save.mutate()}>
+        <Button
+          loading={save.isPending}
+          disabled={!!eventDetailsError(details)}
+          onClick={() => save.mutate()}
+        >
           {tx('Save settings')}
         </Button>
       </FormActions>

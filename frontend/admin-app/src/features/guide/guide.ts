@@ -46,16 +46,23 @@ export interface Story {
   intro: Text;
   stages: Stage[];
 }
-/** What is open: a task by its id, or a stage of the story by its number (from 1). */
+/** What is open: a task by its id, or a stage of a story by its number (from 1). */
 export interface Selection {
   kind: 'task' | 'stage';
   id: string;
+  /** A story other than the role's first one. */
+  story?: string;
 }
 
 export const ROLES: Role[] = ['players', 'organizers'];
 export const GUIDE = data as Record<Role, Task[]>;
 
-export const STORIES = stories as Record<Role, Story>;
+export const STORIES: Record<string, Story> & Record<Role, Story> = stories;
+/** Further stories of a role, under its first one: a whole event in one format. */
+export const MORE_STORIES: Record<Role, string[]> = { players: [], organizers: ['pozo'] };
+/** The story a selection belongs to; undefined when the role has no story of that name. */
+export const storyOf = (role: Role, name?: string): Story | undefined =>
+  !name ? STORIES[role] : MORE_STORIES[role].includes(name) ? STORIES[name] : undefined;
 
 export const othersLabel = (role: Role) =>
   role === 'players' ? tx('What the others see') : tx('What the players see');
@@ -101,4 +108,12 @@ export const shotSpot = (name: string): Spot | undefined =>
 
 /** The address of a role, or of one task or stage of it, to send to another person. */
 export const guideUrl = (role: Role, selected?: Selection) =>
-  `${window.location.origin}/guide/${role}${selected ? `?${selected.kind}=${selected.id}` : ''}`;
+  `${window.location.origin}/guide/${role}${
+    selected ? `?${new URLSearchParams(selectionParams(selected))}` : ''
+  }`;
+
+/** The query of the address that opens `selected`. */
+export const selectionParams = ({ kind, id, story }: Selection): Record<string, string> => ({
+  ...(story ? { story } : {}),
+  [kind]: id,
+});

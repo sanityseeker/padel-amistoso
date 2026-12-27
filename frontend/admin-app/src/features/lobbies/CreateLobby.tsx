@@ -4,6 +4,7 @@ import {
   Fieldset,
   Group,
   Input,
+  NumberInput,
   SegmentedControl,
   SimpleGrid,
   Stack,
@@ -16,8 +17,16 @@ import { useNavigate } from 'react-router-dom';
 import { write } from '../../api';
 import { useAuth } from '../../auth';
 import { useOverview } from '../../components';
+import { wallDate } from '../../eventTime';
 import { t as tx, useLocale } from '../../i18n';
-import { ActionBar, ActionBarSpacer, MutationError } from '../../ui';
+import {
+  ActionBar,
+  ActionBarSpacer,
+  EventDetailsFields,
+  eventDetailsBody,
+  eventDetailsValue,
+  SubmitError,
+} from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import { defaultTitle } from '../create/rules';
 import { ScopeFields } from '../create/ScopeFields';
@@ -34,8 +43,18 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
   const [community, setCommunity] = useState(user?.default_community_id || 'open');
   const [club, setClub] = useState<string | null>(null);
   const [listed, setListed] = useState(true);
+  const [details, setDetails] = useState(() => eventDetailsValue());
+  const [limit, setLimit] = useState<number | string>('');
+  const [partnerSignup, setPartnerSignup] = useState(false);
   const { clubs } = useOverview();
-  const suggested = defaultTitle('lobby', sport, clubs.data?.find((c) => c.id === club)?.name);
+  const suggested = defaultTitle(
+    'lobby',
+    sport,
+    clubs.data?.find((c) => c.id === club)?.name,
+    null,
+    false,
+    wallDate(details.starts),
+  );
   const lastSuggested = useRef('');
   useEffect(() => {
     const previous = lastSuggested.current;
@@ -52,6 +71,9 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
         club_id: club,
         listed,
         auto_send_email: false,
+        ...eventDetailsBody(details),
+        max_players: limit === '' ? null : Number(limit),
+        partner_signup: partnerSignup,
       }),
     invalidate: [['admin', 'lobbies']],
     onSuccess: (lobby) => {
@@ -67,7 +89,7 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
       }}
     >
       <Stack gap="lg" maw={760}>
-        <MutationError error={create.error} />
+        <SubmitError key={create.submittedAt} error={create.error} />
         <Fieldset legend={tx('Basics')}>
           <Stack>
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -100,6 +122,30 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
               maxLength={5000}
               value={description}
               onChange={(e) => setDescription(e.currentTarget.value)}
+            />
+          </Stack>
+        </Fieldset>
+        <Fieldset legend={tx('Date and place')}>
+          <Stack>
+            <EventDetailsFields value={details} onChange={setDetails} />
+          </Stack>
+        </Fieldset>
+        <Fieldset legend={tx('Sign-up rules')}>
+          <Stack>
+            <NumberInput
+              label={tx('Player limit')}
+              description={tx('Empty: no limit.')}
+              min={2}
+              max={1000}
+              allowDecimal={false}
+              value={limit}
+              onChange={setLimit}
+            />
+            <Switch
+              label={tx('Partner sign-up')}
+              description={tx('Players can name a partner.')}
+              checked={partnerSignup}
+              onChange={(e) => setPartnerSignup(e.currentTarget.checked)}
             />
           </Stack>
         </Fieldset>

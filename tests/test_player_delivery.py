@@ -84,7 +84,7 @@ class TestDeliverySettings:
         assert r.status_code == 200
         body = r.json()
         assert body["methods"] == {
-            **dict.fromkeys((*_SENDS, *_ACTIONS), "both"),
+            **dict.fromkeys((*_SENDS, *_ACTIONS, "event_reminder"), "both"),
             **dict.fromkeys(("score_confirmed", "finished", "announcement", "payment_confirmed"), "push"),
         }
         assert body["push_subscribers"] == 0

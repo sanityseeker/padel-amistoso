@@ -12,6 +12,7 @@ import {
 import { IconCheck, IconChevronRight, IconMessage } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { formatEventWhen, isUpcoming } from '../../../eventTime';
 import { t as tx, useLocale } from '../../../i18n';
 import { formatType } from '../../../api';
 import type { Entry } from '../../../player/types';
@@ -22,6 +23,7 @@ import { entryPath } from '../context';
 import { EventSelfIds } from '../EventSelfIds';
 import { MatchActions } from '../MatchActions';
 import { MatchContacts, useMatchContacts } from '../MatchContacts';
+import { currentLadderMatch, hasPozoNow, PozoNow } from '../../pozo/PozoNow';
 import {
   ANNOUNCEMENTS_ANCHOR,
   announcementsOf,
@@ -76,7 +78,6 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
   // A tap on a name in the match opens that player's card (scouting the next opponents).
   const [cardId, setCardId] = useState<string | null>(null);
   const closeCard = useCallback(() => setCardId(null), []);
-  const contacts = useMatchContacts(entry.entity_id, event.token, pending ? [pending.id] : []);
   const payment = useOpenPayment(entry);
   const finished = !!data?.finished;
   // Finished while the Hub list still has it as active: refresh so it moves to Past.
@@ -90,8 +91,16 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
   // Nothing to score right now: say why in one line (sitting out, the next match waits in the
   // court queue, or the opponent is not known yet).
   const queued = data?.schedule.next.find((m) => !isTbd(m) && m.status === 'scheduled');
+  // A Pozo card shows the round in play: court, partner, opponents and the score button.
+  const now = data && hasPozoNow(data) ? data : null;
+  const shownMatch = (now && currentLadderMatch(now)) || pending;
+  const contacts = useMatchContacts(
+    entry.entity_id,
+    event.token,
+    shownMatch ? [shownMatch.id] : [],
+  );
   const idle =
-    data && !pending && !data.finished && !data.withdrawn
+    data && !now && !pending && !data.finished && !data.withdrawn
       ? data.sittingOut
         ? tx('You sit out this round')
         : queued && usesCourts(data.status)
@@ -128,6 +137,13 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
               <Title order={3} size="h4">
                 {entry.entity_name}
               </Title>
+              {isUpcoming(entry) && (
+                <Text size="sm" c="dimmed" data-testid="active-tournament-when">
+                  {[formatEventWhen(entry, { short: true }), entry.location]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              )}
               <Group gap={6}>
                 {data ? (
                   <StatusBadge tone={data.status.phase === 'finished' ? 'neutral' : 'live'}>
@@ -194,7 +210,26 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
             </Text>
           </div>
         )}
-        {pending && data && (
+        {now && (
+          <div className={classes.navCardBody}>
+            <PozoNow
+              entry={entry}
+              data={now}
+              token={event.token}
+              onPlayer={setCardId}
+              compact
+              contacts={(m) => (
+                <MatchContacts
+                  match={m}
+                  people={contacts.get(m.id)}
+                  expand={now.expand}
+                  playerId={entry.player_id}
+                />
+              )}
+            />
+          </div>
+        )}
+        {!now && pending && data && (
           <div className={classes.navCardBody}>
             <MatchCard
               density="slot"

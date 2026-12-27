@@ -73,7 +73,8 @@ export function PlayersFields({
   sport: string;
   clubId: string | null;
   hint: string;
-  seeding: SeedingState;
+  /** Absent for a format that ignores strengths. */
+  seeding?: SeedingState;
   details?: boolean;
 }) {
   useLocale();
@@ -188,7 +189,7 @@ export function PlayerDetails({
   names: string[];
   meta: Record<string, PlayerMeta>;
   onMeta: (next: Record<string, PlayerMeta>) => void;
-  seeding: SeedingState;
+  seeding?: SeedingState;
   strengthOnly?: boolean;
 }) {
   useLocale();
@@ -196,38 +197,40 @@ export function PlayerDetails({
   const set = (name: string, patch: PlayerMeta) =>
     onMeta({ ...meta, [name]: { ...meta[name], ...patch } });
   if (!names.length) return null;
-  const withStrength = seeding.mode !== 'none';
+  const withStrength = !!seeding && seeding.mode !== 'none';
   const prefilled = (n: string) =>
-    seeding.mode === 'elo' && meta[n]?.strength === undefined ? seeding.ratings[n] : undefined;
+    seeding?.mode === 'elo' && meta[n]?.strength === undefined ? seeding.ratings[n] : undefined;
   return (
     <Stack gap="sm">
-      <Input.Wrapper
-        label={tx('Seeding')}
-        description={
-          seeding.mode === 'elo'
-            ? tx(
-                'Linked players start from their club or community rating. Edit a value to override it. Everyone else starts at 1000.',
-              )
-            : seeding.mode === 'manual'
+      {seeding && (
+        <Input.Wrapper
+          label={tx('Seeding')}
+          description={
+            seeding.mode === 'elo'
               ? tx(
-                  'Only the strengths you enter count, on the rating scale. Blank players start at 1000.',
+                  'Linked players start from their club or community rating. Edit a value to override it. Everyone else starts at 1000.',
                 )
-              : tx('No seeding: ratings and strengths are ignored.')
-        }
-      >
-        <SegmentedControl
-          mt={4}
-          fullWidth
-          aria-label={tx('Seeding')}
-          value={seeding.mode}
-          onChange={(v) => seeding.onMode(v as Seeding)}
-          data={[
-            { value: 'elo', label: tx('By rating') },
-            { value: 'manual', label: tx('Manual') },
-            { value: 'none', label: tx('No seeding') },
-          ]}
-        />
-      </Input.Wrapper>
+              : seeding.mode === 'manual'
+                ? tx(
+                    'Only the strengths you enter count, on the rating scale. Blank players start at 1000.',
+                  )
+                : tx('No seeding: ratings and strengths are ignored.')
+          }
+        >
+          <SegmentedControl
+            mt={4}
+            fullWidth
+            aria-label={tx('Seeding')}
+            value={seeding.mode}
+            onChange={(v) => seeding.onMode(v as Seeding)}
+            data={[
+              { value: 'elo', label: tx('By rating') },
+              { value: 'manual', label: tx('Manual') },
+              { value: 'none', label: tx('No seeding') },
+            ]}
+          />
+        </Input.Wrapper>
+      )}
       {(withStrength || !strengthOnly) && (
         <Accordion variant="contained" radius="lg">
           <Accordion.Item value="details">

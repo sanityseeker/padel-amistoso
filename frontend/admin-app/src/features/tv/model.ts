@@ -1,15 +1,18 @@
+import type { EventDetails } from '../../eventTime';
 import type { Match, Standing, TournamentStatus, TvSettings } from '../../types';
 import type { PlayerMatch } from '../../player/types';
 import type { Ctx } from '../../admin/tournament/scoring';
 import { publicApi } from '../../events/api';
 import { ApiError } from '../../api';
+import { prefixOf, type TournamentPrefix } from '../../admin/tournament/query';
+import type { Tournament } from '../../types';
 
 // What the spectator page reads. Every call is anonymous (publicApi: no credentials, no admin or
 // player token), so a private tournament is reachable only by its id or alias, never listed here.
-export interface TvMeta {
+export interface TvMeta extends EventDetails {
   id: string;
   name: string;
-  type: 'mexicano' | 'group_playoff' | 'playoff';
+  type: Tournament['type'];
   league?: boolean;
   alias: string | null;
   sport: string;
@@ -48,7 +51,7 @@ export interface TvLive {
   status: TvStatus;
   /** Group stage: matches and standings by group. */
   groups?: { matches: Record<string, Match[]>; standings: Record<string, Standing[]> };
-  /** Mexicano rounds. */
+  /** Mexicano and Pozo rounds. */
   rounds?: {
     current_matches: Match[];
     all_matches: Match[];
@@ -63,33 +66,46 @@ const EMPTY: Playoffs = { matches: [], pending: [] };
 const get = <T>(path: string) => publicApi<T>(path);
 const optional = (path: string) => get<Playoffs>(path).catch(() => EMPTY);
 
-export async function loadLive(tid: string, kind: TvMeta['type']): Promise<TvLive> {
-  const base = `/tournaments/${tid}`;
-  const settings = get<TvSettings>(`${base}/tv-settings`);
-  if (kind === 'group_playoff') {
+type Loader = (base: string, settings: Promise<TvSettings>) => Promise<Omit<TvLive, 'kind'>>;
+
+const roundsLoader =
+  (prefix: 'mex' | 'pozo'): Loader =>
+  async (base, settings) => {
+    const [s, status, rounds, playoffs] = await Promise.all([
+      settings,
+      get<TvStatus>(`${base}/${prefix}/status`),
+      get<NonNullable<TvLive['rounds']>>(`${base}/${prefix}/matches`),
+      optional(`${base}/${prefix}/playoffs`),
+    ]);
+    return { settings: s, status, rounds, playoffs };
+  };
+
+// One entry per type: a new type does not compile until it says where it reads from.
+const LOADERS: Record<TvMeta['type'], Loader> = {
+  group_playoff: async (base, settings) => {
     const [s, status, groups, playoffs] = await Promise.all([
       settings,
       get<TvStatus>(`${base}/gp/status`),
       get<NonNullable<TvLive['groups']>>(`${base}/gp/groups`),
       optional(`${base}/gp/playoffs`),
     ]);
-    return { kind, settings: s, status, groups, playoffs };
-  }
-  if (kind === 'playoff') {
+    return { settings: s, status, groups, playoffs };
+  },
+  playoff: async (base, settings) => {
     const [s, status, playoffs] = await Promise.all([
       settings,
       get<TvStatus>(`${base}/po/status`),
       optional(`${base}/po/playoffs`),
     ]);
-    return { kind, settings: s, status, playoffs };
-  }
-  const [s, status, rounds, playoffs] = await Promise.all([
-    settings,
-    get<TvStatus>(`${base}/mex/status`),
-    get<NonNullable<TvLive['rounds']>>(`${base}/mex/matches`),
-    optional(`${base}/mex/playoffs`),
-  ]);
-  return { kind, settings: s, status, rounds, playoffs };
+    return { settings: s, status, playoffs };
+  },
+  mexicano: roundsLoader('mex'),
+  pozo: roundsLoader('pozo'),
+};
+
+export async function loadLive(tid: string, kind: TvMeta['type']): Promise<TvLive> {
+  const base = `/tournaments/${tid}`;
+  return { kind, ...(await LOADERS[kind](base, get<TvSettings>(`${base}/tv-settings`))) };
 }
 
 /** `/tv/<alias or id>` to the tournament id. An id that no alias claims resolves to itself. */
@@ -102,8 +118,7 @@ export async function resolveSlug(slug: string): Promise<string> {
   }
 }
 
-export const prefixFor = (kind: TvMeta['type']) =>
-  kind === 'mexicano' ? 'mex' : kind === 'group_playoff' ? 'gp' : 'po';
+export const prefixFor = (kind: TvMeta['type']): TournamentPrefix => prefixOf(kind);
 
 export const sortTbdLast = (matches: Match[]) =>
   [...matches].sort((a, b) => Number(isTbd(a)) - Number(isTbd(b)));
@@ -112,9 +127,13 @@ export const isTbd = (m: Pick<Match, 'team1' | 'team2'>) =>
 
 /** The scoring context of a match shown in one section. */
 export function ctxOf(kind: TvMeta['type'], playoffs: boolean, league = false): Ctx {
-  if (kind === 'group_playoff') return playoffs ? 'gp-playoff' : 'gp-group';
-  if (kind === 'playoff') return 'po-playoff';
-  return playoffs ? 'mex-playoff' : league ? 'mex-league' : 'mex';
+  const contexts: Record<TvMeta['type'], Ctx> = {
+    group_playoff: playoffs ? 'gp-playoff' : 'gp-group',
+    playoff: 'po-playoff',
+    mexicano: playoffs ? 'mex-playoff' : league ? 'mex-league' : 'mex',
+    pozo: playoffs ? 'pozo-playoff' : 'pozo',
+  };
+  return contexts[kind];
 }
 
 export const asPlayerMatch = (m: Match) => m as PlayerMatch;

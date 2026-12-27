@@ -147,12 +147,14 @@ def participant_profiles(tid: str, player_ids: Iterable[str]) -> dict[str, str]:
     marks = ",".join("?" for _ in ids)
     with get_db() as conn:
         rows = conn.execute(
-            f"""SELECT player_id, profile_id FROM player_secrets
+            f"""SELECT player_id, profile_id FROM (
+                SELECT player_id, profile_id FROM player_secrets
                  WHERE tournament_id = ? AND profile_id IS NOT NULL AND player_id IN ({marks})
                 UNION
                 SELECT player_id, profile_id FROM player_history
                  WHERE entity_type = 'tournament' AND entity_id = ? AND profile_id IS NOT NULL
-                   AND player_id IN ({marks})""",
+                   AND player_id IN ({marks})
+                ) WHERE profile_id NOT IN (SELECT id FROM player_profiles WHERE deleted_at IS NOT NULL)""",
             (tid, *ids, tid, *ids),
         ).fetchall()
     return {r["player_id"]: r["profile_id"] for r in rows}
@@ -297,11 +299,13 @@ def _linked_profiles(conn, pairs: set[tuple[str, str]]) -> dict[tuple[str, str],
         chunk = tids[start : start + 400]
         marks = ",".join("?" for _ in chunk)
         rows = conn.execute(
-            f"""SELECT tournament_id, player_id, profile_id FROM player_secrets
+            f"""SELECT tournament_id, player_id, profile_id FROM (
+                SELECT tournament_id, player_id, profile_id FROM player_secrets
                  WHERE profile_id IS NOT NULL AND tournament_id IN ({marks})
                 UNION
                 SELECT entity_id AS tournament_id, player_id, profile_id FROM player_history
-                 WHERE entity_type = 'tournament' AND profile_id IS NOT NULL AND entity_id IN ({marks})""",
+                 WHERE entity_type = 'tournament' AND profile_id IS NOT NULL AND entity_id IN ({marks})
+                ) WHERE profile_id NOT IN (SELECT id FROM player_profiles WHERE deleted_at IS NOT NULL)""",
             (*chunk, *chunk),
         ).fetchall()
         for r in rows:
@@ -356,7 +360,9 @@ def build_scoped_card(
     """
     hide_unlisted = scope.kind in ("community", "global") and not show_unlisted
     with get_db() as conn:
-        profile = conn.execute("SELECT name FROM player_profiles WHERE id = ?", (profile_id,)).fetchone()
+        profile = conn.execute(
+            "SELECT name FROM player_profiles WHERE id = ? AND deleted_at IS NULL", (profile_id,)
+        ).fetchone()
         if profile is None:
             raise HTTPException(404, "Player not found")
         if (

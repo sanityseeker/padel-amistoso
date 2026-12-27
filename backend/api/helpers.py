@@ -26,6 +26,8 @@ from ..tournaments.set_format import (
     validate_match_sets,
 )
 from .db import get_co_editors
+from .event_time import EventDetails
+from .schemas import ScoreSubmission
 from .state import _tournaments, _save_tournament
 
 
@@ -188,6 +190,7 @@ def _store_tournament(
     community_id: str = "open",
     season_id: str | None = None,
     club_id: str | None = None,
+    event: EventDetails | None = None,
 ) -> None:
     """Insert a tournament into the in-memory store and persist to DB."""
     from datetime import datetime, timezone  # noqa: PLC0415
@@ -220,6 +223,7 @@ def _store_tournament(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "season_id": season_id,
         "club_id": club_id,
+        **(event or EventDetails()).model_dump(),
     }
     _save_tournament(tid)
 
@@ -590,6 +594,42 @@ def _require_score_permission(
     raise HTTPException(403, "You do not have permission to record this score")
 
 
+MATCH_CHANGED = "The match changed before this score was sent"
+
+
+def _begin_score(
+    tid: str,
+    match: Match,
+    req: ScoreSubmission,
+    user: User | None,
+    player: PlayerIdentity | None,
+) -> dict | None:
+    """Replay check, permission check, unchanged check. Opens every score endpoint.
+
+    Returns ``None`` when the caller may record the score. A dict means this
+    submission is already recorded: return it as the answer and do nothing else.
+    """
+    actor = user.username if user is not None else None
+    if actor is None and player is not None and player.tournament_id == tid:
+        actor = player.player_id
+    # Replay first: a player whose first try succeeded would get 409 "already submitted".
+    if req.submission_id and actor is not None:
+        for entry in getattr(match, "score_history", None) or []:
+            if entry.get("submission_id") == req.submission_id and entry.get("player_id") == actor:
+                return {"ok": True, "replayed": True, "review": entry["action"] == "submit_for_review"}
+
+    _require_score_permission(tid, match, user, player)
+
+    expected = req.expected
+    if expected is not None and (
+        _last_score_activity(match) != expected.activity_at
+        or [p.id for p in match.team1] != expected.team1_ids
+        or [p.id for p in match.team2] != expected.team2_ids
+    ):
+        raise HTTPException(409, MATCH_CHANGED)
+    return None
+
+
 def _find_match(tournament: object, match_id: str) -> Match | None:
     """Look up a ``Match`` by ID across all match sources in a tournament.
 
@@ -951,6 +991,7 @@ def _apply_player_score_metadata(
     score: list[int] | None = None,
     sets: list[list[int]] | None = None,
     confirmed: bool = False,
+    submission_id: str | None = None,
 ) -> None:
     """Stamp a player-submitted score with metadata for the lifecycle flow.
 
@@ -971,6 +1012,7 @@ def _apply_player_score_metadata(
             "score": score,
             "sets": sets,
             "timestamp": now,
+            **({"submission_id": submission_id} if submission_id else {}),
         }
     )
 
@@ -1018,6 +1060,7 @@ def _hold_for_format_review(
     score: tuple[int, int],
     sets: list[tuple[int, int]] | None = None,
     decider: SetDecider | None = None,
+    submission_id: str | None = None,
 ) -> None:
     """Park an off-format player score for organiser review.
 
@@ -1036,6 +1079,7 @@ def _hold_for_format_review(
             "score": [score[0], score[1]],
             "sets": [list(s) for s in sets] if sets else None,
             "timestamp": now,
+            **({"submission_id": submission_id} if submission_id else {}),
         }
     )
 
@@ -1048,7 +1092,7 @@ def _clear_format_review(match: Match) -> None:
     match.review_decider = None
 
 
-def _mark_admin_score(match: Match, actor_id: str | None = None) -> None:
+def _mark_admin_score(match: Match, actor_id: str | None = None, submission_id: str | None = None) -> None:
     """Mark a match score as immediately confirmed (admin / organiser record)."""
     match.scored_by = None
     match.scored_at = None
@@ -1067,6 +1111,7 @@ def _mark_admin_score(match: Match, actor_id: str | None = None) -> None:
             "score": list(match.score) if match.score else None,
             "sets": [list(s) for s in match.sets] if match.sets else None,
             "timestamp": time.time(),
+            **({"submission_id": submission_id} if submission_id else {}),
         }
     )
 

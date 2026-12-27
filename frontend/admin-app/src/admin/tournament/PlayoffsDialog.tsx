@@ -92,20 +92,26 @@ export function PlayoffsDialog({
   prefix,
   fixedTeams = false,
   doubleElimination = false,
+  preset,
   onClose,
 }: {
   tid: string;
   title: string;
-  prefix: 'gp' | 'mex';
+  prefix: 'gp' | 'mex' | 'pozo';
   /** Fixed teams (team mode): entries are already teams. */
   fixedTeams?: boolean;
   /** The tournament was created with double elimination: the preset format. */
   doubleElimination?: boolean;
+  /**
+   * Who plays is chosen already (a Pozo: whole courts, single elimination), so this opens at the
+   * seeding. `body` is the request without the seed order; `onBack` returns to the choice.
+   */
+  preset?: { body: Record<string, unknown>; thirdPlace: boolean; onBack: () => void };
   onClose: () => void;
 }) {
   useLocale();
   const client = useQueryClient();
-  const [step, setStep] = useState<'players' | 'seeding'>('players');
+  const [step, setStep] = useState<'players' | 'seeding'>(preset ? 'seeding' : 'players');
   const [format, setFormat] = useState<PlayoffFormat>(doubleElimination ? 'double' : 'single');
   const [thirdPlace, setThirdPlace] = useState(false);
   const [silverThird, setSilverThird] = useState(false);
@@ -127,10 +133,11 @@ export function PlayoffsDialog({
   }, [step]);
 
   const rec = useQuery({
+    enabled: !preset,
     queryKey: ['admin', 'recommend', tid, prefix],
     retry: false,
     gcTime: 0,
-    queryFn: () => loadCandidates(tid, prefix),
+    queryFn: () => loadCandidates(tid, prefix === 'gp' ? 'gp' : 'mex'),
   });
   const rows = rec.data?.rows ?? [];
   const tables = byTable(rows);
@@ -184,7 +191,7 @@ export function PlayoffsDialog({
   const silverEntries = toEntries(silverPeople);
   const choices = winnerOptions(entries);
   const winnersValue = choices.some((o) => o.value === winners) ? winners : 1;
-  const thirdOn = thirdPlace && format !== 'double';
+  const thirdOn = preset ? preset.thirdPlace : thirdPlace && format !== 'double';
 
   // Everything that stops the next step, in words.
   const taken = rows.map((r) => r.player);
@@ -228,27 +235,29 @@ export function PlayoffsDialog({
     problems.length > 0 || externals.some((e) => externalNameError(e, externals, taken));
 
   const placement = grouped ? { external_placement: 'score' } : {};
-  const body = split
-    ? {
-        espejo_split: true,
-        oro_player_ids: sideIds('oro'),
-        plata_player_ids: sideIds('plata'),
-        oro_extra_participants: externalsOf('oro').map(externalBody),
-        plata_extra_participants: externalsOf('plata').map(externalBody),
-        third_place: thirdOn,
-        plata_third_place: silverThird,
-        ...placement,
-      }
-    : {
-        advancing_player_ids: advancing.map((r) => r.player_id),
-        extra_participants: externals.map(externalBody),
-        double_elimination: format === 'double',
-        espejo: format === 'espejo',
-        num_winners: format === 'single' ? winnersValue : 1,
-        third_place: thirdOn,
-        playoff_teams: composed,
-        ...placement,
-      };
+  const body = preset
+    ? preset.body
+    : split
+      ? {
+          espejo_split: true,
+          oro_player_ids: sideIds('oro'),
+          plata_player_ids: sideIds('plata'),
+          oro_extra_participants: externalsOf('oro').map(externalBody),
+          plata_extra_participants: externalsOf('plata').map(externalBody),
+          third_place: thirdOn,
+          plata_third_place: silverThird,
+          ...placement,
+        }
+      : {
+          advancing_player_ids: advancing.map((r) => r.player_id),
+          extra_participants: externals.map(externalBody),
+          double_elimination: format === 'double',
+          espejo: format === 'espejo',
+          num_winners: format === 'single' ? winnersValue : 1,
+          third_place: thirdOn,
+          playoff_teams: composed,
+          ...placement,
+        };
   const bodyKey = JSON.stringify(body);
   const preview = useQuery({
     queryKey: ['admin', 'playoff-preview', tid, bodyKey],
@@ -276,7 +285,7 @@ export function PlayoffsDialog({
     onError: (error) => {
       // The results changed since the preview: show the seeding they give now.
       if (error instanceof ApiError && error.status === 409) {
-        void rec.refetch();
+        if (!preset) void rec.refetch();
         void preview.refetch();
       }
     },
@@ -551,7 +560,8 @@ export function PlayoffsDialog({
         sticky
         onCancel={() => {
           start.reset();
-          setStep('players');
+          if (preset) preset.onBack();
+          else setStep('players');
         }}
         cancelLabel={tx('Back')}
         cancelDisabled={start.isPending}
@@ -584,13 +594,17 @@ export function PlayoffsDialog({
             </Text>
           ) : (
             <InfoHeading title={tx('Step 2 of 2: seeding')}>
-              {grouped
+              {prefix === 'pozo'
                 ? tx(
-                    'This is the recommended order: group place first, then wins, with players of one group kept apart in their first match. Change it if you like. You can still edit it until the first play-off result.',
+                    'This is the recommended order: the order of the table. Change it if you like. You can still edit it until the first play-off result.',
                   )
-                : tx(
-                    'This is the recommended order: by points, most first. Change it if you like. You can still edit it until the first play-off result.',
-                  )}
+                : grouped
+                  ? tx(
+                      'This is the recommended order: group place first, then wins, with players of one group kept apart in their first match. Change it if you like. You can still edit it until the first play-off result.',
+                    )
+                  : tx(
+                      'This is the recommended order: by points, most first. Change it if you like. You can still edit it until the first play-off result.',
+                    )}
             </InfoHeading>
           )}
         </div>

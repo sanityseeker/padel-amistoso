@@ -1,4 +1,5 @@
 import { ApiError } from '../../api';
+import type { EventDetails } from '../../eventTime';
 import { playerApi, PLAYER_DATA, PLAYER_TOKEN } from '../../player/api';
 import type { Question } from '../../types';
 
@@ -18,7 +19,22 @@ export interface PaymentInfo {
   concept: string;
   reference?: string | null;
 }
-export interface PublicLobby {
+export interface PartnerChoice {
+  name: string;
+  status: 'pending' | 'confirmed' | 'declined' | 'left';
+  registered: boolean;
+}
+/** A player's own partner choice and the requests waiting for them. */
+export interface PartnerState {
+  partner: PartnerChoice | null;
+  requests: { player_id: string; player_name: string }[];
+}
+export interface PublicLobby extends EventDetails {
+  partner_signup?: boolean;
+  archived?: boolean;
+  /** Player limit; `null` = no limit. */
+  max_players?: number | null;
+  full?: boolean;
   id: string;
   name: string;
   open: boolean;
@@ -27,7 +43,8 @@ export interface PublicLobby {
   message?: string | null;
   registrant_count: number;
   sport?: string;
-  registrants?: { player_id: string; player_name: string }[];
+  /** `paired`: in a confirmed pair (partner sign-up on); the payload never says with whom. */
+  registrants?: { player_id: string; player_name: string; paired?: boolean }[];
   questions?: Question[];
   join_code_required?: boolean;
   email_requirement?: 'required' | 'optional' | 'disabled';
@@ -47,6 +64,12 @@ export interface PublicLobby {
     methods?: PaymentMethod[];
   } | null;
 }
+
+/** Names to suggest as a partner: players without one. */
+export const partnerNames = (lobby: PublicLobby, ownId?: string) =>
+  (lobby.registrants ?? [])
+    .filter((p) => !p.paired && p.player_id !== ownId)
+    .map((p) => p.player_name);
 /** The visitor's own entry in this lobby (from register, player-login or my-entry). */
 export interface Entry {
   player_id: string;
@@ -55,6 +78,8 @@ export interface Entry {
   token: string | null;
   answers: Record<string, string>;
   payment: PaymentInfo | null;
+  /** `null` when the lobby has partner sign-up off. */
+  partner?: PartnerState | null;
   profile_linked?: boolean;
   passphrase_differs_from_profile?: boolean;
 }

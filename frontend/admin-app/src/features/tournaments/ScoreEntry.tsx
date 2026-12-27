@@ -30,6 +30,8 @@ export interface ScoreRules {
   decider: SetDecider;
   /** League matches: best of 1 or 3 with strict set shapes (validate_match_sets). */
   shape?: MatchShape;
+  /** A level points score is refused (Pozo ladder). */
+  noLevel?: boolean;
 }
 
 export type ReplacementScore = { score1: number; score2: number } | { sets: Score[] } | null;
@@ -87,6 +89,8 @@ export function errorText(e: ScoreError): string {
       return tx('Set {n} is not a finished set.', { n: e.n });
     case 'extra':
       return tx('The match was already decided before the last set.');
+    case 'level':
+      return tx('A match cannot end level. Play a golden point.');
     case 'sum':
       return tx('Scores must add up to {target}.', { target: e.target });
     default:
@@ -195,7 +199,7 @@ export function ScoreEntry({
         : { payload: { kind: 'sets', sets: parsed, ...(formatChoice ? { decider } : {}) } };
     }
     const current = pointsRef.current;
-    const err = validatePoints(current, rules.total);
+    const err = validatePoints(current, rules.total, rules.noLevel);
     return err
       ? { error: err }
       : { payload: { kind: 'points', score: [Number(current[0]), Number(current[1])] } };

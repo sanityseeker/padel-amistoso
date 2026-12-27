@@ -1,4 +1,5 @@
 import { formatType } from '../../api';
+import { formatEventWhen, type EventDetails } from '../../eventTime';
 import { t as tx } from '../../i18n';
 import type { Lobby, Tournament } from '../../types';
 
@@ -14,6 +15,7 @@ export interface HubEvent {
   listed: boolean;
   sport: string;
   scope: string;
+  details: EventDetails;
   format: string;
   live: boolean;
   finished: boolean;
@@ -38,6 +40,7 @@ export function fromTournament(t: Tournament): HubEvent {
     listed: t.public,
     sport: t.sport,
     scope: t.club_name || t.community_name,
+    details: t,
     format: formatType(t.type, t.league),
     live: !finished && t.phase !== 'setup',
     finished,
@@ -57,6 +60,7 @@ export function fromLobby(l: Lobby): HubEvent {
     listed: l.listed,
     sport: l.sport,
     scope: l.club_name || l.community_name || '',
+    details: l,
     format: tx('Registration lobby'),
     live: l.open && !l.archived,
     finished: l.archived,
@@ -67,6 +71,10 @@ export function fromLobby(l: Lobby): HubEvent {
     lobby: l,
   };
 }
+
+/** The row's second line: the club or community, then the date in the event's zone. */
+export const scopeLine = (e: HubEvent) =>
+  [e.scope, formatEventWhen(e.details, { short: true })].filter(Boolean).join(' · ');
 
 export const sportLabel = (sport: string) => tx(sport === 'tennis' ? 'Tennis' : 'Padel');
 

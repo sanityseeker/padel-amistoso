@@ -66,6 +66,10 @@ export function ConvertPlayers({
       <Stack gap={6} data-testid="convert-registrants">
         {lobby.registrants.map((r) => {
           const tids = lobby.player_tournament_map?.[r.player_id] ?? [];
+          const partner = r.partner?.status === 'confirmed' ? r.partner : null;
+          // Only on the player who is selected: that one has the partner missing.
+          const alone =
+            !!partner?.player_id && selected.has(r.player_id) && !selected.has(partner.player_id);
           const overlap = assigned.has(r.player_id)
             ? tx('Already in: {tournaments}', {
                 tournaments: tids.map((id) => linked.get(id) ?? id).join(', '),
@@ -79,7 +83,13 @@ export function ConvertPlayers({
                   checked={selected.has(r.player_id)}
                   onChange={() => toggle(r.player_id)}
                   label={r.player_name}
+                  description={partner && tx('Partner: {name}', { name: partner.name })}
                 />
+                {alone && (
+                  <Badge color="yellow" variant="light">
+                    {tx('Partner not selected')}
+                  </Badge>
+                )}
                 {overlap && (
                   <Tooltip label={overlap}>
                     <Badge

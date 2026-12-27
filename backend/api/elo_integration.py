@@ -13,10 +13,12 @@ from typing import Any
 
 from backend.models import Match, MatchStatus, Player, TournamentType
 from backend.tournaments.elo import (
+    MIN_DELTA_WIN,
     SCORE_FORMAT_WEIGHTS,
     EloScoreFormat,
     classify_score_format,
 )
+from backend.tournaments.pozo import PozoTournament
 
 from .elo_store import (
     initialize_tournament_elos,
@@ -28,6 +30,7 @@ from .state import _tournaments
 logger = logging.getLogger(__name__)
 
 _MEX_ELO_POINTS_BASELINE = 32
+_POZO_POINTS_PER_GAME = 6  # average points of a game, so both Pozo units weigh the same
 
 
 def _elo_after_score(tid: str, data: dict[str, Any], match: Match) -> None:
@@ -136,6 +139,13 @@ def _extract_completed_matches(tournament: object, ttype: str) -> list[Match]:
                 matches.extend(bracket.all_matches)
             else:
                 matches.extend(bracket.matches)
+
+    elif ttype == TournamentType.POZO:
+        for round_matches in tournament.rounds:  # type: ignore[attr-defined]
+            matches.extend(round_matches)
+        bracket = tournament.playoff_bracket  # type: ignore[attr-defined]
+        if bracket:
+            matches.extend(bracket.all_matches if hasattr(bracket, "all_matches") else bracket.matches)
 
     elif ttype == TournamentType.PLAYOFF:
         bracket = tournament.bracket  # type: ignore[attr-defined]
@@ -260,13 +270,40 @@ def _mexicano_length_factor(data: dict[str, Any], match: Match | None = None) ->
     return min(1.0, max(0.0, total_points / _MEX_ELO_POINTS_BASELINE))
 
 
+def _is_ladder_match(data: dict[str, Any], match: Match) -> bool:
+    """Whether *match* is a Pozo ladder match; Pozo play-off matches are not."""
+    tournament = data.get("tournament")
+    return isinstance(tournament, PozoTournament) and tournament.is_ladder_match(match)
+
+
+def _pozo_ladder_weight(tournament: PozoTournament, match: Match) -> float:
+    """Low weight by the length of the match: full 0.6 only from 32 points (6 per game)."""
+    points_per_unit = _POZO_POINTS_PER_GAME if tournament.unit == "games" else 1
+    played = sum(match.score or (0, 0)) * points_per_unit
+    return SCORE_FORMAT_WEIGHTS[EloScoreFormat.POINTS] * min(1.0, played / _MEX_ELO_POINTS_BASELINE)
+
+
+def elo_min_delta(data: dict[str, Any], match: Match) -> float:
+    """Smallest rating change of *match*.
+
+    A Pozo ladder match passes its weight: the usual floor of 1.0 would give
+    experienced players the same change for any short match.  Other matches
+    keep the floor, so that a replay does not change existing ratings.
+    """
+    return elo_match_weight(data, match) if _is_ladder_match(data, match) else MIN_DELTA_WIN
+
+
 def elo_match_weight(data: dict[str, Any], match: Match) -> float:
     """Return the ELO delta weight of *match*: score-format weight, then length factor.
 
     Used by the community/global chain and the club chain so both give the same
     delta for the same match.  The Mexicano length factor only scales matches
     scored in points; a Mexicano match scored in sets is not length-scaled.
+    A Pozo ladder match is weighted by its length alone, before the format check,
+    so a stored ``sets`` cannot raise it.
     """
+    if _is_ladder_match(data, match):
+        return _pozo_ladder_weight(data["tournament"], match)
     score_format = classify_score_format(match)
     weight = SCORE_FORMAT_WEIGHTS[score_format]
     if score_format == EloScoreFormat.POINTS:

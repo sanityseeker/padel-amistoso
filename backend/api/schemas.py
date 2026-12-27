@@ -4,6 +4,9 @@ Pydantic request / response schemas for the REST API.
 
 from __future__ import annotations
 
+import unicodedata
+from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Any, Literal, get_args
 
 from email_validator import EmailNotValidError, validate_email as _validate_email
@@ -97,7 +100,36 @@ def _with_default_name(data: Any, noun: str) -> Any:
 SeedingMode = Literal["elo", "manual", "none"]
 
 
-class CreateGroupPlayoffRequest(BaseModel):
+class EventDetailsIn(BaseModel):
+    """Date, time and place in a request. An absent field keeps the value, ``null`` clears it.
+
+    ``starts_at`` / ``ends_at`` without an offset are wall clock in ``timezone``.
+    """
+
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    timezone: str | None = Field(default=None, max_length=64)
+    location: str | None = Field(default=None, max_length=200)
+
+    @field_validator("location")
+    @classmethod
+    def one_line_location(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        text = "".join(c for c in " ".join(v.split()) if unicodedata.category(c) not in ("Cc", "Cs"))
+        return text or None
+
+
+class EventDetailsOut(BaseModel):
+    """Date, time and place in a response: UTC text ending in ``Z`` plus the event's zone."""
+
+    starts_at: str | None = None
+    ends_at: str | None = None
+    timezone: str | None = None
+    location: str | None = None
+
+
+class CreateGroupPlayoffRequest(EventDetailsIn):
     @model_validator(mode="before")
     @classmethod
     def _default_name(cls, data: Any) -> Any:
@@ -183,7 +215,7 @@ class MexicanoOptions(BaseModel):
     strength_loss_factor: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
-class CreateMexicanoRequest(MexicanoOptions):
+class CreateMexicanoRequest(MexicanoOptions, EventDetailsIn):
     @model_validator(mode="before")
     @classmethod
     def _default_name(cls, data: Any) -> Any:
@@ -255,7 +287,81 @@ class CreateMexicanoRequest(MexicanoOptions):
         return self
 
 
-class CreatePlayoffRequest(BaseModel):
+class PozoOptions(BaseModel):
+    """The settings of a Pozo, shared by every way to make one.  The engine checks the ranges."""
+
+    team_mode: bool = False
+    unit: Literal["games", "points"] = "games"
+    num_rounds: int = 8  # 0 = rolling
+    time_limit_minutes: int | None = None
+    shuffle_every: int = 1  # rounds a pair stays together; 0 = always
+
+
+class CreatePozoRequest(PozoOptions, EventDetailsIn):
+    @model_validator(mode="before")
+    @classmethod
+    def _default_name(cls, data: Any) -> Any:
+        return _with_default_name(data, "Pozo")
+
+    name: str = Field(max_length=255)
+    player_names: list[str] = Field(min_length=2, max_length=256)
+    court_names: list[str] = Field(default=["Court 1", "Court 2"], min_length=1, max_length=64)  # top court first
+    round_timer_minutes: int | None = Field(default=None, ge=1, le=180)  # per match; None = no timer
+    sport: Sport = Sport.PADEL
+    community_id: str = Field(default="open", max_length=64)
+    season_id: str | None = Field(default=None, max_length=64)
+    club_id: str | None = Field(default=None, max_length=64)
+    public: bool = True
+    player_emails: dict[str, str] = Field(default_factory=dict)
+    player_contacts: dict[str, str] = Field(default_factory=dict)
+    player_profile_ids: dict[str, str] = Field(default_factory=dict)
+    teams: list[list[str]] = Field(default_factory=list)
+    team_names: list[str | None] = Field(default_factory=list)
+
+    @field_validator("team_names", mode="before")
+    @classmethod
+    def coerce_team_names_pozo(cls, v: list[str | None]) -> list[str]:
+        return _coerce_team_names(v)
+
+    @field_validator("player_names")
+    @classmethod
+    def unique_player_names_pozo(cls, v: list[str]) -> list[str]:
+        return _normalized_unique_names(v, "player_names")
+
+    @field_validator("player_emails")
+    @classmethod
+    def validate_emails_pozo(cls, v: dict[str, str]) -> dict[str, str]:
+        return _validate_player_emails(v)
+
+    @model_validator(mode="after")
+    def validate_teams_pozo(self) -> "CreatePozoRequest":
+        if self.teams:
+            if not self.team_mode:
+                raise ValueError("teams requires team_mode=True")
+            seen: set[str] = set()
+            for team in self.teams:
+                if len(team) < 1:
+                    raise ValueError("Each team must have at least 1 player")
+                for name in team:
+                    if name in seen:
+                        raise ValueError(f"Player '{name}' appears in multiple teams")
+                    seen.add(name)
+        return self
+
+
+class PozoRoundRequest(BaseModel):
+    """A change to the list of rounds.  ``expected_round``: ``current_round`` as the sender saw it."""
+
+    expected_round: int = Field(ge=0)
+
+
+class PozoWalkoverRequest(BaseModel):
+    """One side did not finish: the team that moves up."""
+
+    winner: Literal[1, 2]
+
+
+class CreatePlayoffRequest(EventDetailsIn):
     @model_validator(mode="before")
     @classmethod
     def _default_name(cls, data: Any) -> Any:
@@ -521,11 +627,19 @@ class NotificationMethods(BaseModel):
     finished: AlertMethod = "push"
     announcement: AlertMethod = "push"
     payment_confirmed: AlertMethod = "push"
+    event_reminder: AlertMethod = "both"
 
 
 SendKind = Literal["started", "next_round", "results", "message", "payment_reminder"]
 AlertKind = Literal[
-    "match_ready", "score_review", "score_disputed", "score_confirmed", "finished", "announcement", "payment_confirmed"
+    "match_ready",
+    "score_review",
+    "score_disputed",
+    "score_confirmed",
+    "finished",
+    "announcement",
+    "payment_confirmed",
+    "event_reminder",
 ]
 
 
@@ -546,6 +660,19 @@ class NotificationMethodsRequest(BaseModel):
     finished: AlertMethod | None = None
     announcement: AlertMethod | None = None
     payment_confirmed: AlertMethod | None = None
+    event_reminder: AlertMethod | None = None
+
+
+class LobbyEmailSettingsRequest(EmailSettingsRequest):
+    """Partial update for a lobby's email settings."""
+
+    event_reminder: bool | None = None
+
+
+class LobbyEmailSettings(EmailSettings):
+    """A lobby's email settings. ``event_reminder``: remind the players the day before."""
+
+    event_reminder: bool = True
 
 
 class TournamentEmailSettingsRequest(EmailSettingsRequest):
@@ -609,7 +736,22 @@ class SetSeasonRequest(BaseModel):
     season_id: str | None = Field(default=None, max_length=64)
 
 
-class RecordScoreRequest(BaseModel):
+class ExpectedMatchState(BaseModel):
+    """The match as the sender's screen showed it when the score was entered."""
+
+    activity_at: float | None = None  # Match.last_activity_at
+    team1_ids: list[str] = Field(max_length=8)
+    team2_ids: list[str] = Field(max_length=8)
+
+
+class ScoreSubmission(BaseModel):
+    """Optional fields for safe retries; old clients send neither."""
+
+    submission_id: str | None = Field(default=None, min_length=8, max_length=64)
+    expected: ExpectedMatchState | None = None
+
+
+class RecordScoreRequest(ScoreSubmission):
     match_id: str
     score1: int = Field(ge=0)
     score2: int = Field(ge=0)
@@ -640,7 +782,7 @@ def validate_set_scores(v: list[list[int]]) -> list[list[int]]:
     return v
 
 
-class RecordTennisScoreRequest(BaseModel):
+class RecordTennisScoreRequest(ScoreSubmission):
     """Record a match result using tennis-style set scores."""
 
     match_id: str
@@ -1036,7 +1178,7 @@ class FilterConditionDef(BaseModel):
     max_value: float | None = None
 
 
-class RegistrationCreate(BaseModel):
+class RegistrationCreate(EventDetailsIn):
     """Create a new registration lobby."""
 
     @model_validator(mode="before")
@@ -1056,9 +1198,13 @@ class RegistrationCreate(BaseModel):
     community_id: str = Field(default="open", min_length=1, max_length=64)
     club_id: str | None = Field(default=None, max_length=64)
     season_id: str | None = Field(default=None, max_length=64)
+    # Most players who can sign up by themselves; None = no limit.
+    max_players: int | None = Field(default=None, ge=2, le=1000)
+    # Players can name a partner; a pair needs both to agree.
+    partner_signup: bool = False
 
 
-class RegistrationUpdate(BaseModel):
+class RegistrationUpdate(EventDetailsIn):
     """Partial update for a registration lobby."""
 
     name: str | None = Field(default=None, min_length=1, max_length=255)
@@ -1079,6 +1225,9 @@ class RegistrationUpdate(BaseModel):
     clear_message: bool = False
     clear_participant_filter: bool = False
     clear_answers_for_keys: list[str] = []
+    # Absent keeps the limit, null removes it.
+    max_players: int | None = Field(default=None, ge=2, le=1000)
+    partner_signup: bool | None = None
 
 
 class RegistrantIn(BaseModel):
@@ -1093,6 +1242,8 @@ class RegistrantIn(BaseModel):
         description="Optional Player Hub passphrase to link this registration to a profile.",
     )
     lang: EmailLang = "en"
+    # Ignored unless the lobby has partner sign-up on.
+    partner_name: str | None = Field(default=None, max_length=128)
 
 
 class AdminRegistrantIn(BaseModel):
@@ -1121,11 +1272,72 @@ class RegistrantOut(BaseModel):
     lang: EmailLang = "en"
 
 
+PartnerStatus = Literal["pending", "confirmed", "declined", "left"]
+
+
+class PartnerChoiceOut(BaseModel):
+    """A player's own partner choice, as that player sees it."""
+
+    name: str
+    status: PartnerStatus
+    registered: bool
+
+
+class PartnerRequestOut(BaseModel):
+    """Somebody who asks this player to be their partner."""
+
+    player_id: str
+    player_name: str
+
+
+class PartnerStateOut(BaseModel):
+    partner: PartnerChoiceOut | None = None
+    requests: list[PartnerRequestOut] = Field(default_factory=list)
+
+
+class RegistrantPartnerOut(BaseModel):
+    """A registrant's partner choice for the organizer."""
+
+    player_id: str | None
+    name: str
+    status: PartnerStatus
+
+
+class PartnerAuthIn(BaseModel):
+    """A player action proves who acts with the entry token only."""
+
+    token: str = Field(min_length=1, max_length=256)
+
+
+class PartnerNameIn(PartnerAuthIn):
+    partner_name: str = Field(min_length=1, max_length=128)
+
+    @field_validator("partner_name")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("partner_name must not be blank")
+        return value.strip()
+
+
+class PartnerAnswerIn(PartnerAuthIn):
+    player_id: str = Field(min_length=1, max_length=64)
+    accept: bool
+
+
+class SetPartnerRequest(BaseModel):
+    """Organizer pairing. Null ends the pair or clears the choice."""
+
+    partner_id: str | None = Field(max_length=64)
+
+
 class RegistrantPublicOut(BaseModel):
     """Names-only view of a registrant, safe for the public lobby page."""
 
     player_id: str
     player_name: str
+    # In a confirmed pair (partner sign-up on). Never says with whom.
+    paired: bool = False
 
 
 class RegistrantAdminOut(BaseModel):
@@ -1140,6 +1352,8 @@ class RegistrantAdminOut(BaseModel):
     registered_at: str
     lang: EmailLang = "en"
     profile_id: str | None = None
+    # Present only with partner sign-up on.
+    partner: RegistrantPartnerOut | None = None
 
 
 class RegistrantLoginIn(BaseModel):
@@ -1163,6 +1377,8 @@ class RegistrantLoginOut(BaseModel):
     registered_at: str
     # Present only when the lobby has a fee configured (see routes_payments).
     payment: PaymentInfoOut | None = None
+    # Present only with partner sign-up on.
+    partner: PartnerStateOut | None = None
 
 
 class RegistrantAnswersUpdateIn(BaseModel):
@@ -1274,7 +1490,7 @@ class LinkedTournamentOut(BaseModel):
     finished: bool = False
 
 
-class RegistrationPublicOut(BaseModel):
+class RegistrationPublicOut(EventDetailsOut):
     """Public information about a registration (no secrets, no join_code value)."""
 
     id: str
@@ -1294,6 +1510,9 @@ class RegistrationPublicOut(BaseModel):
     auto_send_email: bool = False
     email_requirement: EmailRequirement = "optional"
     registrant_count: int = 0
+    max_players: int | None = None
+    full: bool = False
+    partner_signup: bool = False
     registrants: list[RegistrantPublicOut] = []
     community_id: str = "open"
     community_name: str | None = None
@@ -1304,7 +1523,7 @@ class RegistrationPublicOut(BaseModel):
     payment: PaymentPublicOut | None = None
 
 
-class RegistrationAdminOut(BaseModel):
+class RegistrationAdminOut(EventDetailsOut):
     """Full admin view of a registration."""
 
     id: str
@@ -1320,6 +1539,7 @@ class RegistrationAdminOut(BaseModel):
     alias: str | None = None
     auto_send_email: bool = False
     email_requirement: EmailRequirement = "optional"
+    partner_signup: bool = False
     club_id: str | None = None
     converted_to_tid: str | None = None
     converted_to_tids: list[str] = Field(default_factory=list)
@@ -1336,6 +1556,8 @@ class RegistrationAdminOut(BaseModel):
     answer_changes_seen_id: int = 0
     unseen_answer_changes: int = 0
     created_at: str
+    max_players: int | None = None
+    full: bool = False
     registrants: list[RegistrantAdminOut] = []
 
 
@@ -1348,7 +1570,66 @@ class RegistrantPatch(BaseModel):
     lang: EmailLang | None = None
 
 
-class ConvertRegistrationRequest(BaseModel):
+class RepeatRegistrationRequest(EventDetailsIn):
+    """A new lobby with the settings of an old one. The times are this request's own."""
+
+    name: str | None = Field(default=None, max_length=255)
+
+
+class CopySettingsRequest(BaseModel):
+    """The tournament to copy TV, email and payment settings and co-editors from."""
+
+    source_id: str = Field(min_length=1, max_length=64)
+
+
+class RepeatSettings(MexicanoOptions):
+    """What the create form takes from an earlier tournament. No players, teams or strengths.
+
+    Fields of other formats keep their defaults.
+    """
+
+    name: str
+    type: TournamentType
+    league: bool = False
+    sport: Sport = Sport.PADEL
+    community_id: str = "open"
+    club_id: str | None = None
+    season_id: str | None = None
+    public: bool = True
+    assign_courts: bool = True
+    court_names: list[str] = Field(default_factory=list)
+    team_mode: bool = False
+    timezone: str | None = None
+    location: str | None = None
+    # The old date: the form suggests a later one from it and never posts it back as it is.
+    starts_at: str | None = None
+    ends_at: str | None = None
+    # Group+Playoff
+    num_groups: int = 2
+    group_names: list[str] = Field(default_factory=list)
+    group_courts: dict[str, list[str]] = Field(default_factory=dict)
+    top_per_group: int = 2
+    # Group+Playoff and Play-off
+    double_elimination: bool = False
+    # Play-off
+    espejo: bool = False
+    num_winners: int = 1
+    third_place: bool = False
+    bracket_courts: dict[str, list[str]] = Field(default_factory=dict)
+    # Mexicano and Pozo
+    num_rounds: int = 8
+    total_points_per_match: int = 32
+    league_config: LeagueConfig | None = None
+    # Pozo
+    unit: Literal["games", "points"] = "games"
+    shuffle_every: int = 1
+    time_limit_minutes: int | None = None
+    round_timer_minutes: int | None = None  # None = no timer
+    # Fixed teams. `team_mode` alone does not say so: it is also true for 1 v 1.
+    has_team_roster: bool = False
+
+
+class ConvertRegistrationRequest(EventDetailsIn):
     """Convert a registration lobby into a tournament."""
 
     tournament_type: TournamentType
@@ -1394,6 +1675,11 @@ class ConvertRegistrationRequest(BaseModel):
     # "elo": manual strengths, then each linked player's rating; "manual": only
     # the strengths given; "none": no seeding (random draw).
     seeding: SeedingMode = "elo"
+    # Pozo specific, as in ``PozoOptions``; it also reads ``team_mode`` and ``num_rounds``.
+    unit: Literal["games", "points"] = "games"
+    shuffle_every: int = 1
+    time_limit_minutes: int | None = None
+    round_timer_minutes: int | None = Field(default=None, ge=1, le=180)
     # Mexicano League (tournament_type=mexicano only): rounds scored in sets, no courts.
     league: bool = False
     league_config: LeagueConfig = Field(default_factory=LeagueConfig)
@@ -1908,3 +2194,41 @@ class UndoWithdrawalResponse(BaseModel):
     ok: bool = True
     phase: str
     elo_recalculated: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Round timer
+# ---------------------------------------------------------------------------
+
+
+class RoundTimer(BaseModel):
+    """Stored countdown of one round (``tournaments.round_timer``)."""
+
+    minutes: int
+    round_key: str
+    ends_at: float | None = None  # running (server clock)
+    remaining_seconds: float | None = None  # paused
+    run: str | None = None  # the countdown that was started; pause and Continue keep it
+
+
+class RoundTimerAction(StrEnum):
+    START = "start"
+    PAUSE = "pause"
+    RESET = "reset"
+    OFF = "off"
+
+
+class RoundTimerRequest(BaseModel):
+    action: RoundTimerAction
+    minutes: int | None = Field(default=None, ge=1, le=180)
+
+
+class RoundTimerResponse(BaseModel):
+    """What the screens show. Time is sent as seconds left, never as a time of day."""
+
+    available: bool
+    state: Literal["off", "ready", "running", "paused", "finished"]
+    minutes: int | None = None
+    remaining_seconds: float | None = None
+    # Lets a screen give each signal of a countdown once.
+    run: str | None = None

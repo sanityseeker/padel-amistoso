@@ -1,4 +1,8 @@
 import { roundsTitle } from '../../api';
+import { FinalPlaces } from '../pozo/FinalPlaces';
+import { LadderStandings } from '../pozo/LadderStandings';
+import { asPozo, entryOf } from '../pozo/model';
+import { TvLadder } from '../pozo/TvLadder';
 import { useCallback, useState } from 'react';
 import { StatusBadge } from '../../ui/StatusBadge';
 import {
@@ -19,7 +23,7 @@ import { t as tx, useLocale } from '../../i18n';
 import { formatRoundLabel, queueRoundLabel } from '../../roundLabel';
 import type { Match, Standing, TournamentStatus } from '../../types';
 import type { PlayerMatch } from '../../player/types';
-import type { Ctx } from '../../admin/tournament/scoring';
+import { canScoreSets, type Ctx } from '../../admin/tournament/scoring';
 import { MatchActions } from '../player/MatchActions';
 import { usesCourts, type ScoringData } from '../player/eventData';
 import {
@@ -50,6 +54,8 @@ const ENDPOINT: Record<Ctx, string> = {
   'mex-league': 'mex/record',
   'mex-playoff': 'mex/record-playoff',
   'po-playoff': 'po/record',
+  pozo: 'pozo/record',
+  'pozo-playoff': 'pozo/record-playoff',
 };
 
 // ---- Column legend --------------------------------------------------------------------------------------
@@ -862,6 +868,7 @@ function Champions({ live }: { live: TvLive }) {
           </Text>
         </Notice>
       )}
+      {live.kind === 'pozo' && <FinalPlaces status={asPozo(s)} tv />}
     </>
   );
 }
@@ -880,6 +887,8 @@ export function sectionKeys(live: TvLive): TvSectionInfo[] {
   const out: TvSectionInfo[] = [];
   const hasCourts = live.status.assign_courts !== false;
   const hidden = s.hide_schedule === true;
+  // Mexicano and Pozo: rounds first, play-offs only if the organizer starts them.
+  const rounds = live.kind === 'mexicano' || live.kind === 'pozo';
   // A league round has no courts: its section is the round itself (window and open matches).
   if (!hidden && isLeague(live.status) && phase === 'mexicano' && live.status.current_round)
     out.push({ key: 'courts', label: tx('Current round') });
@@ -901,7 +910,7 @@ export function sectionKeys(live: TvLive): TvSectionInfo[] {
   if (
     !hidden &&
     s.show_bracket &&
-    live.kind !== 'mexicano' &&
+    !rounds &&
     (phase === 'playoffs' || phase === 'finished' || live.kind === 'playoff')
   )
     out.push({ key: 'bracket', label: tx('Play off bracket') });
@@ -909,7 +918,7 @@ export function sectionKeys(live: TvLive): TvSectionInfo[] {
   if (
     !hidden &&
     s.show_bracket &&
-    live.kind === 'mexicano' &&
+    rounds &&
     (phase === 'playoffs' || phase === 'finished') &&
     live.playoffs.matches.length > 0
   )
@@ -922,11 +931,7 @@ export function sectionKeys(live: TvLive): TvSectionInfo[] {
     (phase === 'playoffs' || phase === 'finished')
   )
     out.push({ key: 'standings', label: tx('Group stage') });
-  if (
-    (phase === 'playoffs' || phase === 'finished') &&
-    s.show_standings &&
-    live.kind === 'mexicano'
-  )
+  if ((phase === 'playoffs' || phase === 'finished') && s.show_standings && rounds)
     out.push({ key: 'standings', label: tx('Standings') });
   if (s.show_past_matches) out.push({ key: 'past', label: tx('Past matches') });
   return [...new Map(out.map((o) => [o.key, o])).values()];
@@ -972,7 +977,7 @@ export function TvBoard({
     expand: (ids) => ids.flatMap((x) => [x, ...(roster[x] || [])]),
     endpoint: ENDPOINT[ctx],
     context: ctx,
-    setsAvailable: ctx !== 'mex',
+    setsAvailable: canScoreSets(ctx),
     shape: ctx === 'mex-league' ? leagueShape(status.league_config) : undefined,
     historyIds: new Set<string>(),
   });
@@ -1018,7 +1023,12 @@ export function TvBoard({
       ? status.current_round_info
       : null;
 
-  const hasBracket = kind !== 'mexicano' || playoffs.matches.length > 0;
+  const rounds = kind === 'mexicano' || kind === 'pozo';
+  const hasBracket = !rounds || playoffs.matches.length > 0;
+  const ladder = kind === 'pozo' && !playoffPhase;
+  const showLadder = ladder && (showCourts || settings.show_pending_matches === true);
+  const pozo = kind === 'pozo' ? asPozo(status) : null;
+  const myEntry = sid ? entryOf(status.team_roster, sid) : undefined;
   const bracket = !hidden &&
     settings.show_bracket &&
     (kind === 'playoff' || (playoffPhase && hasBracket)) && (
@@ -1040,8 +1050,7 @@ export function TvBoard({
       </Section>
     );
   const playoffPast = playoffs.matches.filter((m) => m.status === 'completed');
-  const playoffCtx =
-    kind === 'playoff' ? 'po-playoff' : kind === 'group_playoff' ? 'gp-playoff' : 'mex-playoff';
+  const playoffCtx = ctxOf(kind, true);
   const past = (id: string, title: string, list: Match[], c: Ctx, mexicano?: boolean) =>
     settings.show_past_matches && (
       <PastMatches
@@ -1068,6 +1077,15 @@ export function TvBoard({
       />
     ) : kind === 'mexicano' ? (
       <Leaderboard live={live} scope={scope} state={state} highlight={sid} />
+    ) : pozo ? (
+      <Section id="standings" title={tx('Standings')} state={state}>
+        <LadderStandings
+          status={pozo}
+          highlightId={myEntry}
+          onSelect={(id) => onCard(id, 'rounds')}
+          tv
+        />
+      </Section>
     ) : null);
 
   return (
@@ -1100,7 +1118,31 @@ export function TvBoard({
           </Stack>
         </Section>
       )}
-      {!hidden && !leagueRound && show('courts') && (
+      {!hidden && showLadder && pozo && show('courts') && (
+        <Section id="courts" title={courtTitle} state={state}>
+          <TvLadder
+            tid={tid}
+            status={pozo}
+            // Every match of the round, so results stay on screen until the next draw.
+            matches={live.rounds?.current_matches ?? []}
+            settings={settings}
+            playerId={sid}
+            onCard={(id) => onCard(id, 'rounds')}
+            footer={(m) =>
+              player.session &&
+              !m.walkover && (
+                <MatchActions
+                  match={m as PlayerMatch}
+                  entry={{ entity_id: tid, player_id: player.session.playerId }}
+                  data={scoring('pozo')}
+                  token={player.token}
+                />
+              )
+            }
+          />
+        </Section>
+      )}
+      {!hidden && !leagueRound && !ladder && show('courts') && (
         <Courts
           title={courtTitle}
           matches={pendingMatches}
@@ -1115,7 +1157,13 @@ export function TvBoard({
       {!hidden && !only && !leagueRound && settings.show_pending_matches !== true && (
         <YourMatches
           matches={pendingMatches}
-          onCourt={showCourts ? [...currentByCourt(pendingMatches).values()] : []}
+          onCourt={
+            showLadder
+              ? (live.rounds?.current_matches ?? [])
+              : showCourts
+                ? [...currentByCourt(pendingMatches).values()]
+                : []
+          }
           ctx={ctx}
           scope={scope}
           state={state}
@@ -1153,20 +1201,20 @@ export function TvBoard({
           {show('past') && past('past-playoffs', tx('Play off matches'), playoffPast, 'po-playoff')}
         </>
       )}
-      {kind === 'mexicano' && (
+      {rounds && (
         <>
           {playoffPhase &&
             show('past') &&
-            past('past-playoffs', tx('Play off matches'), playoffPast, 'mex-playoff')}
+            past('past-playoffs', tx('Play off matches'), playoffPast, playoffCtx)}
           {playoffPhase && hasBracket && show('bracket') && bracket}
           {show('standings') && standings}
           {show('past') &&
             past(
               'past-mexicano',
-              roundsTitle(league),
+              roundsTitle(league, kind),
               live.rounds?.all_matches ?? [],
-              league ? 'mex-league' : 'mex',
-              !league,
+              ctxOf(kind, false, league),
+              kind === 'mexicano' && !league,
             )}
         </>
       )}

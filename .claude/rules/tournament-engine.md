@@ -14,11 +14,22 @@ these modules.
   `Court`, `Sport`, `TournamentType`, phase enums, etc.).
 - `group_stage.py`: round-robin groups. `playoff.py` / `playoff_tournament.py`: single
   and double elimination brackets. `group_playoff.py`: runs groups, then play-offs.
-- `playoff_start.py`: starting and seeding play-offs, shared by every format. `plan_playoffs()` (GP, Mexicano)
+- `playoff_start.py`: starting and seeding play-offs, shared by every format. `plan_playoffs()` (GP; Mexicano via `rounds_playoffs.py`)
   builds a `PlayoffPlan` without touching the tournament (preview); the start applies that plan. `SeedingMixin`
   (also on `PlayoffTournament`) has `reseed_playoffs()`, which rebuilds the bracket in another order while
   `seeding_lock_reason()` is `None` (no play-off score or forfeit yet); match ids change on purpose. The routes
   are in `backend/api/routes_playoff_start.py`.
+- `pozo/`: the Pozo ladder. `ladder.py` is pure rules on ids; the class holds matches and settings.
+  Partners, movement, rest counts and places are derived from `rounds` and `rests`: do not store them.
+  A draw is repeatable (`Random(f"{seed}:{round}")`), so keep new randomness out of it. `redraw_due()` is
+  derived too: it draws the latest round again for the entries and courts it had and compares the seats.
+- A new tournament type fails silently in places that switch on the type: `_apply_score_to_tournament` /
+  `_clear_in_tournament`, `_extract_completed_matches` (a rebuild drops its ratings), `round_key`,
+  `routes_workspace`, `prefixOf` in the frontend, the export. Search for `POZO` to find them all.
+- `rounds_playoffs.py`: `RoundsPlayoffMixin`, the play-off half of a format played in rounds (Mexicano,
+  League and Pozo). `plan_playoffs()` refuses a finished event; the older `start_playoffs()` does not. plan and start, results, forfeits, withdrawals, winners. Its docstring lists what the host class
+  supplies. Keep format-specific data behind those hooks. The older one-step `start_playoffs()` stays in
+  `mexicano/__init__.py`.
 - `mexicano/`: `grouping.py` (pairing, skill gap, repeat avoidance), `scoring.py` (win
   bonus, strength weighting, loss discount), `sit_outs.py`. The README explains the
   tuning knobs.

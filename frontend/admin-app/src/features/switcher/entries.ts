@@ -57,6 +57,14 @@ function useAdminData() {
 }
 
 /** Open items in display order (pinned, then recents). */
+/** Formats whose matches come round by round. */
+const HAS_ROUNDS: Record<Tournament['type'], boolean> = {
+  mexicano: true,
+  pozo: true,
+  group_playoff: false,
+  playoff: false,
+};
+
 export function useOrderedItems(): OpenItem[] {
   const items = useOpenItems();
   return useMemo(() => orderItems(items), [items]);
@@ -125,7 +133,7 @@ export function useEntryInfo(item: OpenItem): EntryInfo {
     const played = status?.stage_played ?? null;
     const total = status?.stage_total || null;
     const round =
-      status?.current_round && tournament?.type === 'mexicano'
+      status?.current_round && tournament && HAS_ROUNDS[tournament.type]
         ? status.num_rounds
           ? `R${status.current_round}/${status.num_rounds}`
           : `R${status.current_round}`
@@ -133,17 +141,14 @@ export function useEntryInfo(item: OpenItem): EntryInfo {
     const canEdit =
       user?.role === 'admin' || tournament?.owner === user?.username || !!tournament?.shared;
     const review = full.data && canEdit ? reviewItems(matches ?? [], full.data.settings).length : 0;
-    const typeLabel = tournament
-      ? tournament.type === 'mexicano'
-        ? formatType('mexicano', tournament.league)
-        : tournament.type === 'group_playoff'
-          ? phase === 'playoffs'
-            ? tx('Play-offs')
-            : phase === 'finished'
-              ? ''
-              : tx('Groups')
-          : tx('Play-offs')
-      : '';
+    const typeLabels: Record<Tournament['type'], () => string> = {
+      mexicano: () => formatType('mexicano', tournament?.league),
+      pozo: () => formatType('pozo'),
+      group_playoff: () =>
+        phase === 'playoffs' ? tx('Play-offs') : phase === 'finished' ? '' : tx('Groups'),
+      playoff: () => tx('Play-offs'),
+    };
+    const typeLabel = tournament ? typeLabels[tournament.type]() : '';
     let progress: number | null = null;
     if (finished) progress = 1;
     else if (played != null && total) progress = Math.min(1, played / total);

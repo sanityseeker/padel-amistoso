@@ -10,11 +10,14 @@ import { LeagueSetup } from '../../features/mexicano/LeagueSetup';
 import { DialogEscapeLock } from '../../features/mexicano/FindSetup';
 import { Notice, Section, SectionHelp } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
+import { LadderSettings } from '../../features/pozo/LadderSettings';
+import { asPozo } from '../../features/pozo/model';
 import type { TournamentPrefix } from '../tournament/query';
 import { AliasEditor } from './AliasEditor';
 import { Collaborators } from './Collaborators';
 import { CommunicateSection } from './CommunicateSection';
 import { CourtsSection, MexicanoSettings } from './CourtsSection';
+import { EventDetailsSection } from './EventDetailsSection';
 import { PaymentSettingsForm, useAdminPayments } from './PaymentsPanel';
 import { RatingSection } from './RatingSection';
 import { ScopeEditor } from './ScopeEditor';
@@ -86,9 +89,11 @@ export function TournamentSettings({
       label:
         status.mode === 'league'
           ? tx('Pairing')
-          : prefix === 'mex'
-            ? tx('Courts and pairing')
-            : tx('Courts'),
+          : prefix === 'pozo' && status.phase === 'rounds'
+            ? tx('Courts and rounds')
+            : prefix === 'mex'
+              ? tx('Courts and pairing')
+              : tx('Courts'),
     },
     { value: 'communicate', label: tx('Notifications') },
     { value: 'payments', label: tx('Payments') },
@@ -154,6 +159,7 @@ export function TournamentSettings({
             </Tabs.List>
             <Tabs.Panel flex={1} miw={0} value="general">
               <Stack gap="md">
+                <EventDetailsSection tournament={tournament} />
                 <Section
                   title={tx('Visibility')}
                   description={tx('Public events are listed on the Events page.')}
@@ -238,6 +244,9 @@ export function TournamentSettings({
             </Tabs.Panel>
             <Tabs.Panel flex={1} miw={0} value="courts">
               <Stack gap="md">
+                {prefix === 'pozo' && status.phase === 'rounds' && (
+                  <LadderSettings tid={id} status={asPozo(status)} />
+                )}
                 {/* A league has no courts (PATCH /mex/courts is refused). */}
                 {status.mode !== 'league' && (
                   <CourtsSection tid={id} prefix={prefix} status={status} />

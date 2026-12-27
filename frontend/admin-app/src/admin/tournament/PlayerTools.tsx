@@ -26,6 +26,8 @@ interface Added {
   player_id: string;
   player_name: string;
   passphrase: string;
+  /** A late Pozo team: one login per member. */
+  members?: { player_id: string; player_name: string; passphrase: string }[];
 }
 interface PastParticipant {
   player_id: string;
@@ -38,17 +40,21 @@ interface PastParticipant {
 export function AddPlayerDialog({
   tid,
   groups,
+  team = false,
   onClose,
 }: {
   tid: string;
   /** Group names; required for group tournaments. */
   groups: string[];
+  /** A Pozo with fixed teams takes a team: its name and both members. */
+  team?: boolean;
   onClose: () => void;
 }) {
   useLocale();
   const [name, setName] = useState('');
   const [group, setGroup] = useState<string | null>(groups[0] ?? null);
   const [past, setPast] = useState<string | null>(null);
+  const [members, setMembers] = useState(['', '']);
   const [debounced] = useDebouncedValue(name, 250);
   const pastList = useQuery({
     queryKey: ['admin', 'past-participants', debounced],
@@ -56,7 +62,7 @@ export function AddPlayerDialog({
       api<PastParticipant[]>(
         `/admin/player-profiles/past-participants?q=${encodeURIComponent(debounced.trim())}`,
       ),
-    enabled: debounced.trim().length >= 2,
+    enabled: !team && debounced.trim().length >= 2,
     retry: false,
   });
   const add = useAdminMutation({
@@ -65,17 +71,27 @@ export function AddPlayerDialog({
         name: name.trim(),
         group_name: groups.length ? group : undefined,
         past_player_id: past || undefined,
+        member_names: team ? members.map((m) => m.trim()) : undefined,
       }),
     invalidate: [codesKey(tid), ['admin', 'tournament', tid]],
   });
   return (
-    <ResponsiveSheet opened onClose={onClose} title={tx('Add a player')}>
+    <ResponsiveSheet opened onClose={onClose} title={team ? tx('Add a team') : tx('Add a player')}>
       {add.data ? (
         <Stack>
           <Notice tone="success">
             {tx('{name} joined. Share this passphrase with them:', { name: add.data.player_name })}
           </Notice>
-          <Code fz="xl">{add.data.passphrase}</Code>
+          {add.data.members ? (
+            add.data.members.map((m) => (
+              <div key={m.player_id}>
+                <Text size="sm">{m.player_name}</Text>
+                <Code fz="xl">{m.passphrase}</Code>
+              </div>
+            ))
+          ) : (
+            <Code fz="xl">{add.data.passphrase}</Code>
+          )}
           <FormActions>
             <Button onClick={onClose}>{tx('Done')}</Button>
           </FormActions>
@@ -91,7 +107,7 @@ export function AddPlayerDialog({
             <MutationError error={add.error} />
             <SimpleGrid cols={{ base: 1, xs: groups.length > 0 ? 2 : 1 }}>
               <TextInput
-                label={tx('Player name')}
+                label={team ? tx('Team name') : tx('Player name')}
                 required
                 maxLength={128}
                 data-autofocus
@@ -110,6 +126,20 @@ export function AddPlayerDialog({
                 />
               )}
             </SimpleGrid>
+            {team &&
+              members.map((member, i) => (
+                <TextInput
+                  key={i}
+                  label={tx('Player {n}', { n: i + 1 })}
+                  required
+                  maxLength={128}
+                  value={member}
+                  onChange={(e) => {
+                    const value = e.currentTarget.value;
+                    setMembers((list) => list.map((m, j) => (j === i ? value : m)));
+                  }}
+                />
+              ))}
             {!!pastList.data?.length && (
               <Select
                 label={tx('Same person as a past participant?')}
@@ -125,8 +155,12 @@ export function AddPlayerDialog({
               />
             )}
             <FormActions onCancel={onClose}>
-              <Button type="submit" loading={add.isPending} disabled={!name.trim()}>
-                {tx('Add player')}
+              <Button
+                type="submit"
+                loading={add.isPending}
+                disabled={!name.trim() || (team && members.some((m) => !m.trim()))}
+              >
+                {team ? tx('Add team') : tx('Add player')}
               </Button>
             </FormActions>
           </Stack>
@@ -140,18 +174,21 @@ export function RemovePlayerDialog({
   tid,
   playerId,
   name,
+  team = false,
   onClose,
 }: {
   tid: string;
   playerId: string;
   name: string;
+  /** `playerId` is a whole team (Pozo). */
+  team?: boolean;
   onClose: () => void;
 }) {
   useLocale();
   const remove = useAdminMutation({
     request: () => write(`/tournaments/${tid}/players/${playerId}`, undefined, 'DELETE'),
     invalidate: [codesKey(tid), ['admin', 'tournament', tid]],
-    success: 'Player removed',
+    success: team ? 'Team removed' : 'Player removed',
     onSuccess: onClose,
   });
   return (
@@ -159,7 +196,9 @@ export function RemovePlayerDialog({
       opened
       title={tx('Remove {name}?', { name })}
       description={tx(
-        'They leave future rounds. Results already played stay in the standings. A player in a pending match cannot be removed.',
+        team
+          ? 'They leave future rounds. Results already played stay in the standings. A team in a pending match cannot be removed.'
+          : 'They leave future rounds. Results already played stay in the standings. A player in a pending match cannot be removed.',
       )}
       confirmLabel={tx('Remove')}
       color="red"
