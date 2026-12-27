@@ -256,8 +256,13 @@ test('semi-finals with a match for 3rd place, the final on the top court', async
   for (const match of last) await recordPlayoff(request, id, match);
   await expect(places(page)).toHaveCount(4);
   await expect(places(page).getByTestId('final-place-number')).toHaveText(['1', '2', '3', '4']);
-  const final = last.find((m) => m.round_label === 'Final')!;
-  await expect(places(page).first()).toContainText(final.team1.join(' & '));
+  // Team 1 wins every match: the loser of the final stays above both of the 3rd-place match.
+  const match = (label: string) => last.find((m) => m.round_label === label)!;
+  const expected = ['Final', '3rd Place'].flatMap((label) => [
+    match(label).team1.join(' & '),
+    match(label).team2.join(' & '),
+  ]);
+  for (const [i, team] of expected.entries()) await expect(places(page).nth(i)).toContainText(team);
 });
 
 test('fixed teams play a final', async ({ page, request }) => {

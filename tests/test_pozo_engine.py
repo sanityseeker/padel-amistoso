@@ -895,3 +895,127 @@ def test_a_walkover_in_the_play_offs_counts_for_the_result() -> None:
     _record_all(t)
     places = {line.player_ids[0]: line.place for line in t.final_places()}
     assert places[top] > places[bottom]
+
+
+Placed = list[tuple[int, frozenset[str]]]
+
+
+def _play_off(t: PozoTournament, teams: list[frozenset[str]], lower_wins: bool) -> dict[str, list]:
+    """Play every match, the better or the lower seed winning.  ``label -> [(winner, loser)]``."""
+    seeds = {team: n for n, team in enumerate(teams)}
+    results: dict[str, list] = {}
+    while t.phase == PozoPhase.PLAYOFFS:
+        assert t.final_places() == []  # Not even with the final played and the 3rd place open.
+        # The final first, so that the 3rd-place match is the last one to decide.
+        match = t.pending_playoff_matches()[0]
+        sides = [frozenset(p.id for p in team) for team in (match.team1, match.team2)]
+        lower, better = sorted(sides, key=lambda side: -seeds[side])
+        winner, loser = (lower, better) if lower_wins else (better, lower)
+        t.record_playoff_result(match.id, (6, 4) if winner == sides[0] else (4, 6))
+        results.setdefault(match.round_label, []).append((winner, loser))
+    return results
+
+
+def _expected_places(results: dict[str, list]) -> Placed:
+    ((champion, second),) = results["Final"]
+    placed = [(1, champion), (2, second)]
+    if "3rd Place" in results:
+        ((third, fourth),) = results["3rd Place"]
+        placed += [(3, third), (4, fourth)]
+    else:
+        placed += [(3, loser) for _, loser in results.get("Semi-Final", [])]
+    placed += [(5, loser) for _, loser in results.get("Quarter-Final", [])]
+    return placed
+
+
+def _placed(t: PozoTournament, count: int) -> Placed:
+    lines = t.final_places()[:count]
+    assert [line.place for line in lines] == sorted(line.place for line in lines)
+    return [(line.place, frozenset(line.player_ids)) for line in lines]
+
+
+def _by_place(placed: Placed) -> list[tuple[int, list[str]]]:
+    return sorted((place, sorted(team)) for place, team in placed)
+
+
+@pytest.mark.parametrize("lower_wins", [False, True])
+@pytest.mark.parametrize(("courts", "third_place"), [(1, False), (2, False), (2, True), (4, False), (4, True)])
+def test_every_play_off_place_goes_to_the_right_team(courts: int, third_place: bool, lower_wins: bool) -> None:
+    t = _event(20, 4)
+    _rounds(t, 3)
+    t.end_rounds()
+    teams = _start(t, courts, third_place=third_place)
+    results = _play_off(t, teams, lower_wins)
+    assert ("3rd Place" in results) == third_place
+    expected = _expected_places(results)
+    assert len(expected) == len(teams) == 2 * courts
+    assert _by_place(_placed(t, len(teams))) == _by_place(expected)
+
+
+def test_one_court_has_no_third_place_match() -> None:
+    t = _event()
+    _rounds(t, 2)
+    t.end_rounds()
+    with pytest.raises(ValueError, match="3rd-place"):
+        _start(t, 1, third_place=True)
+
+
+@pytest.mark.parametrize("lower_wins", [False, True])
+@pytest.mark.parametrize("third_place", [False, True])
+def test_places_of_a_bracket_with_byes(third_place: bool, lower_wins: bool) -> None:
+    t = _fixed_teams(6, 3)
+    _rounds(t, 2)
+    t.end_rounds()
+    ids = [row["player_id"] for row in t.leaderboard()]
+    t.start_planned_playoffs(t.plan_playoffs(ids, third_place=third_place))
+    teams = [frozenset(p.id for p in team) for team in t.playoff_bracket.original_teams]
+    results = _play_off(t, teams, lower_wins)
+    assert _by_place(_placed(t, 6)) == _by_place(_expected_places(results))
+
+
+@pytest.mark.parametrize(
+    ("leaver", "place"),
+    [
+        ("finalist", 2),  # Out after both semi-finals: the final is a walkover.
+        ("semi-finalist", 4),  # Out before the semi-final: also gives the 3rd-place match away.
+        ("third-place team", 4),
+    ],
+)
+def test_a_withdrawal_in_the_play_offs_keeps_the_order(leaver: str, place: int) -> None:
+    t = _fixed_teams(8, 4)
+    _rounds(t, 2)
+    t.end_rounds()
+    teams = [next(iter(team)) for team in _start(t, 2, third_place=True)]
+    first, second = t.pending_playoff_matches()
+    if leaver == "semi-finalist":
+        gone = first.team1[0].id
+        t.withdraw(f"{gone}a")
+        t.record_playoff_result(second.id, (6, 4))
+    else:
+        for semi in (first, second):
+            t.record_playoff_result(semi.id, (6, 4))
+        gone = first.team1[0].id if leaver == "finalist" else first.team2[0].id
+        t.withdraw(f"{gone}a")
+    while t.phase == PozoPhase.PLAYOFFS:
+        match = t.pending_playoff_matches()[0]
+        t.record_playoff_result(match.id, (6, 4))
+    places = {line.player_ids[0]: line.place for line in t.final_places() if line.player_ids[0] in teams}
+    assert places[gone] == place
+    assert sorted(places.values()) == [1, 2, 3, 4]
+    bracket = t.playoff_bracket
+    final = next(m for m in bracket.matches if m.round_label == "Final")
+    assert places[final.winner_team[0].id] == 1
+    assert places[final.loser_team[0].id] == 2
+    assert places[bracket.third_place_match.winner_team[0].id] == 3
+
+
+@pytest.mark.parametrize(
+    "options", [{"double_elimination": True}, {"espejo": True}, {"espejo_split": True}, {"num_winners": 2}]
+)
+def test_only_a_single_knockout_with_one_winner_is_accepted(options: dict) -> None:
+    t = _event()
+    _rounds(t, 2)
+    t.end_rounds()
+    with pytest.raises(ValueError, match="single knockout"):
+        _start(t, 2, **options)
+    assert t.playoff_bracket is None

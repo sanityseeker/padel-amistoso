@@ -296,6 +296,52 @@ class TestButtons:
             entries = client.get("/api/player-profile/space", headers=hubs[pid]).json()["entries"]
             assert [e["rank"] for e in entries if e["entity_id"] == tid] == [place]
 
+    @pytest.mark.parametrize("lower_wins", [False, True])
+    def test_places_with_a_third_place_match(self, client: TestClient, mail: dict[str, Sent], lower_wins: bool) -> None:
+        """The loser of the final is second, above the winner of the 3rd-place match."""
+        tid = _create(client)
+        _play(client, tid, 2)
+        _post(client, tid, "/pozo/end")
+        entries = _engine(tid).playoff_teams(2)
+        ids = [pid for team in entries for pid in team]
+        _post(client, tid, "/pozo/start-playoffs", {"advancing_player_ids": ids, "third_place": True})
+        seeds = {frozenset(team): n for n, team in enumerate(entries)}
+        hubs = {pid: _link(tid, pid, pid) for pid in ids}
+        results: dict[str, tuple[list[str], list[str]]] = {}
+        while _engine(tid).pending_playoff_matches():
+            match = _engine(tid).pending_playoff_matches()[0]
+            sides = [[p.id for p in team] for team in (match.team1, match.team2)]
+            lower, better = sorted(sides, key=lambda side: -seeds[frozenset(side)])
+            winner, loser = (lower, better) if lower_wins else (better, lower)
+            a, b = (6, 3) if winner == sides[0] else (3, 6)
+            r = _post(client, tid, "/pozo/record-playoff", {"match_id": match.id, "score1": a, "score2": b})
+            assert r.status_code == 200, r.text
+            results[match.round_label] = (winner, loser)
+
+        assert _post(client, tid, "/send-results-emails").status_code == 200
+        for place, side in enumerate((*results["Final"], *results["3rd Place"]), start=1):
+            for pid in side:
+                assert f"you finished {place} of 12" in mail[pid].push
+                assert _history_row(tid, pid)["rank"] == place
+                entries_ = client.get("/api/player-profile/space", headers=hubs[pid]).json()["entries"]
+                assert [e["rank"] for e in entries_ if e["entity_id"] == tid] == [place]
+
+    @pytest.mark.parametrize(
+        "options", [{"double_elimination": True}, {"espejo": True}, {"espejo_split": True}, {"num_winners": 2}]
+    )
+    def test_other_bracket_kinds_are_refused(self, client: TestClient, options: dict) -> None:
+        tid = _create(client)
+        _play(client, tid, 2)
+        _post(client, tid, "/pozo/end")
+        ids = [pid for team in _engine(tid).playoff_teams(2) for pid in team]
+        if "espejo_split" in options:
+            options = {**options, "oro_player_ids": ids[:4], "plata_player_ids": ids[4:]}
+        else:
+            options = {**options, "advancing_player_ids": ids}
+        r = _post(client, tid, "/pozo/start-playoffs", options)
+        assert r.status_code == 400, r.text
+        assert _engine(tid).playoff_bracket is None
+
     def test_no_results_before_a_round(self, client: TestClient, mail: dict[str, Sent]) -> None:
         tid = _create(client)
         assert _post(client, tid, "/send-results-emails").status_code == 400

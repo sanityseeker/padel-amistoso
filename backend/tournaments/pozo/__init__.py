@@ -584,20 +584,21 @@ class PozoTournament(RoundsPlayoffMixin):
         def key(team: list[Player]) -> tuple[str, ...]:
             return tuple(p.id for p in team)
 
-        winners = {key(team) for team in self.winners() or []}
-        order: dict[tuple[str, ...], int] = dict.fromkeys(winners, 0)
+        # Smaller is better: champions, then by how late the defeat came.
+        order: dict[tuple[str, ...], tuple[int, ...]] = {key(team): (0,) for team in self.winners() or []}
         if isinstance(bracket, SingleEliminationBracket):
             third = bracket.third_place_match
             for match in bracket.matches:
                 if match is not third and match.loser_team:
-                    # The later the round that beat a team, the better its place.
-                    order.setdefault(key(match.loser_team), 10_000 - match.round_number)
+                    order.setdefault(key(match.loser_team), (1, -match.round_number))
             if third is not None and third.winner_team and third.loser_team:
-                order[key(third.winner_team)] = 1_000
-                order[key(third.loser_team)] = 1_001
+                # Both lost a semi-final: the match only ranks the two within that round,
+                # so the loser of the final stays above them.
+                for rank, team in enumerate((third.winner_team, third.loser_team)):
+                    order[key(team)] = (*order[key(team)][:2], rank)
         teams = bracket.original_teams
-        ranked = sorted(teams, key=lambda team: order.get(key(team), 20_000))
-        scores = [order.get(key(team), 20_000) for team in ranked]
+        ranked = sorted(teams, key=lambda team: order.get(key(team), (2,)))
+        scores = [order.get(key(team), (2,)) for team in ranked]
         return [(1 + scores.index(score), team) for score, team in zip(scores, ranked)]
 
     # ------------------------------------------------------------------ #
@@ -656,11 +657,19 @@ class PozoTournament(RoundsPlayoffMixin):
         extra_players: Externals = None,
         **options: Any,
     ) -> PlayoffPlan:
-        """As the mixin, but with the engine's pairs and without external participants."""
+        """As the mixin, but with the engine's pairs, one knockout bracket and no external participants."""
+        # The result of a Pozo is read off one knockout bracket with one winner.
+        if (
+            options.get("double_elimination")
+            or options.get("espejo")
+            or options.get("espejo_split")
+            or options.get("num_winners", 1) != 1
+        ):
+            raise ValueError("A Pozo play-off is a single knockout with one winner")
         if extra_players or options.get("oro_extra_players") or options.get("plata_extra_players"):
             raise ValueError("A Pozo play-off has no external participants")
         chosen = set(advancing_player_ids or [])
-        if chosen and not self.team_mode and not options.get("espejo_split") and options.get("playoff_teams") is None:
+        if chosen and not self.team_mode and options.get("playoff_teams") is None:
             teams = [team for team in self._playoff_entries() if chosen.issuperset(team)]
             # Another selection (not whole pairs) is paired in table order by the mixin.
             if {pid for team in teams for pid in team} == chosen:
