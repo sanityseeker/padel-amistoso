@@ -84,6 +84,7 @@ import {
   teamStrength,
   uniquePlayers,
   defaultTitle,
+  entryFromTeamMode,
   type EntryMode,
   type GroupDraw as Draw,
   type Seeding,
@@ -101,6 +102,42 @@ const lines = (value: string) =>
 const unique = (names: string[]) => [...new Set(names.map(clean).filter(Boolean))];
 const initialTeams = () => [newTeam(), newTeam()];
 
+/** `GET /tournaments/{id}/repeat-settings`: what the form takes from an earlier tournament. */
+export interface RepeatSettings extends MexicanoServerOptions {
+  name: string;
+  sport: Sport;
+  community_id: string;
+  club_id: string | null;
+  season_id: string | null;
+  public: boolean;
+  assign_courts: boolean;
+  court_names: string[];
+  team_mode: boolean;
+  timezone: string | null;
+  location: string | null;
+  num_groups: number;
+  group_names: string[];
+  group_courts: Record<string, string[]>;
+  top_per_group: number;
+  double_elimination: boolean;
+  espejo: boolean;
+  num_winners: number;
+  third_place: boolean;
+  bracket_courts: Record<string, string[]>;
+  num_rounds: number;
+  total_points_per_match: number;
+  league_config: LeagueConfig | null;
+}
+type MexicanoServerOptions = Omit<MexicanoOptions, 'skill_gap'> & { skill_gap: number | null };
+
+/** The Mexicano knobs only, in the form's shape. */
+const mexicanoOptions = (s: RepeatSettings): MexicanoOptions => ({
+  ...(Object.fromEntries(
+    Object.keys(MEXICANO_DEFAULTS).map((key) => [key, s[key as keyof MexicanoOptions]]),
+  ) as unknown as MexicanoOptions),
+  skill_gap: s.skill_gap ?? '',
+});
+
 // Create a tournament, or (with `lobby`) turn a registration lobby into one. Entries are typed one per
 // line or built team by team; the roster picker adds known players; for a lobby the registrants are
 // ticked off instead. The Individual / Team switch and the `team_mode` flag follow rules.ts.
@@ -108,11 +145,14 @@ export function TournamentForm({
   kind,
   league = false,
   lobby,
+  repeat,
 }: {
   kind: TournamentKind;
   /** Dynamic League (`kind` is `mexicano`): rounds are time windows, players book their own court. */
   league?: boolean;
   lobby?: LobbyDetail;
+  /** An earlier tournament to play again: the initial state only, players stay empty. */
+  repeat?: { id: string; settings: RepeatSettings };
 }) {
   useLocale();
   const { user } = useAuth();
@@ -122,10 +162,18 @@ export function TournamentForm({
   const compact = !!useMediaQuery('(max-width: 61.99em)', false, {
     getInitialValueInEffect: false,
   });
-  const [name, setName] = useState('');
-  const [details, setDetails] = useState(() => eventDetailsValue(lobby));
-  const [sport, setSport] = useState<Sport>((lobby?.sport as Sport) ?? 'padel');
-  const [entry, setEntry] = useState<EntryMode | null>(null);
+  const old = repeat?.settings;
+  const oldCourts = old && {
+    ...old.group_courts,
+    ...old.bracket_courts,
+  };
+  const [name, setName] = useState(old?.name ?? '');
+  // The old date is never copied: only its place and zone.
+  const [details, setDetails] = useState(() => eventDetailsValue(lobby ?? old));
+  const [sport, setSport] = useState<Sport>((lobby?.sport as Sport) ?? old?.sport ?? 'padel');
+  const [entry, setEntry] = useState<EntryMode | null>(() =>
+    old ? entryFromTeamMode(kind, old.sport, old.team_mode) : null,
+  );
   const [text, setText] = useState('');
   const [teams, setTeams] = useState<Team[]>(initialTeams);
   const [meta, setMeta] = useState<Record<string, PlayerMeta>>({});
@@ -141,26 +189,48 @@ export function TournamentForm({
     );
   });
   const [extras, setExtras] = useState<string[]>([]);
-  const [courts, setCourts] = useState('Court 1\nCourt 2');
-  const [assignCourts, setAssignCourts] = useState(true);
-  const [perScopeCourts, setPerScopeCourts] = useState(false);
-  const [courtPrefs, setCourtPrefs] = useState<CourtPreferences>({});
-  const [rolling, setRolling] = useState(false);
-  const [rounds, setRounds] = useState<number | string>(6);
-  const [points, setPoints] = useState<number | string>(32);
-  const [mex, setMex] = useState<MexicanoOptions>(MEXICANO_DEFAULTS);
-  const [leagueConfig, setLeagueConfig] = useState<LeagueConfig>(LEAGUE_DEFAULTS);
+  const [courts, setCourts] = useState(old?.court_names.join('\n') || 'Court 1\nCourt 2');
+  const [assignCourts, setAssignCourts] = useState(old?.assign_courts ?? true);
+  const [perScopeCourts, setPerScopeCourts] = useState(
+    !!oldCourts && Object.keys(oldCourts).length > 0,
+  );
+  const [courtPrefs, setCourtPrefs] = useState<CourtPreferences>(oldCourts ?? {});
+  const [rolling, setRolling] = useState(old?.num_rounds === 0);
+  const [rounds, setRounds] = useState<number | string>(old?.num_rounds || 6);
+  const [points, setPoints] = useState<number | string>(old?.total_points_per_match ?? 32);
+  const [mex, setMex] = useState<MexicanoOptions>(() =>
+    old ? mexicanoOptions(old) : MEXICANO_DEFAULTS,
+  );
+  const [leagueConfig, setLeagueConfig] = useState<LeagueConfig>(
+    old?.league_config ?? LEAGUE_DEFAULTS,
+  );
   // A league has no courts at all.
   const useCourts = assignCourts && !league;
-  const [groups, setGroups] = useState<number | string>(2);
-  const [groupLabels, setGroupLabels] = useState<string[]>([]);
+  const [groups, setGroups] = useState<number | string>(old?.num_groups ?? 2);
+  const [groupLabels, setGroupLabels] = useState<string[]>(old?.group_names ?? []);
   const [draw, setDraw] = useState<{ sig: string; groups: Draw[] } | null>(null);
-  const [community, setCommunity] = useState(user?.default_community_id || 'open');
-  const [club, setClub] = useState<string | null>(null);
+  const [community, setCommunity] = useState(
+    old?.community_id || user?.default_community_id || 'open',
+  );
+  const [club, setClub] = useState<string | null>(old?.club_id ?? null);
   const { clubs } = useOverview();
-  const [season, setSeason] = useState<string | null>(null);
-  const [isPublic, setPublic] = useState(true);
-  const [playoff, setPlayoff] = useState<PlayoffChoice>(PLAYOFF_DEFAULTS);
+  const [season, setSeason] = useState<string | null>(old?.season_id ?? null);
+  const [isPublic, setPublic] = useState(old?.public ?? true);
+  const [playoff, setPlayoff] = useState<PlayoffChoice>(
+    old
+      ? {
+          doubleElimination: old.double_elimination,
+          espejo: old.espejo,
+          winners: old.num_winners,
+          thirdPlace: old.third_place,
+        }
+      : PLAYOFF_DEFAULTS,
+  );
+  // A club the organizer can no longer file events in is left out (the list holds only the others).
+  const lostClub = !!old?.club_id && !!clubs.data && !clubs.data.some((c) => c.id === old.club_id);
+  useEffect(() => {
+    if (lostClub) setClub((current) => (current === old?.club_id ? null : current));
+  }, [lostClub, old?.club_id]);
   const [notify, setNotify] = useState(true);
   const emailStatus = useQuery({
     queryKey: ['admin', 'email-status'],
@@ -329,6 +399,7 @@ export function TournamentForm({
                 num_groups: groupCount,
                 group_names: groupNames,
                 group_courts: scopedCourts,
+                ...(old ? { top_per_group: old.top_per_group } : {}),
                 ...(activeDraw
                   ? {
                       group_assignments: Object.fromEntries(
@@ -410,6 +481,18 @@ export function TournamentForm({
           player_profile_ids: pick((m) => m.profile_id),
         },
       );
+      // The tournament stays when this fails; only the settings are missing.
+      if (repeat)
+        try {
+          await write(`/tournaments/${result.id}/copy-settings`, { source_id: repeat.id });
+        } catch {
+          notifications.show({
+            color: 'yellow',
+            message: tx(
+              'The tournament is created, but the TV, message and payment settings were not copied.',
+            ),
+          });
+        }
       return result.id;
     },
     invalidate: [

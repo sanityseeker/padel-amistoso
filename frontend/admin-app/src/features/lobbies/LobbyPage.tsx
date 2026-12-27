@@ -27,6 +27,7 @@ import {
   IconPencil,
   IconPlus,
   IconQrcode,
+  IconRepeat,
   IconSettings,
   IconTrash,
 } from '@tabler/icons-react';
@@ -57,6 +58,7 @@ import {
   StatusBadge,
 } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
+import { useDemoAccount } from '../../useDemoAccount';
 import { sportProps } from '../../theme';
 import { closeItem } from '../switcher';
 import { AnswerChangesPanel, AnswersPanel } from './AnswersPanel';
@@ -65,6 +67,7 @@ import { LobbySettings } from './LobbySettings';
 import { ParticipantFilter } from './ParticipantFilter';
 import { RegistrantSheet } from './RegistrantSheet';
 import { registrantAnswer } from './filter';
+import { RepeatLobby } from './RepeatLobby';
 
 function RowMenu({
   lobbyId,
@@ -143,6 +146,8 @@ function Lobby({ id }: { id: string }) {
   const [editing, setEditing] = useState<Registrant | 'new' | null>(null);
   const [removing, setRemoving] = useState<Registrant | null>(null);
   const [settings, setSettings] = useState(false);
+  const [repeating, setRepeating] = useState(false);
+  const demo = useDemoAccount();
   const [qr, setQr] = useState(false);
   const [tab, setTab] = useState<string | null>('players');
   const detail = useQuery({
@@ -303,6 +308,14 @@ function Lobby({ id }: { id: string }) {
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
+                {!demo && (
+                  <Menu.Item
+                    leftSection={<IconRepeat size={15} />}
+                    onClick={() => setRepeating(true)}
+                  >
+                    {tx('Repeat event')}
+                  </Menu.Item>
+                )}
                 {lobby.archived ? (
                   <Menu.Item
                     leftSection={<IconArchiveOff size={15} />}
@@ -334,6 +347,7 @@ function Lobby({ id }: { id: string }) {
           </Group>
         }
       />
+      {repeating && <RepeatLobby lobby={lobby} onClose={() => setRepeating(false)} />}
       <MutationError error={toggle.error ?? archive.error} />
       <EventWhen details={lobby} />
       <Paper p="md">

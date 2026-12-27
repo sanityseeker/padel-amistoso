@@ -23,6 +23,7 @@ import {
   IconListNumbers,
   IconPlayerStop,
   IconPin,
+  IconRepeat,
   IconTrash,
   IconX,
   IconArrowBackUp,
@@ -41,6 +42,7 @@ import { PlayerCardModal, type CardSource, type CardStage } from '../../playerca
 const adminCardSource: CardSource = { realm: 'admin', fetch: <T,>(path: string) => api<T>(path) };
 import { ErrorState, Loading, useOverview } from '../../../components';
 import { useAuth } from '../../../auth';
+import { useDemoAccount } from '../../../useDemoAccount';
 import { firstStepsKey, useDismissed } from '../../../firstSteps';
 import { isMine } from '../../hub/model';
 import { GhostPurgeField, purgeQuery, useGhostPurge } from '../GhostPurge';
@@ -162,6 +164,7 @@ function Workspace({ id }: { id: string }) {
   const items = useOpenItems();
   const itemActions = useItemActions();
   const { user } = useAuth();
+  const demo = useDemoAccount();
   const ownEvents = useOverview().tournaments.data;
   const [stepsHidden, hideSteps] = useDismissed(firstStepsKey('organizer', user?.username ?? ''));
   // One request: status, the phase's matches, settings, the list entry and the caller's rights.
@@ -638,6 +641,19 @@ function Workspace({ id }: { id: string }) {
             onClick: () => setDialog({ kind: 'activity' as const }),
           },
         ]),
+    ...(canEdit && !demo
+      ? [
+          {
+            key: 'repeat',
+            label: tx('Repeat event'),
+            icon: <IconRepeat size={16} />,
+            onClick: () =>
+              navigate(
+                `/admin/new?repeat=${encodeURIComponent(id)}&type=${tournament.league ? 'league' : tournament.type}`,
+              ),
+          },
+        ]
+      : []),
     ...(canEdit
       ? [
           {

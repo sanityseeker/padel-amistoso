@@ -54,6 +54,19 @@ export function entryRules(
 export const defaultEntry = (kind: TournamentKind, sport: Sport): EntryMode =>
   kind === 'playoff' && sport === 'padel' ? 'team' : 'individual';
 
+/** The Individual / Team choice behind a stored `team_mode`; `null` when it does not tell them apart
+ *  (tennis Group + Play-off is always `team_mode`). */
+export function entryFromTeamMode(
+  kind: TournamentKind,
+  sport: Sport,
+  teamMode: boolean,
+): EntryMode | null {
+  if (sport === 'tennis' && kind === 'group_playoff') return null;
+  // Tennis Mexicano: "Individual" plays 1 v 1, which the server stores as `team_mode`.
+  const team = sport === 'tennis' && kind === 'mexicano' ? !teamMode : teamMode;
+  return team ? 'team' : 'individual';
+}
+
 export const clean = (value: string) => value.trim();
 export const teamLabel = (team: Team) =>
   clean(team.name) || team.members.map(clean).filter(Boolean).join(' & ');

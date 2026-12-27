@@ -3,7 +3,7 @@ import { Group, Paper, Radio, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
-import { Loading } from '../../components';
+import { ErrorState, Loading } from '../../components';
 import { t as tx, useLocale } from '../../i18n';
 import type { LobbyDetail } from '../../types';
 import { PageHeader, TopBarAction } from '../../ui';
@@ -12,7 +12,7 @@ import { useDemoAccount } from '../../useDemoAccount';
 import { InfoSectionButton } from '../info/EloInfo';
 import { CreateLobby } from '../lobbies/CreateLobby';
 import classes from './Create.module.css';
-import { TournamentForm } from './TournamentForm';
+import { TournamentForm, type RepeatSettings } from './TournamentForm';
 import type { FormatChoice } from './rules';
 
 const FORMATS: { value: FormatChoice; label: string; hint: string }[] = [
@@ -35,7 +35,8 @@ const FORMATS: { value: FormatChoice; label: string; hint: string }[] = [
   { value: 'lobby', label: 'Lobby', hint: 'A sign-up page; convert it into a tournament later.' },
 ];
 
-// New tournament, new lobby, and (with ?from=<lobby>) convert a lobby. The format is a row of
+// New tournament, new lobby, and (with ?from=<lobby>) convert a lobby or (with ?repeat=<tournament>)
+// play an earlier tournament again. The format is a row of
 // selectable tiles; the form under it adapts to the choice.
 export function NewTournamentPage() {
   useLocale();
@@ -44,6 +45,7 @@ export function NewTournamentPage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('type');
   const from = params.get('from');
+  const repeat = from || demo ? null : params.get('repeat');
   const kind = FORMATS.some((f) => f.value === requested && !(demo && f.value === 'lobby'))
     ? (requested as FormatChoice)
     : 'group_playoff';
@@ -51,6 +53,14 @@ export function NewTournamentPage() {
     queryKey: ['admin', 'lobby', from, 'detail'],
     queryFn: () => api<LobbyDetail>(`/registrations/${from}`),
     enabled: !!from,
+  });
+  // Read once: the form takes it as its initial state.
+  const settings = useQuery({
+    queryKey: ['admin', 'repeat-settings', repeat],
+    queryFn: () => api<RepeatSettings>(`/tournaments/${repeat}/repeat-settings`),
+    enabled: !!repeat,
+    staleTime: Infinity,
+    gcTime: 0,
   });
   // A demo sandbox cannot run sign-up lobbies (the server refuses them), so the tile is not offered.
   const formats = from || demo ? FORMATS.filter((f) => f.value !== 'lobby') : FORMATS;
@@ -117,14 +127,17 @@ export function NewTournamentPage() {
         </Radio.Group>
         {current === 'lobby' ? (
           <CreateLobby />
-        ) : from && lobby.isPending ? (
+        ) : (from && lobby.isPending) || (repeat && settings.isPending) ? (
           <Loading />
+        ) : repeat && settings.error ? (
+          <ErrorState error={settings.error} retry={() => void settings.refetch()} />
         ) : (
           <TournamentForm
-            key={`${current}-${from ?? ''}`}
+            key={`${current}-${from ?? ''}-${repeat ?? ''}`}
             kind={current === 'league' ? 'mexicano' : current}
             league={current === 'league'}
             lobby={from && lobby.data ? lobby.data : undefined}
+            repeat={repeat && settings.data ? { id: repeat, settings: settings.data } : undefined}
           />
         )}
       </Stack>
