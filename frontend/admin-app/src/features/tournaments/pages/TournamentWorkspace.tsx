@@ -694,16 +694,12 @@ function Workspace({ id }: { id: string }) {
       icon: <IconCopy size={16} />,
       onClick: () => void itemActions.copyLink(itemRef),
     },
-    ...(prefix === 'pozo'
-      ? []
-      : [
-          {
-            key: 'export',
-            label: tx('Export results'),
-            icon: <IconDownload size={16} />,
-            onClick: () => setDialog({ kind: 'export' as const }),
-          },
-        ]),
+    {
+      key: 'export',
+      label: tx('Export results'),
+      icon: <IconDownload size={16} />,
+      onClick: () => setDialog({ kind: 'export' as const }),
+    },
     ...(wide
       ? []
       : [

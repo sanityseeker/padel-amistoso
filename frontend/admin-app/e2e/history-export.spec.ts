@@ -268,3 +268,84 @@ test('the Hub event page keeps the group stage under the play-offs, with its tab
   await expect(earlier.getByTestId('player-match').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Final standings' })).toHaveCount(0);
 });
+
+test('a Pozo exports the ladder, its rounds with rests, the final and the places', async ({
+  page,
+  request,
+}) => {
+  const headers = await adminHeaders(request);
+  const created = await request.post('/api/tournaments/pozo', {
+    headers,
+    data: {
+      name: `Export pozo ${Date.now()}`,
+      player_names: ['Ana', 'Beto', 'Carla', 'Diego', 'Elena', 'Fabio', 'Gala', 'Hugo', 'Ines'],
+      court_names: ['Centre', 'Side'],
+      num_rounds: 2,
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const id = (await created.json()).id as string;
+  const post = async (path: string, data: object = {}) => {
+    const r = await request.post(`/api/tournaments/${id}/pozo/${path}`, { headers, data });
+    expect(r.ok(), `${path}: ${await r.text()}`).toBeTruthy();
+  };
+  const current = async (): Promise<M[]> =>
+    (await (await request.get(`/api/tournaments/${id}/pozo/matches`)).json()).current_matches;
+
+  await post('next-round', { expected_round: 0 });
+  const [first, second] = await current();
+  await post('record', { match_id: first.id, score1: 4, score2: 2 });
+  await post(`matches/${second.id}/walkover`, { winner: 1 });
+  await post('next-round', { expected_round: 1 });
+
+  // While the rounds run: the open matches, the round counter and no final places.
+  let { text } = await exportedReport(page, id);
+  expect(text).toContain('Round 2 of 2');
+  expect(text).toContain('Upcoming matches');
+  expect(text).not.toContain('Final places');
+
+  for (const m of await current()) await post('record', { match_id: m.id, score1: 5, score2: 3 });
+  await post('end');
+  const status = await (await request.get(`/api/tournaments/${id}/pozo/status`)).json();
+  const final = (status.playoff_teams as string[][]).slice(0, 2);
+  await post('start-playoffs', { advancing_player_ids: final.flat() });
+  const [decider] = (await (await request.get(`/api/tournaments/${id}/pozo/playoffs`)).json())
+    .matches as M[];
+  await post('record-playoff', { match_id: decider.id, score1: 6, score2: 1 });
+
+  let filename: string;
+  // The helper logs in again.
+  await page.evaluate(() => localStorage.clear());
+  ({ text, filename } = await exportedReport(page, id));
+  expect(filename).toContain('-results.html');
+  const order = ['Champion', 'Final places', 'Play-offs', 'Pozo rounds', 'Standings'].map((h) =>
+    at(text, h),
+  );
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  const report = await page.context().newPage();
+  await report.setContent(text);
+  const rows = (heading: string) =>
+    report.locator(`h2:text-is("${heading}") ~ div.scroll`).first().locator('tbody tr');
+  await expect(rows('Final places')).not.toHaveCount(0);
+  await expect(rows('Final places').first().locator('td').first()).toHaveText('1');
+
+  const ladder = report.locator('h3:text-is("Standings") + div table');
+  await expect(ladder.locator('th')).toHaveText(['Place', 'Player', 'Court', 'W–L', 'Courts']);
+  await expect(ladder.locator('tbody tr')).toHaveCount(9);
+  // Somebody rested in each round, and the path says so with a dash.
+  await expect(ladder.getByRole('cell', { name: /–.*›|›.*–/ }).first()).toBeVisible();
+  await expect(report.locator('th:text-is("Rest") >> xpath=ancestor::table//tbody/tr')).toHaveCount(
+    2,
+  );
+  await expect(report.locator('.wo')).toHaveText('Walkover');
+  expect(text).toContain('Centre');
+
+  // The printed page: A4 landscape, nothing cut off at its right edge.
+  await report.setViewportSize({ width: 1047, height: 720 });
+  await report.emulateMedia({ media: 'print' });
+  expect(await report.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+    true,
+  );
+  await report.screenshot({ path: test.info().outputPath('pozo-print.png'), fullPage: true });
+  await report.pdf({ path: test.info().outputPath('pozo.pdf'), preferCSSPageSize: true });
+});

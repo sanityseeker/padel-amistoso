@@ -3,6 +3,7 @@ import { t as tx, localeTag } from '../../i18n';
 import { formatRoundLabel } from '../../roundLabel';
 import type { Match, MatchData, Standing, Score, TournamentStatus, TvSettings } from '../../types';
 import { schemaQuery } from '../../bracketSchema';
+import { asPozo, courtsText, restingIn, type PozoStatus } from '../../features/pozo/model';
 import { allMatches, formatSets, type TournamentPageData } from './scoring';
 
 export interface ExportOptions {
@@ -310,6 +311,57 @@ function leaderboardTable(
   );
 }
 
+/** The result of a finished Pozo, best first; partners on the ladder share a line. */
+function finalPlacesTable(status: PozoStatus, teams: boolean) {
+  const lines = status.final_places ?? [];
+  if (!lines.length) return '';
+  return `<h2>${esc(tx('Final places'))}</h2>${table(
+    [tx('Place'), teams ? tx('Team') : tx('Player')],
+    lines.map((line) => [line.place, team(line.names)]),
+  )}`;
+}
+
+/** The Pozo table: the court decides the place, so there are no points; the path lists the courts. */
+function ladderTable(status: PozoStatus, teams: boolean, elo: boolean) {
+  // Until a round is complete every entry shares place 1.
+  const ranked = status.leaderboard.some((r) => (r.rank ?? 1) > 1);
+  return table(
+    [
+      tx('Place'),
+      teams ? tx('Team') : tx('Player'),
+      tx('Court'),
+      tx('W–L'),
+      tx('Courts'),
+      ...(elo ? [eloHeader(status)] : []),
+    ],
+    status.leaderboard.map((r) => [
+      ranked && r.rank ? r.rank : '—',
+      r.player,
+      r.removed
+        ? tx('Left')
+        : (r.court ?? (status.resting.includes(r.player_id) ? tx('Rest') : '—')),
+      `${r.wins ?? 0}–${r.losses ?? 0}`,
+      courtsText(r.path.map((step) => step.position)),
+      ...(elo ? [eloCell(r)] : []),
+    ]),
+  );
+}
+
+/** Who rested, round by round; nothing when nobody did. */
+function restsTable(status: PozoStatus) {
+  const names = new Map(status.leaderboard.map((r) => [r.player_id, r.player]));
+  const rows: Cell[][] = [];
+  for (let round = 1; round <= status.current_round; round++) {
+    const resting = restingIn(status, round);
+    if (resting.length)
+      rows.push([
+        formatRoundLabel(`Round ${round}`),
+        resting.map((id) => names.get(id) ?? id).join(', '),
+      ]);
+  }
+  return rows.length ? table([tx('Round'), tx('Rest')], rows) : '';
+}
+
 // Trophy icon of the champion box. The report loads no stylesheet, so the SVG carries its own size and strokes.
 const TROPHY =
   '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 010-5H6"/><path d="M18 9h1.5a2.5 2.5 0 000-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0012 0V2z"/></svg>';
@@ -351,13 +403,12 @@ export function bracketLabels(page: TournamentPageData): [string, string] | null
 export function exportParts(page: TournamentPageData) {
   const status = page.status;
   const playoffMatches = page.groupStage ? [] : allMatches(page.data);
-  const mexicanoPlayoffs =
-    page.prefix === 'mex' && (status.phase === 'playoffs' || playoffMatches.length > 0);
+  // Play-offs that follow rounds (Mexicano, Pozo).
+  const afterRounds =
+    (page.prefix === 'mex' || page.prefix === 'pozo') &&
+    (status.phase === 'playoffs' || playoffMatches.length > 0);
   return {
-    hasBracket:
-      page.prefix === 'po' ||
-      (page.prefix === 'gp' && !page.groupStage) ||
-      (page.prefix === 'mex' && mexicanoPlayoffs),
+    hasBracket: page.prefix === 'po' || (page.prefix === 'gp' && !page.groupStage) || afterRounds,
     // Direct Playoffs has no table, so no ELO column to switch on.
     hasStandings: page.prefix !== 'po',
     hasCrossTable:
@@ -414,8 +465,9 @@ export async function bracketImages(
 
 // A standalone HTML report of the tournament in any phase (the legacy export, built from the
 // workspace query). Stage order: champion, upcoming matches (running phase only), play-offs
-// (bracket and history), then the earlier stage (group stage or Mexicano rounds) with its table
-// and matches. Every stage has its own played count.
+// (bracket and history), then the earlier stage (group stage, Mexicano or Pozo rounds) with its
+// table and matches. Every stage has its own played count. A finished Pozo lists its final places
+// under the champion.
 export function buildReport(args: {
   name: string;
   page: TournamentPageData;
@@ -460,8 +512,9 @@ export function buildReport(args: {
     upcoming = playoffPending;
     if (!finished) progress = `${tx('Play-offs')} · ${count(playoffMatches)}`;
   } else {
-    const inMexicano = status.phase === 'mexicano';
-    if (inMexicano) {
+    // The stage of rounds: Mexicano, or the ladder of a Pozo.
+    const inRounds = status.phase === 'mexicano' || status.phase === 'rounds';
+    if (inRounds) {
       roundMatches = page.data.all_matches ?? liveMatches;
       upcoming = page.data.current_matches ?? [];
     } else {
@@ -471,7 +524,7 @@ export function buildReport(args: {
       upcoming = playoffPending;
     }
     if (!finished) {
-      if (!inMexicano) progress = tx('Play-offs');
+      if (!inRounds) progress = tx('Play-offs');
       else if (status.rolling)
         progress = `${tx('Round {round}', { round: status.current_round ?? 0 })} · ${tx('Rolling')}`;
       else
@@ -484,13 +537,15 @@ export function buildReport(args: {
   const hasPlayoffs =
     prefix === 'po' ||
     (prefix === 'gp' && !page.groupStage) ||
-    (prefix === 'mex' && (status.phase === 'playoffs' || playoffMatches.length > 0));
+    ((prefix === 'mex' || prefix === 'pozo') &&
+      (status.phase === 'playoffs' || playoffMatches.length > 0));
 
   const heading = finished ? tx('Results') : tx('Standings snapshot');
   let body = `<h1>${esc(name)} — ${esc(heading)}</h1><div class="muted">${esc(
     tx('Generated {value}', { value: now.toLocaleString(localeTag()) }),
   )}${progress ? ` · ${esc(progress)}` : ''}</div>`;
   body += championBox(status);
+  if (prefix === 'pozo') body += finalPlacesTable(asPozo(status), ctx.teams);
   if (!finished && options.upcoming) body += upcomingSection(upcoming, ctx);
 
   // Play-offs: bracket, then their matches.
@@ -527,6 +582,11 @@ export function buildReport(args: {
     body += `<h2>${esc(roundsTitle(status.mode === 'league'))}</h2><p class="muted">${esc(count(roundMatches))}</p>`;
     body += `<h3>${esc(tx('Leaderboard'))}</h3>${leaderboardTable(status.leaderboard ?? [], status, ctx.teams, withElo)}`;
     if (options.history) body += history(tx('Match history'), roundMatches, ctx);
+  } else if (prefix === 'pozo') {
+    const pozo = asPozo(status);
+    body += `<h2>${esc(tx('Pozo rounds'))}</h2><p class="muted">${esc(count(roundMatches))}</p>`;
+    body += `<h3>${esc(tx('Standings'))}</h3>${ladderTable(pozo, ctx.teams, withElo)}`;
+    if (options.history) body += history(tx('Match history'), roundMatches, ctx) + restsTable(pozo);
   }
 
   const slug =
