@@ -196,7 +196,9 @@ class TestConversion:
             headers=auth_headers,
         ).json()["tournament_id"]
         third = client.post(
-            url, json={**body, "tournament_type": "group_playoff", "team_mode": False, "num_groups": 1}, headers=auth_headers
+            url,
+            json={**body, "tournament_type": "group_playoff", "team_mode": False, "num_groups": 1},
+            headers=auth_headers,
         ).json()["tournament_id"]
 
         client.patch(
