@@ -639,7 +639,7 @@ test('lobby: partner sign-up is switched on, and the organizer pairs and unpairs
   await expect(page.getByText('Lobby settings saved')).toBeVisible();
   await page.keyboard.press('Escape');
   const count = page.getByTestId('pair-count');
-  await expect(count).toHaveText('0 pairs, 3 without a partner');
+  await expect(count).toHaveText('Pairs: 0, without a partner: 3');
 
   const pair = async (player: string, partner: RegExp) => {
     await page.getByRole('button', { name: `Player options: ${player}` }).click();
@@ -651,13 +651,13 @@ test('lobby: partner sign-up is switched on, and the organizer pairs and unpairs
   };
   const sheet = await pair('Ana', /^Beto/);
   await sheet.getByRole('button', { name: 'Save partner' }).click();
-  await expect(count).toHaveText('1 pairs, 1 without a partner');
+  await expect(count).toHaveText('Pairs: 1, without a partner: 1');
   await expect(page.getByText('Partner: Beto')).toBeVisible();
   const again = await pair('Carla', /^Ana/);
   await expect(again.getByText('This ends the pair with Beto.')).toBeVisible();
   await again.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Player options: Ana' }).click();
   await page.getByRole('menuitem', { name: 'Remove partner' }).click();
-  await expect(count).toHaveText('0 pairs, 3 without a partner');
+  await expect(count).toHaveText('Pairs: 0, without a partner: 3');
   await expect(page.getByTestId('partner-line')).toHaveCount(0);
 });

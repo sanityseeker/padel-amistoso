@@ -473,7 +473,7 @@ function Lobby({ id }: { id: string }) {
             <Group justify="flex-end" mb="sm">
               {lobby.partner_signup && lobby.registrants.length > 0 && (
                 <Text size="sm" c="dimmed" me="auto" data-testid="pair-count">
-                  {tx('{pairs} pairs, {n} without a partner', {
+                  {tx('Pairs: {pairs}, without a partner: {n}', {
                     pairs,
                     n: lobby.registrants.length - pairs * 2,
                   })}

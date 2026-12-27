@@ -1009,7 +1009,7 @@
   "Partner not selected": "Compañero sin seleccionar",
   "has a partner": "tiene compañero",
   "This ends the pair with {name}.": "Esto deshace la pareja con {name}.",
-  "{pairs} pairs, {n} without a partner": "{pairs} parejas, {n} sin compañero",
+  "Pairs: {pairs}, without a partner: {n}": "Parejas: {pairs}, sin compañero: {n}",
   "Players and payments are not copied.": "No se copian los jugadores ni los pagos.",
   "The description, message, sign-up rules, questions, player limit, email and payment settings and co-editors are copied. A join code is replaced by a new one.": "Se copian la descripción, el mensaje, las reglas de inscripción, las preguntas, el límite de jugadores, los ajustes de correo y de pagos y los coeditores. El código de acceso se sustituye por uno nuevo.",
   "Join code": "Código de acceso",

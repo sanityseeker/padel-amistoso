@@ -958,29 +958,33 @@ def render_waitlist_spot_email(
 
 def partner_text(kind: str, other_name: str, lang: str = "en") -> str:
     """One plain sentence about a partner change; the push text, and the body of the email."""
-    texts = {
-        "request": (
+    if kind == "request":
+        return _tx(
+            lang,
             f"{other_name} wants to play with you.",
             f"{other_name} quiere jugar contigo.",
             f"{other_name} хочет играть с вами.",
-        ),
-        "confirmed": (
+        )
+    if kind == "confirmed":
+        return _tx(
+            lang,
             f"{other_name} confirmed. You are partners now.",
             f"{other_name} ha confirmado. Ya sois pareja.",
             f"{other_name} теперь ваш партнёр.",
-        ),
-        "declined": (
+        )
+    if kind == "declined":
+        return _tx(
+            lang,
             f"{other_name} did not confirm. You can name another partner.",
             f"{other_name} no ha confirmado. Puedes indicar otro compañero.",
             f"{other_name} не подтверждает пару. Вы можете указать другого партнёра.",
-        ),
-        "left": (
-            f"{other_name} is not your partner any more.",
-            f"{other_name} ya no es tu compañero.",
-            f"{other_name} больше не ваш партнёр.",
-        ),
-    }
-    return _tx(lang, *texts[kind])
+        )
+    return _tx(
+        lang,
+        f"{other_name} is not your partner any more.",
+        f"{other_name} ya no es tu compañero.",
+        f"{other_name} больше не ваш партнёр.",
+    )
 
 
 def render_partner_email(

@@ -1010,7 +1010,7 @@
   "Partner not selected": "Партнёр не выбран",
   "has a partner": "есть партнёр",
   "This ends the pair with {name}.": "Пара с игроком {name} распадётся.",
-  "{pairs} pairs, {n} without a partner": "Пар: {pairs}, без партнёра: {n}",
+  "Pairs: {pairs}, without a partner: {n}": "Пар: {pairs}, без партнёра: {n}",
   "Players and payments are not copied.": "Игроки и платежи не копируются.",
   "The description, message, sign-up rules, questions, player limit, email and payment settings and co-editors are copied. A join code is replaced by a new one.": "Копируются описание, сообщение, правила регистрации, вопросы, лимит игроков, настройки email и оплаты и соредакторы. Код регистрации заменяется новым.",
   "Join code": "Код регистрации",
