@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ...models import Court, Match, MatchStatus, MexPhase, Player, SitOutStrategy
 from .. import withdrawal as wd
 from ..playoff import DoubleEliminationBracket, SingleEliminationBracket
-from ..playoff_start import PlayoffBracket, SeedInfo
+from ..playoff_start import PlayoffBracket
 from ..rounds_playoffs import RoundsPlayoffMixin
 from .grouping import GroupingMixin
 from .scoring import ScoringMixin
@@ -1040,13 +1040,3 @@ class MexicanoTournament(GroupingMixin, ScoringMixin, SitOutMixin, RoundsPlayoff
 
     def _on_playoffs_start(self) -> None:
         self._est_cache = None
-
-    def _standings_rows(self) -> list[dict]:
-        return self.leaderboard()
-
-    def seed_info(self) -> dict[str, SeedInfo]:
-        points = self._playoff_points()
-        return {
-            row["player_id"]: SeedInfo(rank=row["rank"], points=round(points.get(row["player_id"], 0.0), 1))
-            for row in self.leaderboard()
-        }

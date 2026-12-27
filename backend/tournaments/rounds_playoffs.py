@@ -17,6 +17,7 @@ from .playoff_start import (
     Externals,
     PlayoffBracket,
     PlayoffPlan,
+    SeedInfo,
     SeedingMixin,
     apply_order,
     build_bracket,
@@ -39,7 +40,7 @@ class RoundsPlayoffMixin(SeedingMixin):
             and ``removed``, best first), ``_rounds_are_over()``, ``_playoff_points()`` (seeding
             points per id, a fresh dict), ``_register_external(player, score)``.
         optional: ``_on_playoffs_start()``.
-        for seeding edits (:class:`SeedingMixin`): ``seed_info()``, ``_standings_rows()``.
+        for seeding edits (:class:`SeedingMixin`): ``leaderboard()`` rows also need ``rank``.
     """
 
     _phase_type: type[StrEnum]
@@ -47,6 +48,16 @@ class RoundsPlayoffMixin(SeedingMixin):
 
     def _on_playoffs_start(self) -> None:
         """Let the host drop what it cached for the rounds."""
+
+    def _standings_rows(self) -> list[dict]:
+        return self.leaderboard()
+
+    def seed_info(self) -> dict[str, SeedInfo]:
+        points = self._playoff_points()
+        return {
+            row["player_id"]: SeedInfo(rank=row["rank"], points=round(points.get(row["player_id"], 0.0), 1))
+            for row in self.leaderboard()
+        }
 
     @staticmethod
     def _validate_unique_ids(player_ids: list[str]) -> None:
