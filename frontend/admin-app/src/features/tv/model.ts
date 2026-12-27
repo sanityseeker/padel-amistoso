@@ -1,3 +1,4 @@
+import type { EventDetails } from '../../eventTime';
 import type { Match, Standing, TournamentStatus, TvSettings } from '../../types';
 import type { PlayerMatch } from '../../player/types';
 import type { Ctx } from '../../admin/tournament/scoring';
@@ -6,7 +7,7 @@ import { ApiError } from '../../api';
 
 // What the spectator page reads. Every call is anonymous (publicApi: no credentials, no admin or
 // player token), so a private tournament is reachable only by its id or alias, never listed here.
-export interface TvMeta {
+export interface TvMeta extends EventDetails {
   id: string;
   name: string;
   type: 'mexicano' | 'group_playoff' | 'playoff';

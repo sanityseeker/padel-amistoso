@@ -15,7 +15,7 @@ import {
   toPlayerMatchView,
   toStandingRows,
 } from '../../tournaments';
-import { EmptyState, PageHeader, PageLink, StatusBadge } from '../../../ui';
+import { EmptyState, EventWhen, PageHeader, PageLink, StatusBadge } from '../../../ui';
 import { PlayedList, resultOf } from '../components/PlayedList';
 import { HubPushToggle } from '../components/PushToggle';
 import { playedPath, TournamentPath, useTournamentPath } from '../components/TournamentPath';
@@ -136,7 +136,7 @@ function EventView({ kind, id }: { kind: string; id: string }) {
       {tx('Full event view')}
     </PageLink>
   );
-  const head = (
+  const header = (
     <PageHeader
       dense
       back={{ to: '/player/matches', label: tx('My events') }}
@@ -154,6 +154,17 @@ function EventView({ kind, id }: { kind: string; id: string }) {
         </>
       }
     />
+  );
+  const head = (
+    <>
+      {header}
+      {!entry.entity_deleted && (
+        <EventWhen
+          details={entry}
+          calendarHref={`/api/${tournament ? 'tournaments' : 'registrations'}/${encodeURIComponent(entry.entity_id)}/calendar.ics`}
+        />
+      )}
+    </>
   );
   // A notice sits right under the header, so the two read as one block.
   const notice = (text: string, testId?: string) => (

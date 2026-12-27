@@ -14,6 +14,7 @@ import { AliasEditor } from './AliasEditor';
 import { Collaborators } from './Collaborators';
 import { CommunicateSection } from './CommunicateSection';
 import { CourtsSection, MexicanoSettings } from './CourtsSection';
+import { EventDetailsSection } from './EventDetailsSection';
 import { PaymentSettingsForm, useAdminPayments } from './PaymentsPanel';
 import { RatingSection } from './RatingSection';
 import { ScopeEditor } from './ScopeEditor';
@@ -153,6 +154,7 @@ export function TournamentSettings({
             </Tabs.List>
             <Tabs.Panel flex={1} miw={0} value="general">
               <Stack gap="md">
+                <EventDetailsSection tournament={tournament} />
                 <Section
                   title={tx('Visibility')}
                   description={tx('Public events are listed on the Events page.')}

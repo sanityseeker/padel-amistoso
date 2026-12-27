@@ -1,3 +1,4 @@
+import type { EventDetails } from './eventTime';
 import type { FilterCondition } from './features/lobbies/filter';
 export interface User {
   username: string;
@@ -9,7 +10,7 @@ export interface User {
   is_demo?: boolean;
   demo_expires_at?: string | null;
 }
-export interface Tournament {
+export interface Tournament extends EventDetails {
   id: string;
   name: string;
   type: 'mexicano' | 'group_playoff' | 'playoff';
@@ -76,7 +77,10 @@ export interface ClubPlayer {
 export interface Season extends Community {
   active: boolean;
 }
-export interface Lobby extends Community {
+export interface Lobby extends Community, EventDetails {
+  /** Player limit; `null` = no limit. */
+  max_players?: number | null;
+  full?: boolean;
   owner: string;
   shared: boolean;
   listed: boolean;

@@ -12,6 +12,7 @@ import {
 import { IconCheck, IconChevronRight, IconMessage } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { formatEventWhen, isUpcoming } from '../../../eventTime';
 import { t as tx, useLocale } from '../../../i18n';
 import { formatType } from '../../../api';
 import type { Entry } from '../../../player/types';
@@ -128,6 +129,13 @@ export function TournamentNavCard({ entry }: { entry: Entry }) {
               <Title order={3} size="h4">
                 {entry.entity_name}
               </Title>
+              {isUpcoming(entry) && (
+                <Text size="sm" c="dimmed" data-testid="active-tournament-when">
+                  {[formatEventWhen(entry, { short: true }), entry.location]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              )}
               <Group gap={6}>
                 {data ? (
                   <StatusBadge tone={data.status.phase === 'finished' ? 'neutral' : 'live'}>

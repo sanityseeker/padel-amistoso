@@ -1,3 +1,4 @@
+import type { EventDetails } from '../eventTime';
 import type { Announcement, Match } from '../types';
 
 export interface Profile {
@@ -23,7 +24,7 @@ export interface Counterpart {
   wins: number;
   win_pct?: number;
 }
-export interface Entry {
+export interface Entry extends EventDetails {
   entity_type: 'tournament' | 'registration';
   entity_id: string;
   entity_name: string;

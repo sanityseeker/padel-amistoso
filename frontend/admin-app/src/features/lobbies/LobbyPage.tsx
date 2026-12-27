@@ -49,6 +49,7 @@ import {
   ConfirmAction,
   CopyField,
   EmptyState,
+  EventWhen,
   MutationError,
   QrSheet,
   SportMark,
@@ -277,8 +278,12 @@ function Lobby({ id }: { id: string }) {
             <SportMark sport={lobby.sport} />
             <Text size="sm">
               {lobby.registrants.length}
+              {lobby.max_players != null && ` / ${lobby.max_players}`}
               {' ' + tx('players')}
             </Text>
+            {lobby.max_players != null && lobby.registrants.length >= lobby.max_players && (
+              <StatusBadge tone="warning">{tx('Full')}</StatusBadge>
+            )}
             {claims.data && claims.data.length > 0 && (
               <UnstyledButton type="button" onClick={() => setTab('claims')}>
                 <StatusBadge tone="danger">
@@ -330,6 +335,7 @@ function Lobby({ id }: { id: string }) {
         }
       />
       <MutationError error={toggle.error ?? archive.error} />
+      <EventWhen details={lobby} />
       <Paper p="md">
         <Stack gap="sm">
           <Text variant="eyebrow">{tx('Share the sign-up')}</Text>

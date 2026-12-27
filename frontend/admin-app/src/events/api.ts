@@ -1,6 +1,9 @@
 import { ApiError } from '../api';
+import type { EventDetails } from '../eventTime';
 
-export interface PublicEvent {
+export interface PublicEvent extends EventDetails {
+  max_players?: number | null;
+  full?: boolean;
   id: string;
   name: string;
   alias: string | null;

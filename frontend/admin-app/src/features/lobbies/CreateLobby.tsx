@@ -4,6 +4,7 @@ import {
   Fieldset,
   Group,
   Input,
+  NumberInput,
   SegmentedControl,
   SimpleGrid,
   Stack,
@@ -16,8 +17,17 @@ import { useNavigate } from 'react-router-dom';
 import { write } from '../../api';
 import { useAuth } from '../../auth';
 import { useOverview } from '../../components';
+import { wallDate } from '../../eventTime';
 import { t as tx, useLocale } from '../../i18n';
-import { ActionBar, ActionBarSpacer, MutationError } from '../../ui';
+import {
+  ActionBar,
+  ActionBarSpacer,
+  EventDetailsFields,
+  eventDetailsBody,
+  eventDetailsError,
+  eventDetailsValue,
+  MutationError,
+} from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import { defaultTitle } from '../create/rules';
 import { ScopeFields } from '../create/ScopeFields';
@@ -34,8 +44,17 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
   const [community, setCommunity] = useState(user?.default_community_id || 'open');
   const [club, setClub] = useState<string | null>(null);
   const [listed, setListed] = useState(true);
+  const [details, setDetails] = useState(() => eventDetailsValue());
+  const [limit, setLimit] = useState<number | string>('');
   const { clubs } = useOverview();
-  const suggested = defaultTitle('lobby', sport, clubs.data?.find((c) => c.id === club)?.name);
+  const suggested = defaultTitle(
+    'lobby',
+    sport,
+    clubs.data?.find((c) => c.id === club)?.name,
+    null,
+    false,
+    wallDate(details.starts),
+  );
   const lastSuggested = useRef('');
   useEffect(() => {
     const previous = lastSuggested.current;
@@ -52,6 +71,8 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
         club_id: club,
         listed,
         auto_send_email: false,
+        ...eventDetailsBody(details),
+        max_players: limit === '' ? null : Number(limit),
       }),
     invalidate: [['admin', 'lobbies']],
     onSuccess: (lobby) => {
@@ -63,7 +84,7 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        create.mutate();
+        if (!eventDetailsError(details)) create.mutate();
       }}
     >
       <Stack gap="lg" maw={760}>
@@ -100,6 +121,20 @@ export function CreateLobby({ onDone }: { onDone?: () => void }) {
               maxLength={5000}
               value={description}
               onChange={(e) => setDescription(e.currentTarget.value)}
+            />
+          </Stack>
+        </Fieldset>
+        <Fieldset legend={tx('Date and place')}>
+          <Stack>
+            <EventDetailsFields value={details} onChange={setDetails} />
+            <NumberInput
+              label={tx('Player limit')}
+              description={tx('Empty: no limit.')}
+              min={2}
+              max={1000}
+              allowDecimal={false}
+              value={limit}
+              onChange={setLimit}
             />
           </Stack>
         </Fieldset>

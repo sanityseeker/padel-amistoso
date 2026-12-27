@@ -21,6 +21,14 @@ export { StatusBadge, type StatusTone } from './StatusBadge';
 export { CopyField } from './CopyField';
 export { copyText } from './copyText';
 export { EventRow, type EventRowProps } from './EventRow';
+export {
+  EventDetailsFields,
+  eventDetailsBody,
+  eventDetailsError,
+  eventDetailsValue,
+  type EventDetailsValue,
+} from './EventDetailsFields';
+export { EventWhen } from './EventWhen';
 export { MutationError } from './MutationError';
 export { Section, SectionHelp } from './Section';
 export { QrSheet } from './QrSheet';

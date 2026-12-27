@@ -1,4 +1,5 @@
 import { Stack, Title } from '@mantine/core';
+import { formatEventWhen } from '../../../eventTime';
 import { t as tx, useLocale } from '../../../i18n';
 import type { Entry } from '../../../player/types';
 import { EventRow } from '../../../ui';
@@ -23,7 +24,13 @@ export function SignUps({ entries }: { entries: Entry[] }) {
             to={entryPath(entry)}
             sport={entry.sport}
             title={entry.entity_name}
-            meta={tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel')}
+            meta={[
+              tx(entry.sport === 'tennis' ? 'Tennis' : 'Padel'),
+              formatEventWhen(entry, { short: true }),
+              entry.location,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             badges={
               <>
                 {entry.registration_open === false && (

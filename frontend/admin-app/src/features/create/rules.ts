@@ -254,19 +254,20 @@ const KIND_LABELS: Record<TournamentKind | 'lobby', string> = {
   lobby: 'Lobby',
 };
 
-/** The suggested name of a new event: club, sport, format and today's date (as the legacy form did). */
+/** The date as `defaultTitle` writes it. */
+export const titleDate = (date: Date = new Date()) =>
+  date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** The suggested name of a new event: club, sport, format and the event's date, or today's when none is set. */
 export function defaultTitle(
   kind: TournamentKind | 'lobby',
   sport: string,
   clubName?: string | null,
   entry?: EntryMode | null,
   league = false,
+  eventDate?: Date,
 ): string {
-  const date = new Date().toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  const date = titleDate(eventDate);
   const entryLabel = entry === 'team' ? 'Teams' : entry === 'individual' ? 'Individual' : null;
   const kindLabel = league ? 'Dynamic League' : KIND_LABELS[kind];
   return [clubName, sport === 'tennis' ? 'Tennis' : 'Padel', kindLabel, entryLabel, date]

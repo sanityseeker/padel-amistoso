@@ -25,12 +25,13 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, formatType } from '../../api';
 import { ErrorState, Loading } from '../../components';
 import { publicApi } from '../../events/api';
+import { isUpcoming } from '../../eventTime';
 import { t as tx, useLocale } from '../../i18n';
 import { BrandLogo } from '../../BrandLogo';
 import { DisplayButton } from '../../shell/DisplayMenu';
 import { followTournament, TOURNAMENT_UPDATE_EVENT } from '../../shell/followTournament';
 import { sportProps } from '../../theme';
-import { copyText, StatusBadge } from '../../ui';
+import { copyText, StatusBadge, EventWhen } from '../../ui';
 import { Announcements, OrganizerInfo } from '../public/OrganizerNotes';
 import { PlayerCardModal, type CardStage } from '../playercard';
 import { Champions, sectionKeys, TvBoard } from './TvBoard';
@@ -296,6 +297,7 @@ function Tv({ slug }: { slug: string }) {
               {identity}
             </Text>
           )}
+          {isUpcoming(meta) && <EventWhen details={meta} size="tv" />}
           <Group gap="xs" justify="center">
             {phase && !finished && (
               <StatusBadge tone="info" size="xl" fz="var(--fs-tv-md)" h="auto" py={4}>

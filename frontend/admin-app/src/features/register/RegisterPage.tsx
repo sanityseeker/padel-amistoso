@@ -21,7 +21,7 @@ import { ErrorState, Loading } from '../../components';
 import { currentLanguage, t as tx, useLocale } from '../../i18n';
 import { isDemoInstance } from '../../shell/env';
 import { sportProps } from '../../theme';
-import { ConfirmAction, FormActions, QrSheet, StepList, type Step } from '../../ui';
+import { ConfirmAction, EventWhen, FormActions, QrSheet, StepList, type Step } from '../../ui';
 import { money } from '../../api';
 import { Markdown } from '../public/Markdown';
 import {
@@ -60,6 +60,7 @@ import { Notice } from '../../ui/Notice';
 import { PageContainer } from '../../ui/PageContainer';
 
 const draftKey = (rid: string, playerId: string) => `amistoso-reg-draft:${rid}:${playerId}`;
+const calendarHref = (lobby: PublicLobby) => `/api${lobbyPath(lobby.id)}/calendar.ics`;
 
 function Heading({ lobby, level = 1 }: { lobby: PublicLobby; level?: 1 | 2 }) {
   const identity =
@@ -77,6 +78,7 @@ function Heading({ lobby, level = 1 }: { lobby: PublicLobby; level?: 1 | 2 }) {
           {identity}
         </Text>
       )}
+      <EventWhen details={lobby} calendarHref={calendarHref(lobby)} />
     </Stack>
   );
 }
@@ -94,6 +96,7 @@ function SignUp({
   onEntry,
   onHubLogin,
   onHubLogout,
+  onFull,
 }: {
   lobby: PublicLobby;
   rid: string;
@@ -106,6 +109,8 @@ function SignUp({
   onEntry: (entry: unknown) => void;
   onHubLogin: (session: { access_token: string; profile: unknown }) => void;
   onHubLogout: () => void;
+  /** The last spot went while this form was open. */
+  onFull: () => void;
 }) {
   useLocale();
   const questions = lobby.questions ?? [];
@@ -125,6 +130,8 @@ function SignUp({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [bump, setBump] = useState(0);
+  // Refused as full after it was typed: the form stays, with what was typed and the reason.
+  const [refused, setRefused] = useState(false);
   const prefilled = !!(own?.name || own?.email);
   const submit = async () => {
     setError('');
@@ -148,7 +155,11 @@ function SignUp({
       onRegistered({ ...result, answers: collected.answers }, typed);
     } catch (e) {
       const status = (e as { status?: number }).status;
-      if (status === 409) {
+      if (status === 400 && (e as Error).message === 'This sign-up is full.') {
+        setError(tx('This sign-up is full.'));
+        setRefused(true);
+        onFull();
+      } else if (status === 409) {
         // A signed-in Hub profile has no "Returning?" section to point at.
         setError(
           profilePassphrase
@@ -167,7 +178,12 @@ function SignUp({
     <Stack gap="md">
       <Group gap="xs">
         <Badge variant="light" size="lg" data-testid="registrant-count">
-          {tx('{n} registered', { n: lobby.registrant_count })}
+          {lobby.max_players != null
+            ? tx('{count} / {max} registered', {
+                count: lobby.registrant_count,
+                max: lobby.max_players,
+              })
+            : tx('{n} registered', { n: lobby.registrant_count })}
         </Badge>
       </Group>
       {lobby.description && <Markdown source={lobby.description} />}
@@ -192,68 +208,74 @@ function SignUp({
           onHubLogin={onHubLogin}
         />
       )}
-      <Paper
-        p="md"
-        component="form"
-        onSubmit={(e: React.FormEvent) => {
-          e.preventDefault();
-          void submit();
-        }}
-        noValidate
-      >
-        <Stack gap="sm">
-          {prefilled && (
-            <Text size="sm" c="dimmed">
-              {tx('Pre-filled from your player profile')}
-            </Text>
-          )}
-          <TextInput
-            label={tx('Your name')}
-            placeholder={tx('Enter your name')}
-            maxLength={128}
-            required
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
-          />
-          {mode !== 'disabled' && (
+      {lobby.full && !refused ? (
+        <Notice tone="neutral" data-testid="signup-full">
+          {tx('This sign-up is full.')}
+        </Notice>
+      ) : (
+        <Paper
+          p="md"
+          component="form"
+          onSubmit={(e: React.FormEvent) => {
+            e.preventDefault();
+            void submit();
+          }}
+          noValidate
+        >
+          <Stack gap="sm">
+            {prefilled && (
+              <Text size="sm" c="dimmed">
+                {tx('Pre-filled from your player profile')}
+              </Text>
+            )}
             <TextInput
-              label={mode === 'required' ? tx('Email (required)') : tx('Email (optional)')}
-              type="email"
-              maxLength={320}
-              required={mode === 'required'}
-              placeholder={tx('your@email.com')}
-              value={email}
-              onChange={(e) => setEmail(e.currentTarget.value)}
-            />
-          )}
-          {lobby.join_code_required && (
-            <TextInput
-              label={tx('Join code')}
-              placeholder={tx('Enter the join code')}
-              maxLength={64}
+              label={tx('Your name')}
+              placeholder={tx('Enter your name')}
+              maxLength={128}
               required
-              value={code}
-              onChange={(e) => setCode(e.currentTarget.value)}
+              value={name}
+              onChange={(e) => setName(e.currentTarget.value)}
             />
-          )}
-          {questions.map((q) => (
-            <QuestionField
-              key={q.key}
-              q={q}
-              value={values[q.key] ?? (kindOf(q) === 'multi' ? [] : '')}
-              onChange={(v) => setValues((cur) => ({ ...cur, [q.key]: v }))}
-            />
-          ))}
-          {error && (
-            <Notice tone="danger" role="alert" data-testid="register-error">
-              {error}
-            </Notice>
-          )}
-          <Button type="submit" size="touch" loading={busy}>
-            {tx('Register')}
-          </Button>
-        </Stack>
-      </Paper>
+            {mode !== 'disabled' && (
+              <TextInput
+                label={mode === 'required' ? tx('Email (required)') : tx('Email (optional)')}
+                type="email"
+                maxLength={320}
+                required={mode === 'required'}
+                placeholder={tx('your@email.com')}
+                value={email}
+                onChange={(e) => setEmail(e.currentTarget.value)}
+              />
+            )}
+            {lobby.join_code_required && (
+              <TextInput
+                label={tx('Join code')}
+                placeholder={tx('Enter the join code')}
+                maxLength={64}
+                required
+                value={code}
+                onChange={(e) => setCode(e.currentTarget.value)}
+              />
+            )}
+            {questions.map((q) => (
+              <QuestionField
+                key={q.key}
+                q={q}
+                value={values[q.key] ?? (kindOf(q) === 'multi' ? [] : '')}
+                onChange={(v) => setValues((cur) => ({ ...cur, [q.key]: v }))}
+              />
+            ))}
+            {error && (
+              <Notice tone="danger" role="alert" data-testid="register-error">
+                {error}
+              </Notice>
+            )}
+            <Button type="submit" size="touch" loading={busy}>
+              {tx('Register')}
+            </Button>
+          </Stack>
+        </Paper>
+      )}
     </Stack>
   );
 }
@@ -396,6 +418,7 @@ function EntryView({
             .filter(Boolean)
             .join(' · ')}
         </Text>
+        <EventWhen details={lobby} calendarHref={calendarHref(lobby)} />
       </Stack>
       {!lobby.open && !isStarted(lobby) && (
         <Notice tone="neutral">{tx('Sign-ups are closed.')}</Notice>
@@ -544,7 +567,7 @@ function EntryView({
         {signUpAs && (
           <Button onClick={signUpAs}>{tx('Sign up as {name}', { name: hubName })}</Button>
         )}
-        {lobby.open && (
+        {lobby.open && !lobby.full && (
           <Button variant="default" onClick={onAnother}>
             {tx('Sign up another player')}
           </Button>
@@ -1053,7 +1076,7 @@ function Register({ slug }: { slug: string }) {
         }}
         onAnother={() => showForm(true)}
         onSignUpAs={
-          lobby.open && hub.jwt && hubRegistered === false && !isDemoInstance()
+          lobby.open && !lobby.full && hub.jwt && hubRegistered === false && !isDemoInstance()
             ? () => showForm(false)
             : undefined
         }
@@ -1110,12 +1133,14 @@ function Register({ slug }: { slug: string }) {
                 event: lobby.name,
               });
             lobby.registrant_count += 1;
+            lobby.full = lobby.max_players != null && lobby.registrant_count >= lobby.max_players;
           }}
           onEntry={(data) => {
             adopt(data);
             setBooting(false);
           }}
           onHubLogin={onHubLogin}
+          onFull={() => void lobbyQuery.refetch()}
           onHubLogout={() => {
             clearHub();
             refreshHub();

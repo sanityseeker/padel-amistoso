@@ -21,9 +21,20 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api, write } from '../../api';
 import { useAuth } from '../../auth';
+import { wallDate } from '../../eventTime';
 import { t as tx, useLocale } from '../../i18n';
 import type { LeagueConfig, LobbyDetail } from '../../types';
-import { ActionBar, ActionBarSpacer, InfoHeading, MutationError, StatTile } from '../../ui';
+import {
+  ActionBar,
+  ActionBarSpacer,
+  EventDetailsFields,
+  eventDetailsBody,
+  eventDetailsError,
+  eventDetailsValue,
+  InfoHeading,
+  MutationError,
+  StatTile,
+} from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
 import {
   LEAGUE_DEFAULTS,
@@ -112,6 +123,7 @@ export function TournamentForm({
     getInitialValueInEffect: false,
   });
   const [name, setName] = useState('');
+  const [details, setDetails] = useState(() => eventDetailsValue(lobby));
   const [sport, setSport] = useState<Sport>((lobby?.sport as Sport) ?? 'padel');
   const [entry, setEntry] = useState<EntryMode | null>(null);
   const [text, setText] = useState('');
@@ -167,6 +179,7 @@ export function TournamentForm({
     clubs.data?.find((c) => c.id === club)?.name,
     rules.choice ? mode : null,
     league,
+    wallDate(details.starts),
   );
   const lastSuggested = useRef('');
   useEffect(() => {
@@ -277,6 +290,8 @@ export function TournamentForm({
       if (rules.builder && builtTeams.some((team) => !teamMembers(team).length))
         throw new Error('Each team needs at least one player.');
       if (useCourts && !courtNames.length) throw new Error('Add at least one court.');
+      const detailsError = eventDetailsError(details);
+      if (detailsError) throw new Error(detailsError);
       if (kind === 'group_playoff' && !rules.teamMode) {
         const smallest = activeDraw
           ? Math.min(...activeDraw.map((g) => g.players.length))
@@ -337,6 +352,7 @@ export function TournamentForm({
         team_mode: rules.teamMode,
         seeding: seedingMode,
         player_strengths: strengths ?? undefined,
+        ...eventDetailsBody(details),
         ...teamBody,
         ...specific,
       };
@@ -525,6 +541,7 @@ export function TournamentForm({
                   />
                 </Input.Wrapper>
               </SimpleGrid>
+              <EventDetailsFields value={details} onChange={setDetails} />
               {!lobby && (
                 <ScopeFields
                   community={community}

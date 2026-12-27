@@ -8,7 +8,7 @@ import { useEntryInfo } from '../switcher';
 import { sportProps } from '../../theme';
 import { SportMark } from '../../ui';
 import type { HubEvent } from './model';
-import { sportLabel } from './model';
+import { scopeLine, sportLabel } from './model';
 
 // A live event on the hub: ring of matches played, the phase, what needs review, one Open button.
 // The status request is the same one the dock uses, so it is shared and refreshed once a minute.
@@ -34,7 +34,7 @@ export function TournamentCard({ event, menu }: { event: HubEvent; menu: ReactNo
               {event.name}
             </Text>
             <Text size="xs" c="dimmed">
-              {[sportLabel(event.sport), event.scope].filter(Boolean).join(' · ')}
+              {[sportLabel(event.sport), scopeLine(event)].filter(Boolean).join(' · ')}
             </Text>
           </Stack>
           {menu}

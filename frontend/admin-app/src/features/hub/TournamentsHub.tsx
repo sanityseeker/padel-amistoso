@@ -32,7 +32,7 @@ import { EventMenu } from './EventMenu';
 import classes from './Hub.module.css';
 import { useStoredFilter } from './HubFilters';
 import { GhostPurgeField, purgeQuery, useGhostPurge } from '../tournaments/GhostPurge';
-import { fromLobby, fromTournament, isMine, type HubEvent } from './model';
+import { fromLobby, fromTournament, isMine, scopeLine, type HubEvent } from './model';
 import { OrganizerFirstSteps } from './OrganizerFirstSteps';
 import { firstStepsKey, useDismissed } from '../../firstSteps';
 import { TournamentCard } from './TournamentCard';
@@ -183,7 +183,7 @@ export function TournamentsHub() {
       key={e.kind + e.id}
       to={e.path}
       title={e.name}
-      meta={e.scope}
+      meta={scopeLine(e)}
       testId="event-row"
       sport={e.sport}
       badges={

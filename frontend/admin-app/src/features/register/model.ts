@@ -1,4 +1,5 @@
 import { ApiError } from '../../api';
+import type { EventDetails } from '../../eventTime';
 import { playerApi, PLAYER_DATA, PLAYER_TOKEN } from '../../player/api';
 import type { Question } from '../../types';
 
@@ -18,7 +19,10 @@ export interface PaymentInfo {
   concept: string;
   reference?: string | null;
 }
-export interface PublicLobby {
+export interface PublicLobby extends EventDetails {
+  /** Player limit; `null` = no limit. */
+  max_players?: number | null;
+  full?: boolean;
   id: string;
   name: string;
   open: boolean;
