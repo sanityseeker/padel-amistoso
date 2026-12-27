@@ -44,6 +44,7 @@ from ..tournaments import GroupPlayoffTournament, PlayoffTournament
 from ..tournaments.player_secrets import generate_passphrase, generate_token
 from .db import add_co_editor, get_db, get_registration_co_editors, get_shared_registration_ids
 from .elo_integration import elo_init_tournament
+from .event_time import EventDetails, apply_event_patch
 from .club_elo import resolve_initial_strengths, team_strength
 from .routes_mex import build_mexicano_engine
 from .helpers import (
@@ -204,6 +205,62 @@ def _next_registration_id() -> str:
         if not _registration_id_exists(rid):
             return rid
     return _candidate_registration_id()
+
+
+_EVENT_FIELDS = ("starts_at", "ends_at", "timezone", "location")
+
+
+def is_full(max_players: int | None, count: int) -> bool:
+    """True when a lobby with this player limit takes no more self sign-ups."""
+    return max_players is not None and count >= max_players
+
+
+def insert_registrant(
+    conn: sqlite3.Connection,
+    *,
+    reg_id: str,
+    player_id: str,
+    player_name: str,
+    passphrase: str,
+    token: str,
+    answers_json: str | None,
+    email: str,
+    now: str,
+    profile_id: str | None,
+    lang: str,
+    enforce_limit: bool,
+) -> None:
+    """Add one registrant. With *enforce_limit*, a full lobby raises 400.
+
+    The limit is checked inside the INSERT and read at that moment, so two requests
+    cannot both take the last spot. Organizers pass ``enforce_limit=False``.
+    """
+    cursor = conn.execute(
+        """INSERT INTO registrants
+           (registration_id, player_id, player_name, passphrase, token, answers, email, registered_at, profile_id, lang)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           WHERE ? = 0 OR NOT EXISTS (
+               SELECT 1 FROM registrations r WHERE r.id = ? AND r.max_players IS NOT NULL
+                  AND (SELECT COUNT(*) FROM registrants x WHERE x.registration_id = r.id) >= r.max_players
+           )""",
+        (
+            reg_id,
+            player_id,
+            player_name,
+            passphrase,
+            token,
+            answers_json,
+            email,
+            now,
+            profile_id,
+            lang,
+            int(enforce_limit),
+            reg_id,
+        ),
+    )
+    if cursor.rowcount == 0:
+        # 400, not 409: the sign-up page reads every 409 as a duplicate name.
+        raise HTTPException(400, "This sign-up is full.")
 
 
 def _get_registration(rid: str) -> dict:
@@ -607,6 +664,7 @@ async def create_registration(
     _create_rate_limiter.record(client_ip)
     now = datetime.now(timezone.utc).isoformat()
     _require_club_join_access(req.club_id, user)
+    event = apply_event_patch(EventDetails(), req)
     questions_json = json.dumps([q.model_dump() for q in req.questions]) if req.questions else None
     async with _reg_id_allocation_lock:
         rid = _next_registration_id()
@@ -615,8 +673,9 @@ async def create_registration(
                 community_id, club_id = align_community_to_club(conn, req.community_id, req.club_id)
                 conn.execute(
                     """INSERT INTO registrations
-                       (id, name, owner, open, join_code, questions, description, message, listed, sport, auto_send_email, email_requirement, community_id, club_id, created_at)
-                       VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       (id, name, owner, open, join_code, questions, description, message, listed, sport, auto_send_email, email_requirement, community_id, club_id, created_at,
+                        starts_at, ends_at, timezone, location, max_players)
+                       VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         rid,
                         req.name,
@@ -632,6 +691,11 @@ async def create_registration(
                         community_id,
                         club_id,
                         now,
+                        event.starts_at,
+                        event.ends_at,
+                        event.timezone,
+                        event.location,
+                        req.max_players,
                     ),
                 )
         except sqlite3.IntegrityError as exc:
@@ -700,6 +764,7 @@ def list_registrations(
         r["listed"] = bool(r.get("listed", 0))
         r["archived"] = bool(r.get("archived", 0))
         r["email_requirement"] = _email_requirement(r)
+        r["full"] = is_full(r.get("max_players"), r["registrant_count"])
         r["converted_to_tids"] = _parse_tids(r.get("converted_to_tids"))
         r["shared"] = r["id"] in shared_ids
         r["community_name"] = branding["community_name"]
@@ -756,6 +821,9 @@ def list_public_registrations() -> list[RegistrationPublicOut]:
                 sport=r.get("sport", Sport.PADEL),
                 email_requirement=_email_requirement(r),
                 registrant_count=registrant_counts.get(r["id"], 0),
+                max_players=r.get("max_players"),
+                full=is_full(r.get("max_players"), registrant_counts.get(r["id"], 0)),
+                **EventDetails.from_row(r).model_dump(),
                 registrants=[],
                 community_id=community_id,
                 community_name=branding["community_name"],
@@ -827,6 +895,9 @@ def get_registration(rid: str, user: User = Depends(get_current_user)) -> Regist
         answer_changes_seen_id=seen_id,
         unseen_answer_changes=unseen,
         created_at=reg["created_at"],
+        max_players=reg.get("max_players"),
+        full=is_full(reg.get("max_players"), len(registrants)),
+        **EventDetails.from_row(reg).model_dump(),
         registrants=[
             RegistrantAdminOut(
                 player_id=r["player_id"],
@@ -1012,6 +1083,14 @@ async def update_registration(rid: str, req: RegistrationUpdate, user: User = De
         updates.append("participant_filter = ?")
         params.append(json.dumps([c.model_dump() for c in req.participant_filter]))
 
+    if "max_players" in req.model_fields_set:
+        updates.append("max_players = ?")
+        params.append(req.max_players)
+    if req.model_fields_set.intersection(_EVENT_FIELDS):
+        event = apply_event_patch(EventDetails.from_row(reg), req)
+        updates.extend(f"{name} = ?" for name in _EVENT_FIELDS)
+        params.extend(getattr(event, name) for name in _EVENT_FIELDS)
+
     if updates:
         params.append(reg_id)
         with get_db() as conn:
@@ -1148,11 +1227,19 @@ async def admin_add_registrant(rid: str, req: AdminRegistrantIn, user: User = De
         email = req.email.strip()
         lang = req.lang or "en"
         with get_db() as conn:
-            conn.execute(
-                """INSERT INTO registrants
-                   (registration_id, player_id, player_name, passphrase, token, answers, email, registered_at, profile_id, lang)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (reg_id, player_id, req.player_name, passphrase, token, answers_json, email, now, profile_id, lang),
+            insert_registrant(
+                conn,
+                reg_id=reg_id,
+                player_id=player_id,
+                player_name=req.player_name,
+                passphrase=passphrase,
+                token=token,
+                answers_json=answers_json,
+                email=email,
+                now=now,
+                profile_id=profile_id,
+                lang=lang,
+                enforce_limit=False,
             )
 
     # Eagerly give any emailed player a durable Hub identity (background).
@@ -1289,6 +1376,9 @@ def get_registration_public(rid: str) -> RegistrationPublicOut:
         email_requirement=_email_requirement(reg),
         auto_send_email=bool(reg.get("auto_send_email")),
         registrant_count=len(registrants),
+        max_players=reg.get("max_players"),
+        full=is_full(reg.get("max_players"), len(registrants)),
+        **EventDetails.from_row(reg).model_dump(),
         registrants=[RegistrantPublicOut(player_id=p["player_id"], player_name=p["player_name"]) for p in registrants],
         community_id=community_id,
         community_name=branding["community_name"],
@@ -1403,11 +1493,19 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
 
         lang = req.lang or "en"
         with get_db() as conn:
-            conn.execute(
-                """INSERT INTO registrants
-                   (registration_id, player_id, player_name, passphrase, token, answers, email, registered_at, profile_id, lang)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (reg_id, player_id, req.player_name, passphrase, token, answers_json, email, now, profile_id, lang),
+            insert_registrant(
+                conn,
+                reg_id=reg_id,
+                player_id=player_id,
+                player_name=req.player_name,
+                passphrase=passphrase,
+                token=token,
+                answers_json=answers_json,
+                email=email,
+                now=now,
+                profile_id=profile_id,
+                lang=lang,
+                enforce_limit=True,
             )
             answers_logged = _record_answer_changes(
                 conn, reg_id, player_id, req.player_name, questions, {}, req.answers, now
@@ -1491,6 +1589,8 @@ async def convert_registration(
         registration = _get_registration(reg_id)
         if registration.get("archived"):
             raise HTTPException(400, "Cannot convert an archived registration")
+        # Absent fields copy the lobby; sent fields apply to this tournament only.
+        event = apply_event_patch(EventDetails.from_row(registration), req)
         registrants = _get_registrants(reg_id)
 
         # Determine the existing set of already-assigned player IDs across all
@@ -1660,6 +1760,7 @@ async def convert_registration(
                 community_id=registration.get("community_id", "open"),
                 season_id=registration.get("season_id"),
                 club_id=registration.get("club_id"),
+                event=event,
             )
 
         elif req.tournament_type == TournamentType.MEXICANO:
@@ -1719,6 +1820,7 @@ async def convert_registration(
                 community_id=registration.get("community_id", "open"),
                 season_id=registration.get("season_id"),
                 club_id=registration.get("club_id"),
+                event=event,
             )
 
         elif req.tournament_type == TournamentType.PLAYOFF:
@@ -1759,6 +1861,7 @@ async def convert_registration(
                 community_id=registration.get("community_id", "open"),
                 season_id=registration.get("season_id"),
                 club_id=registration.get("club_id"),
+                event=event,
             )
 
         else:

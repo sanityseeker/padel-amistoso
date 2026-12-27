@@ -26,6 +26,7 @@ from ..tournaments.set_format import (
     validate_match_sets,
 )
 from .db import get_co_editors
+from .event_time import EventDetails
 from .state import _tournaments, _save_tournament
 
 
@@ -188,6 +189,7 @@ def _store_tournament(
     community_id: str = "open",
     season_id: str | None = None,
     club_id: str | None = None,
+    event: EventDetails | None = None,
 ) -> None:
     """Insert a tournament into the in-memory store and persist to DB."""
     from datetime import datetime, timezone  # noqa: PLC0415
@@ -220,6 +222,7 @@ def _store_tournament(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "season_id": season_id,
         "club_id": club_id,
+        **(event or EventDetails()).model_dump(),
     }
     _save_tournament(tid)
 

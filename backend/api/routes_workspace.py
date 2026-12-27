@@ -20,11 +20,13 @@ from pydantic import BaseModel
 from ..auth.deps import get_current_user_optional
 from ..auth.models import User, UserRole
 from ..models import GPPhase, MexPhase, Sport, TournamentType
+from .event_time import EventDetails
 from .helpers import _is_editor, get_scope_branding, is_league
 from .routes_crud import get_tv_settings
 from .routes_gp import gp_groups, gp_playoffs, gp_status
 from .routes_mex import mex_matches, mex_playoffs, mex_status
 from .routes_playoff import po_playoffs, po_status
+from .schemas import EventDetailsOut
 from .state import _tournaments
 
 router = APIRouter(prefix="/api/tournaments", tags=["workspace"])
@@ -46,7 +48,7 @@ class WorkspaceAccess(BaseModel):
     is_owner_or_admin: bool
 
 
-class WorkspaceTournament(BaseModel):
+class WorkspaceTournament(EventDetailsOut):
     """The tournament's entry in ``GET /api/tournaments``, minus the owner and sharing fields."""
 
     id: str
@@ -115,6 +117,7 @@ def _list_entry(tid: str, data: dict[str, Any]) -> WorkspaceTournament:
         community_name=branding["community_name"],
         season_id=data.get("season_id"),
         created_at=data.get("created_at", ""),
+        **EventDetails.from_row(data).model_dump(),
     )
 
 

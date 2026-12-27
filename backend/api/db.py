@@ -67,7 +67,11 @@ CREATE TABLE IF NOT EXISTS tournaments (
     created_at       TEXT    NOT NULL DEFAULT '',
     season_id        TEXT,
     club_id          TEXT    REFERENCES clubs(id) ON DELETE SET NULL,
-    admin_notes      TEXT
+    admin_notes      TEXT,
+    starts_at        TEXT,
+    ends_at          TEXT,
+    timezone         TEXT,
+    location         TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tournaments_alias
@@ -150,7 +154,23 @@ CREATE TABLE IF NOT EXISTS registrations (
     payment_settings  TEXT,
     community_id      TEXT    NOT NULL DEFAULT 'open' REFERENCES communities(id),
     club_id           TEXT    REFERENCES clubs(id) ON DELETE SET NULL,
-    created_at        TEXT    NOT NULL
+    created_at        TEXT    NOT NULL,
+    starts_at         TEXT,
+    ends_at           TEXT,
+    timezone          TEXT,
+    location          TEXT,
+    max_players       INTEGER
+);
+
+-- One row per automatic "your event is tomorrow" message. starts_at is part of the
+-- key, so a moved event can remind again.
+CREATE TABLE IF NOT EXISTS event_reminders_sent (
+    entity_type TEXT NOT NULL,
+    entity_id   TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    starts_at   TEXT NOT NULL,
+    sent_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (entity_type, entity_id, player_id, starts_at)
 );
 
 CREATE TABLE IF NOT EXISTS registrants (
@@ -833,6 +853,18 @@ def init_db() -> None:
         if "announcements" not in cols:
             conn.execute("ALTER TABLE tournaments ADD COLUMN announcements TEXT")
         _migrate_banners_to_announcements(conn)
+        # Migrate: date, time and place of tournaments and lobbies, and the lobby player limit.
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(tournaments)").fetchall()}
+        for col in ("starts_at", "ends_at", "timezone", "location"):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE tournaments ADD COLUMN {col} TEXT")
+        reg_cols = {r[1] for r in conn.execute("PRAGMA table_info(registrations)").fetchall()}
+        if reg_cols:
+            for col in ("starts_at", "ends_at", "timezone", "location"):
+                if col not in reg_cols:
+                    conn.execute(f"ALTER TABLE registrations ADD COLUMN {col} TEXT")
+            if "max_players" not in reg_cols:
+                conn.execute("ALTER TABLE registrations ADD COLUMN max_players INTEGER")
         # Migrate: add season_id to registrations if missing
         reg_cols = {r[1] for r in conn.execute("PRAGMA table_info(registrations)").fetchall()}
         if reg_cols and "season_id" not in reg_cols:

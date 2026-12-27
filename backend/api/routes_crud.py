@@ -27,6 +27,7 @@ from ..email import (
 )
 from ..models import GPPhase, MatchStatus, Sport
 from ..tournaments.playoff import bracket_matches
+from .event_time import EventDetails, apply_event_patch
 from .helpers import (
     _find_match_full,
     _require_club_join_access,
@@ -58,6 +59,8 @@ from .player_delivery import (
 from .push import is_push_available, subscribed_player_ids
 from .rate_limit import BoundedRateLimiter
 from .schemas import (
+    EventDetailsIn,
+    EventDetailsOut,
     TournamentEmailSettings,
     TournamentEmailSettingsOut,
     TournamentEmailSettingsRequest,
@@ -148,11 +151,28 @@ async def list_tournaments(current_user: User | None = Depends(get_current_user_
                 "club_logo_url": branding["club_logo_url"],
                 "community_name": branding["community_name"],
                 "club_name": branding["club_name"],
+                **EventDetails.from_row(data).model_dump(),
             }
         )
     # Sort by created_at descending (newest first); empty strings sort last.
     out.sort(key=lambda x: x.get("created_at") or "", reverse=True)
     return out
+
+
+@router.patch("/{tid}/event-details", response_model=EventDetailsOut)
+async def update_event_details(
+    tid: str, req: EventDetailsIn, user: User = Depends(get_current_user)
+) -> EventDetailsOut:
+    """Set the date, time and place. An absent field keeps the value, ``null`` clears it."""
+    _require_editor_access(tid, user)
+    async with state.get_tournament_lock(tid):
+        data = _tournaments.get(tid)
+        if data is None:
+            raise HTTPException(404, "Tournament not found")
+        event = apply_event_patch(EventDetails.from_row(data), req)
+        data.update(event.model_dump())
+        await save_tournament(tid)
+    return EventDetailsOut(**event.model_dump())
 
 
 @router.patch("/{tid}/community")
@@ -540,6 +560,7 @@ async def get_tournament_meta(tid: str) -> dict:
         "community_name": branding["community_name"],
         "club_name": branding["club_name"],
         "elo_scope": elo_scope(data),
+        **EventDetails.from_row(data).model_dump(),
     }
 
 

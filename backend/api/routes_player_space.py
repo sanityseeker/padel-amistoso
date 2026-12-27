@@ -36,13 +36,14 @@ from ..auth.security import (
     decode_profile_email_verify_token,
 )
 from ..email import is_valid_email, render_player_space_magic_link, render_player_space_welcome, send_email_background
-from .schemas import EmailLang
+from .schemas import EmailLang, EventDetailsOut
 from ..models import EntityType, MatchStatus, ParticipationStatus, ScoreMode, Sport, TournamentType
 from ..tournaments.group_stage import Group
 from ..tournaments.player_secrets import generate_passphrase
 from ..tournaments.set_format import format_sets, games_from_sets, match_decider
 from .club_elo import get_club_elo_spans
 from .db import get_db
+from .event_time import EventDetails
 from .helpers import is_league, is_league_draft_match, is_league_tournament
 from .player_merge import profile_tournament_ids, reassign_profile_data, resolve_current_identities
 from .player_secret_store import (
@@ -189,7 +190,7 @@ class ProfileOut(BaseModel):
     elo_tennis_matches: int = 0
 
 
-class PlayerSpaceEntry(BaseModel):
+class PlayerSpaceEntry(EventDetailsOut):
     """A single participation entry in the Player Hub dashboard."""
 
     entity_type: EntityType
@@ -630,6 +631,7 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                  t.sport, t.type AS ttype,
                  t.community_id AS tcommunity_id,
                  t.club_id AS tclub_id,
+                 t.starts_at, t.ends_at, t.timezone, t.location,
                  pe.elo_before AS elo_before,
                  pe.elo_after AS elo_after
             FROM player_secrets ps
@@ -689,6 +691,7 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     elo_after=row["elo_after"],
                     community_id=row["tcommunity_id"],
                     club_id=row["tclub_id"],
+                    **EventDetails.from_row(row).model_dump(),
                 )
             )
 
@@ -699,7 +702,8 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                    r.id AS rid, r.name AS rname, r.alias AS ralias,
                    r.sport, r.community_id AS rcommunity_id,
                    r.club_id AS rclub_id, r.open AS ropen,
-                   r.converted_to_tid, r.converted_to_tids
+                   r.converted_to_tid, r.converted_to_tids,
+                   r.starts_at, r.ends_at, r.timezone, r.location
             FROM registrants rn
             JOIN registrations r ON r.id = rn.registration_id
             WHERE rn.profile_id = ?
@@ -736,6 +740,7 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     finished_at=None,
                     community_id=row["rcommunity_id"],
                     club_id=row["rclub_id"],
+                    **EventDetails.from_row(row).model_dump(),
                 )
             )
 
@@ -928,7 +933,7 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
             placeholders = ",".join("?" * len(t_ids))
             t_rows = conn.execute(
                 f"""SELECT t.id, t.name, t.alias, t.sport, t.type,
-                           t.community_id, t.club_id
+                           t.community_id, t.club_id, t.starts_at, t.ends_at, t.timezone, t.location
                       FROM tournaments t
                      WHERE t.id IN ({placeholders})""",
                 t_ids,
@@ -938,7 +943,8 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
         if r_ids:
             placeholders = ",".join("?" * len(r_ids))
             r_rows = conn.execute(
-                f"SELECT id, name, alias, sport, community_id, club_id FROM registrations WHERE id IN ({placeholders})",
+                f"SELECT id, name, alias, sport, community_id, club_id, starts_at, ends_at, timezone, location"
+                f" FROM registrations WHERE id IN ({placeholders})",
                 r_ids,
             ).fetchall()
             r_meta = {r["id"]: dict(r) for r in r_rows}
@@ -991,6 +997,7 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     elo_after=row["elo_after"],
                     community_id=meta.get("community_id"),
                     club_id=meta.get("club_id"),
+                    **EventDetails.from_row(meta).model_dump(),
                 )
             )
         else:
@@ -1018,6 +1025,7 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     points_against=row["points_against"] or 0,
                     community_id=meta.get("community_id"),
                     club_id=meta.get("club_id"),
+                    **EventDetails.from_row(meta).model_dump(),
                 )
             )
 

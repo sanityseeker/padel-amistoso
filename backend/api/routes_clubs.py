@@ -50,6 +50,7 @@ from .db import (
 )
 from .club_elo import deferred_club_elo, recompute_club_elo, start_tournament_from_club_ratings
 from .community_elo import replay_community
+from .event_time import EventDetails, is_upcoming
 from .elo_store import (
     _profile_player_ids,
     get_profile_elo,
@@ -947,16 +948,34 @@ def get_club_by_slug(slug: str, request: Request, response: Response) -> dict | 
     return payload
 
 
-def _tournament_public_status(t_obj) -> str:
-    """Map a tournament's domain phase to a public-landing status string."""
+def _tournament_public_status(data: dict) -> str:
+    """Map a tournament's phase and start time to a public-landing status string.
+
+    An unfinished tournament whose start time is still ahead is ``upcoming``.
+    """
     from ..models import GPPhase, MexPhase, POPhase  # noqa: PLC0415
 
+    t_obj = data.get("tournament")
     phase = getattr(t_obj, "phase", None)
     if phase in (GPPhase.FINISHED, MexPhase.FINISHED, POPhase.FINISHED):
         return "finished"
-    if phase == GPPhase.SETUP:
+    if phase == GPPhase.SETUP or is_upcoming(EventDetails.from_row(data)):
         return "upcoming"
     return "in_progress"
+
+
+def _schedule_key(item: dict) -> tuple[int, str]:
+    """Order of unpinned public events: running, then dated ahead (soonest first), then the rest, then finished.
+
+    Used with a stable sort, so equal keys keep the order they came in.
+    """
+    if item["status"] == "finished":
+        return (3, "")
+    if item["status"] == "in_progress":
+        return (0, "")
+    if is_upcoming(EventDetails.from_row(item)):
+        return (1, item["starts_at"])
+    return (2, "")
 
 
 _PUBLIC_EVENTS_CACHE_CONTROL = "public, max-age=15"
@@ -991,12 +1010,14 @@ async def build_public_event_items(club_id: str | None, club_row: dict | None = 
     ``kind`` (``tournament`` / ``registration``), ``sport``, ``type``,
     ``league`` (a Mexicano League; its ``type`` is ``mexicano``),
     ``pinned``, ``club_id``, ``club_name``, ``club_logo_url``,
-    ``community_id``, ``community_name``, ``registrant_count`` and
-    ``join_code_required``. Pinned items come first, in the order stored in
-    the club's ``pinned_tournament_ids``.
+    ``community_id``, ``community_name``, ``registrant_count``,
+    ``join_code_required``, ``starts_at``, ``ends_at``, ``timezone``,
+    ``location``, ``max_players`` and ``full``. Pinned items come first, in the
+    order stored in the club's ``pinned_tournament_ids``; the others follow
+    :func:`_schedule_key`.
     """
     from .helpers import get_scope_branding, is_league  # noqa: PLC0415
-    from .routes_registration import _get_registrant_counts  # noqa: PLC0415
+    from .routes_registration import _get_registrant_counts, is_full  # noqa: PLC0415
     from .state import _tournaments  # noqa: PLC0415
 
     pinned_order = _pinned_order_for_club(club_row) if club_id else {}
@@ -1030,7 +1051,7 @@ async def build_public_event_items(club_id: str | None, club_row: dict | None = 
                     "pin_key": pin_key,
                     "name": data.get("name", ""),
                     "alias": data.get("alias"),
-                    "status": _tournament_public_status(t_obj),
+                    "status": _tournament_public_status(data),
                     "kind": "tournament",
                     "sport": data.get("sport", "padel"),
                     "type": data.get("type", "group_playoff"),
@@ -1043,13 +1064,17 @@ async def build_public_event_items(club_id: str | None, club_row: dict | None = 
                     "community_name": branding["community_name"],
                     "registrant_count": None,
                     "join_code_required": False,
+                    "max_players": None,
+                    "full": False,
+                    **EventDetails.from_row(data).model_dump(),
                 },
             )
         )
 
     def _fetch_reg_rows() -> list:
         sql = (
-            "SELECT id, name, alias, sport, club_id, community_id, join_code FROM registrations "
+            "SELECT id, name, alias, sport, club_id, community_id, join_code, max_players, "
+            "starts_at, ends_at, timezone, location FROM registrations "
             "WHERE open = 1 AND archived = 0 AND listed = 1"
         )
         params: tuple = ()
@@ -1089,14 +1114,17 @@ async def build_public_event_items(club_id: str | None, club_row: dict | None = 
                     "registrant_count": count,
                     # Boolean only — the code itself never leaves the server.
                     "join_code_required": r.get("join_code") is not None,
+                    "max_players": r.get("max_players"),
+                    "full": is_full(r.get("max_players"), count),
+                    **EventDetails.from_row(r).model_dump(),
                 },
             )
         )
-    # Pinned items first, in their stored order; everything else keeps its
-    # relative order (tournaments, then lobbies newest-first).
+    # Pinned items first, in their stored order. The others go by schedule; within one
+    # rank without a date they keep their order (tournaments, then lobbies newest-first).
     pinned = sorted((entry for entry in out if entry[0] is not None), key=lambda e: e[0])
     unpinned = [entry for entry in out if entry[0] is None]
-    return [item for _, item in pinned] + [item for _, item in unpinned]
+    return [item for _, item in pinned] + sorted((item for _, item in unpinned), key=_schedule_key)
 
 
 def _public_events_response(items: list[dict], request: Request, response: Response) -> list[dict] | Response:

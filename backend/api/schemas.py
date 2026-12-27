@@ -4,6 +4,8 @@ Pydantic request / response schemas for the REST API.
 
 from __future__ import annotations
 
+import unicodedata
+from datetime import datetime
 from typing import Annotated, Any, Literal, get_args
 
 from email_validator import EmailNotValidError, validate_email as _validate_email
@@ -97,7 +99,36 @@ def _with_default_name(data: Any, noun: str) -> Any:
 SeedingMode = Literal["elo", "manual", "none"]
 
 
-class CreateGroupPlayoffRequest(BaseModel):
+class EventDetailsIn(BaseModel):
+    """Date, time and place in a request. An absent field keeps the value, ``null`` clears it.
+
+    ``starts_at`` / ``ends_at`` without an offset are wall clock in ``timezone``.
+    """
+
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    timezone: str | None = Field(default=None, max_length=64)
+    location: str | None = Field(default=None, max_length=200)
+
+    @field_validator("location")
+    @classmethod
+    def one_line_location(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        text = "".join(c for c in " ".join(v.split()) if unicodedata.category(c) not in ("Cc", "Cs"))
+        return text or None
+
+
+class EventDetailsOut(BaseModel):
+    """Date, time and place in a response: UTC text ending in ``Z`` plus the event's zone."""
+
+    starts_at: str | None = None
+    ends_at: str | None = None
+    timezone: str | None = None
+    location: str | None = None
+
+
+class CreateGroupPlayoffRequest(EventDetailsIn):
     @model_validator(mode="before")
     @classmethod
     def _default_name(cls, data: Any) -> Any:
@@ -183,7 +214,7 @@ class MexicanoOptions(BaseModel):
     strength_loss_factor: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
-class CreateMexicanoRequest(MexicanoOptions):
+class CreateMexicanoRequest(MexicanoOptions, EventDetailsIn):
     @model_validator(mode="before")
     @classmethod
     def _default_name(cls, data: Any) -> Any:
@@ -255,7 +286,7 @@ class CreateMexicanoRequest(MexicanoOptions):
         return self
 
 
-class CreatePlayoffRequest(BaseModel):
+class CreatePlayoffRequest(EventDetailsIn):
     @model_validator(mode="before")
     @classmethod
     def _default_name(cls, data: Any) -> Any:
@@ -1036,7 +1067,7 @@ class FilterConditionDef(BaseModel):
     max_value: float | None = None
 
 
-class RegistrationCreate(BaseModel):
+class RegistrationCreate(EventDetailsIn):
     """Create a new registration lobby."""
 
     @model_validator(mode="before")
@@ -1056,9 +1087,11 @@ class RegistrationCreate(BaseModel):
     community_id: str = Field(default="open", min_length=1, max_length=64)
     club_id: str | None = Field(default=None, max_length=64)
     season_id: str | None = Field(default=None, max_length=64)
+    # Most players who can sign up by themselves; None = no limit.
+    max_players: int | None = Field(default=None, ge=2, le=1000)
 
 
-class RegistrationUpdate(BaseModel):
+class RegistrationUpdate(EventDetailsIn):
     """Partial update for a registration lobby."""
 
     name: str | None = Field(default=None, min_length=1, max_length=255)
@@ -1079,6 +1112,8 @@ class RegistrationUpdate(BaseModel):
     clear_message: bool = False
     clear_participant_filter: bool = False
     clear_answers_for_keys: list[str] = []
+    # Absent keeps the limit, null removes it.
+    max_players: int | None = Field(default=None, ge=2, le=1000)
 
 
 class RegistrantIn(BaseModel):
@@ -1274,7 +1309,7 @@ class LinkedTournamentOut(BaseModel):
     finished: bool = False
 
 
-class RegistrationPublicOut(BaseModel):
+class RegistrationPublicOut(EventDetailsOut):
     """Public information about a registration (no secrets, no join_code value)."""
 
     id: str
@@ -1294,6 +1329,8 @@ class RegistrationPublicOut(BaseModel):
     auto_send_email: bool = False
     email_requirement: EmailRequirement = "optional"
     registrant_count: int = 0
+    max_players: int | None = None
+    full: bool = False
     registrants: list[RegistrantPublicOut] = []
     community_id: str = "open"
     community_name: str | None = None
@@ -1304,7 +1341,7 @@ class RegistrationPublicOut(BaseModel):
     payment: PaymentPublicOut | None = None
 
 
-class RegistrationAdminOut(BaseModel):
+class RegistrationAdminOut(EventDetailsOut):
     """Full admin view of a registration."""
 
     id: str
@@ -1336,6 +1373,8 @@ class RegistrationAdminOut(BaseModel):
     answer_changes_seen_id: int = 0
     unseen_answer_changes: int = 0
     created_at: str
+    max_players: int | None = None
+    full: bool = False
     registrants: list[RegistrantAdminOut] = []
 
 
@@ -1348,7 +1387,7 @@ class RegistrantPatch(BaseModel):
     lang: EmailLang | None = None
 
 
-class ConvertRegistrationRequest(BaseModel):
+class ConvertRegistrationRequest(EventDetailsIn):
     """Convert a registration lobby into a tournament."""
 
     tournament_type: TournamentType

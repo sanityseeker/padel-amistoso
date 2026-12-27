@@ -22,6 +22,7 @@ from ..tournaments import MexicanoLeague, MexicanoTournament
 from ..tournaments.mexicano.league import RoundInfo, RoundStatus
 from ..tournaments.playoff import DoubleEliminationBracket, EspejoParallelBracket, bracket_matches
 from ..viz import SchemaTheme, render_playoff_schema
+from .event_time import EventDetails, apply_event_patch
 from .helpers import (
     _espejo_schema_target,
     _is_bye_match,
@@ -168,6 +169,7 @@ async def create_mexicano(req: CreateMexicanoRequest, request: Request, user=Dep
     _require_demo_can_create_tournament(user)
     _sanitize_demo_create_request(req, user)
     _require_club_join_access(req.club_id, user)
+    event = apply_event_patch(EventDetails(), req)
     individual_players = [Player(name=n) for n in req.player_names]
     courts = [Court(name=n) for n in req.court_names] if req.assign_courts else []
 
@@ -234,6 +236,7 @@ async def create_mexicano(req: CreateMexicanoRequest, request: Request, user=Dep
         community_id=req.community_id,
         season_id=req.season_id,
         club_id=req.club_id,
+        event=event,
     )
     # Create secrets for individual players (each member gets their own passphrase)
     create_secrets_for_tournament(

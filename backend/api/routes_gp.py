@@ -20,6 +20,7 @@ from ..auth.models import User
 from ..models import Court, EliminationType, InputFormat, Player, ScoreConfirmation, TournamentType
 from ..tournaments import GroupPlayoffTournament
 from ..viz import SchemaTheme, render_playoff_schema
+from .event_time import EventDetails, apply_event_patch
 from .helpers import (
     _require_club_join_access,
     stage_progress_payload,
@@ -105,6 +106,7 @@ async def create_group_playoff(
     _require_demo_can_create_tournament(user)
     _sanitize_demo_create_request(req, user)
     _require_club_join_access(req.club_id, user)
+    event = apply_event_patch(EventDetails(), req)
     individual_players = [Player(name=n) for n in req.player_names]
     courts = [Court(name=n) for n in req.court_names] if req.assign_courts else []
 
@@ -185,6 +187,7 @@ async def create_group_playoff(
         community_id=req.community_id,
         season_id=req.season_id,
         club_id=req.club_id,
+        event=event,
     )
     # Create secrets for individual players (each member gets their own passphrase)
     create_secrets_for_tournament(
