@@ -1,5 +1,5 @@
 // The organizer's controls. Not kept for later: a countdown started late would be wrong.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, CloseButton, Group, NumberInput, Paper, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -24,6 +24,8 @@ export function useRoundTimerAction(tid: string) {
   const client = useQueryClient();
   return useMutation({
     networkMode: 'always',
+    // One at a time, in tap order: typed minutes must not arrive after the start.
+    scope: { id: `round-timer-${tid}` },
     mutationFn: async (change: Change) => {
       const sent = Date.now();
       const body = await write<RoundTimerBody>(`/tournaments/${tid}/round-timer`, change);
@@ -56,10 +58,16 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
     const n = Number(minutes);
     return Number.isInteger(n) && n >= 1 && n <= 180 ? n : undefined;
   };
+  // An empty or out-of-range field stays as typed, and nothing starts with another number.
+  const invalid = editable && valid() === undefined;
+  // What was typed stays until the server has it, so a failed request loses nothing.
+  useEffect(() => {
+    setTyped((value) => (Number(value) === timer.minutes ? null : value));
+  }, [timer.minutes]);
   const apply = () => {
     const n = valid();
-    setTyped(null);
-    if (n && n !== timer.minutes) act.mutate({ action: 'reset', minutes: n });
+    if (n === timer.minutes) setTyped(null);
+    else if (n) act.mutate({ action: 'reset', minutes: n });
   };
   const start = () => {
     setSure(false);
@@ -88,6 +96,9 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
               max={180}
               allowDecimal={false}
               allowNegative={false}
+              // No change on blur: it would come between the press on Start and the click.
+              clampBehavior="none"
+              error={invalid}
               inputMode="numeric"
               value={minutes}
               onChange={setTyped}
@@ -103,7 +114,7 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
                 {tx('Pause')}
               </Button>
             ) : (
-              <Button size="touch" onClick={start}>
+              <Button size="touch" disabled={invalid} onClick={start}>
                 {timer.state === 'paused' ? tx('Continue') : tx('Start')}
               </Button>
             )}
@@ -115,7 +126,8 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
                 // A running round is only reset on the second tap.
                 if (timer.state === 'running' && !sure) return setSure(true);
                 setSure(false);
-                act.mutate({ action: 'reset' });
+                if (invalid) setTyped(null);
+                act.mutate({ action: 'reset', minutes: editable ? valid() : undefined });
               }}
             >
               {sure ? tx('Confirm: reset') : tx('Reset')}

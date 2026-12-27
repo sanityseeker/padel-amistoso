@@ -214,3 +214,106 @@ for (const size of [
     ).toBeTruthy();
     await expectFooter(page);
   });
+
+/** A Mexicano workspace with the timer panel open and the minutes still unsaved. */
+async function typeMinutes(page: Page, request: APIRequestContext, minutes: string) {
+  const { id, name } = await mexicano(request, 'Timer typed');
+  await post(request, id, 'reset', 15);
+  await openTournament(page, id, name);
+  await expect(panel(page).getByRole('timer')).toHaveText('15:00');
+  await panel(page).getByLabel('Minutes').fill(minutes);
+  return id;
+}
+
+const stored = async (request: APIRequestContext, id: string) =>
+  (await (await request.get(`/api/tournaments/${id}/round-timer`)).json()) as {
+    state: string;
+    minutes: number;
+  };
+
+const button = (page: Page, name: string) => panel(page).getByRole('button', { name, exact: true });
+
+/** Running with `minutes`, and still so after every write has arrived. */
+async function expectRunning(page: Page, request: APIRequestContext, id: string, minutes: number) {
+  await expect(panel(page)).toHaveAttribute('data-state', 'running');
+  await page.waitForLoadState('networkidle');
+  expect(await stored(request, id)).toMatchObject({ state: 'running', minutes });
+}
+
+test.describe('typed minutes on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap on Start straight after typing uses them', async ({ page, request }) => {
+    const id = await typeMinutes(page, request, '25');
+    await button(page, 'Start').tap();
+    await expectRunning(page, request, id, 25);
+  });
+});
+
+test('a click on Start straight after typing uses the minutes', async ({ page, request }) => {
+  const id = await typeMinutes(page, request, '25');
+  await button(page, 'Start').click();
+  await expectRunning(page, request, id, 25);
+});
+
+test('a slow write of the minutes does not stop the started timer', async ({ page, request }) => {
+  const id = await typeMinutes(page, request, '25');
+  await page.route(`**/api/tournaments/${id}/round-timer`, async (route) => {
+    if (route.request().postDataJSON()?.action === 'reset')
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  const started = page.waitForResponse((r) => r.request().postDataJSON()?.action === 'start');
+  await button(page, 'Start').click();
+  await started;
+  await expectRunning(page, request, id, 25);
+});
+
+test('the arrows, Enter and Reset keep the typed minutes', async ({ page, request }) => {
+  const id = await typeMinutes(page, request, '25');
+  await button(page, 'Reset').click();
+  await expect(panel(page).getByRole('timer')).toHaveText('25:00');
+  await panel(page).getByLabel('Minutes').fill('30');
+  await panel(page).getByLabel('Minutes').press('Enter');
+  await panel(page).getByLabel('Minutes').press('ArrowUp');
+  await button(page, 'Start').click();
+  await expectRunning(page, request, id, 31);
+});
+
+test('leaving the field saves the minutes', async ({ page, request }) => {
+  await typeMinutes(page, request, '25');
+  await panel(page).getByLabel('Minutes').blur();
+  await expect(panel(page).getByRole('timer')).toHaveText('25:00');
+});
+
+test('nothing starts while the field has no usable number', async ({ page, request }) => {
+  const id = await typeMinutes(page, request, '');
+  const field = panel(page).getByLabel('Minutes');
+  for (const value of ['', '0', '500']) {
+    await field.fill(value);
+    await field.blur();
+    await expect(field).toHaveValue(value);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(button(page, 'Start')).toBeDisabled();
+  }
+  expect(await stored(request, id)).toMatchObject({ state: 'ready', minutes: 15 });
+  // Reset brings the saved number back.
+  await button(page, 'Reset').click();
+  await expect(field).toHaveValue('15');
+  await expect(button(page, 'Start')).toBeEnabled();
+});
+
+test('a failed request keeps the typed minutes', async ({ page, request }) => {
+  const id = await typeMinutes(page, request, '25');
+  const url = `**/api/tournaments/${id}/round-timer`;
+  await page.route(url, (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.continue(),
+  );
+  const failed = page.waitForEvent('requestfailed');
+  await panel(page).getByLabel('Minutes').press('Enter');
+  await failed;
+  await expect(panel(page).getByLabel('Minutes')).toHaveValue('25');
+  await page.unroute(url);
+  await button(page, 'Start').click();
+  await expectRunning(page, request, id, 25);
+});
