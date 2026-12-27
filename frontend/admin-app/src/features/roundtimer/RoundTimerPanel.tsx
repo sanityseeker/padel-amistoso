@@ -1,11 +1,22 @@
 // The organizer's controls. Not kept for later: a countdown started late would be wrong.
 import { useEffect, useState } from 'react';
-import { Button, CloseButton, Group, NumberInput, Paper, Stack, Text } from '@mantine/core';
+import {
+  ActionIcon,
+  Button,
+  CloseButton,
+  Group,
+  NumberInput,
+  Paper,
+  Stack,
+  Text,
+} from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { write } from '../../api';
 import { t as tx, useLocale } from '../../i18n';
 import { RoundClock } from './RoundClock';
+import { unlockSound, useSoundSwitch } from './sound';
 import { roundTimerKey, withDeadline, type RoundTimer, type RoundTimerBody } from './useRoundTimer';
 
 const MINUTES_KEY = 'amistoso-round-timer-minutes';
@@ -52,6 +63,7 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
   const act = useRoundTimerAction(tid);
   const [typed, setTyped] = useState<number | string | null>(null);
   const [sure, setSure] = useState(false);
+  const sound = useSoundSwitch('organizer');
   const editable = timer.state === 'ready' || timer.state === 'finished';
   const minutes = typed ?? timer.minutes ?? lastMinutes();
   const valid = () => {
@@ -71,6 +83,8 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
   };
   const start = () => {
     setSure(false);
+    // After a reload this tap unlocks the sound that was switched on before.
+    if (sound.wanted) void unlockSound();
     act.mutate({ action: 'start', minutes: editable ? valid() : undefined });
   };
   return (
@@ -84,9 +98,26 @@ export function RoundTimerPanel({ tid, timer }: { tid: string; timer: RoundTimer
       aria-label={tx('Round timer')}
     >
       <Group justify="space-between" align="center" gap="xs">
-        <Stack gap={0}>
-          <RoundClock timer={timer} fz="2rem" lh={1.1} />
-          {timer.state === 'paused' && <Text size="sm">{tx('Paused')}</Text>}
+        {/* The switch sits under the clock and takes the room of the panel's padding: the row has
+            no width to spare on a phone, and must not grow taller. */}
+        <Stack gap={0} my={sound.supported ? -5 : 0}>
+          <RoundClock timer={timer} fz="2rem" lh={1} />
+          <Group gap={4} wrap="nowrap">
+            {sound.supported && (
+              <ActionIcon
+                size={24}
+                variant={sound.on ? 'light' : sound.wanted ? 'outline' : 'subtle'}
+                color={sound.on || sound.wanted ? undefined : 'gray'}
+                aria-label={tx('Sound')}
+                aria-pressed={sound.on}
+                data-testid="timer-sound"
+                onClick={sound.toggle}
+              >
+                {sound.on ? <IconVolume size={18} /> : <IconVolumeOff size={18} />}
+              </ActionIcon>
+            )}
+            {timer.state === 'paused' && <Text size="sm">{tx('Paused')}</Text>}
+          </Group>
         </Stack>
         <Group gap={6} wrap="nowrap" ml="auto">
           {editable && (

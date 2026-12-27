@@ -14,6 +14,7 @@ import { t as tx } from '../../i18n';
 import { write } from '../../api';
 import type { TournamentPageData } from '../../admin/tournament/scoring';
 import { lastMinutes, useRoundTimerAction } from '../roundtimer/RoundTimerPanel';
+import { useSoundSwitch, useTimerSignals } from '../roundtimer/sound';
 import { timerPossible, useRoundTimer } from '../roundtimer/useRoundTimer';
 import type { MenuEntry, NextStep } from '../tournaments/WorkspaceHeader';
 import { asPozo, MAX_ROUNDS, serverMessage, useTimeLeft } from './model';
@@ -79,6 +80,8 @@ export function useLadderSteps(
   const timeLeft = useTimeLeft(status?.time_left_seconds, page?.fetchedAt);
   const timer = useRoundTimer(tid, running && timerPossible(status));
   const setTimer = useRoundTimerAction(tid);
+  // Here and not in the panel: the signals also sound while another tab of the event is open.
+  useTimerSignals(tid, timer, useSoundSwitch('organizer').wanted);
   const refresh = useRefresh(tid);
   // A second tap before the first answer would only be refused as a stale round.
   const busy = useRef(false);

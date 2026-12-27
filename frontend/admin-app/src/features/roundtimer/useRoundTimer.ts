@@ -7,6 +7,8 @@ export interface RoundTimerBody {
   state: 'off' | 'ready' | 'running' | 'paused' | 'finished';
   minutes: number | null;
   remaining_seconds: number | null;
+  /** The countdown that was started; a pause and Continue keep it. */
+  run: string | null;
 }
 export interface RoundTimer extends RoundTimerBody {
   /** When a running countdown ends, on this device's own clock. */

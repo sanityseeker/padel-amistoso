@@ -2206,6 +2206,7 @@ class RoundTimer(BaseModel):
     round_key: str
     ends_at: float | None = None  # running (server clock)
     remaining_seconds: float | None = None  # paused
+    run: str | None = None  # the countdown that was started; pause and Continue keep it
 
 
 class RoundTimerAction(StrEnum):
@@ -2227,3 +2228,5 @@ class RoundTimerResponse(BaseModel):
     state: Literal["off", "ready", "running", "paused", "finished"]
     minutes: int | None = None
     remaining_seconds: float | None = None
+    # Lets a screen give each signal of a countdown once.
+    run: str | None = None

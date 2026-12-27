@@ -11,7 +11,7 @@ from backend.api import state
 from backend.auth.security import create_player_token
 
 _NAMES = [f"P{n:02d}" for n in range(8)]
-_OFF = {"available": False, "state": "off", "minutes": None, "remaining_seconds": None}
+_OFF = {"available": False, "state": "off", "minutes": None, "remaining_seconds": None, "run": None}
 # conftest disables persistence; keep the real function for the save tests.
 _REAL_SAVE_TOURNAMENT = state._save_tournament
 
@@ -97,7 +97,7 @@ def _do(client: TestClient, headers: dict, tid: str, action: str, minutes: int |
 
 
 def _ready(minutes: int) -> dict:
-    return {"available": True, "state": "ready", "minutes": minutes, "remaining_seconds": minutes * 60}
+    return {"available": True, "state": "ready", "minutes": minutes, "remaining_seconds": minutes * 60, "run": None}
 
 
 def _started_at(tid: str) -> float | None:
@@ -109,7 +109,13 @@ def _started_at(tid: str) -> float | None:
 
 def test_all_transitions(client: TestClient, auth_headers: dict, clock: _Clock) -> None:
     tid = _pozo(client, auth_headers, minutes=None)
-    assert _get(client, tid) == {"available": True, "state": "off", "minutes": None, "remaining_seconds": None}
+    assert _get(client, tid) == {
+        "available": True,
+        "state": "off",
+        "minutes": None,
+        "remaining_seconds": None,
+        "run": None,
+    }
     assert _post(client, auth_headers, tid, "start").json()["detail"] == "Set the minutes first"
     assert _do(client, auth_headers, tid, "reset", 10) == ("ready", 600)
     assert _do(client, auth_headers, tid, "pause") == ("ready", 600)
@@ -363,3 +369,20 @@ def test_version_goes_up_once_per_change(
 def test_unknown_tournament(client: TestClient, auth_headers: dict) -> None:
     assert client.get("/api/tournaments/nope/round-timer").status_code == 404
     assert _post(client, auth_headers, "nope", "off").status_code == 404
+
+
+def test_each_started_countdown_has_its_own_id_that_pause_and_continue_keep(
+    client: TestClient, auth_headers: dict, clock: _Clock
+) -> None:
+    tid = _pozo(client, auth_headers)
+    assert _get(client, tid)["run"] is None
+
+    first = _post(client, auth_headers, tid, "start").json()["run"]
+    assert first
+    _do(client, auth_headers, tid, "pause")
+    assert _post(client, auth_headers, tid, "start").json()["run"] == first
+    clock.now += 3600
+    assert (_get(client, tid)["state"], _get(client, tid)["run"]) == ("finished", first)
+
+    _do(client, auth_headers, tid, "reset")
+    assert _post(client, auth_headers, tid, "start").json()["run"] not in (None, first)

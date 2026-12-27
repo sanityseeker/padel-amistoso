@@ -9,6 +9,7 @@ starts the total time of the Pozo.
 from __future__ import annotations
 
 import time
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
@@ -53,7 +54,13 @@ def view(timer: RoundTimer | None, key: str | None, now: float) -> RoundTimerRes
             state = "running" if remaining > 0 else "finished"
         elif timer.remaining_seconds is not None:
             state, remaining = "paused", timer.remaining_seconds
-    return RoundTimerResponse(available=True, state=state, minutes=timer.minutes, remaining_seconds=remaining)
+    return RoundTimerResponse(
+        available=True,
+        state=state,
+        minutes=timer.minutes,
+        remaining_seconds=remaining,
+        run=None if state == "ready" else timer.run,
+    )
 
 
 def apply(
@@ -85,8 +92,9 @@ def apply(
     length = minutes or (timer.minutes if timer is not None else None)
     if length is None:
         raise ValueError("Set the minutes first")
-    ends_at = now + length * 60 if action == RoundTimerAction.START else None
-    return RoundTimer(minutes=length, round_key=key, ends_at=ends_at)
+    if action != RoundTimerAction.START:
+        return RoundTimer(minutes=length, round_key=key)
+    return RoundTimer(minutes=length, round_key=key, ends_at=now + length * 60, run=uuid.uuid4().hex[:8])
 
 
 def _tournament(tid: str) -> object:
