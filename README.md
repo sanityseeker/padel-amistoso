@@ -299,6 +299,20 @@ Each player can use a personal **Player Hub** at `/player`. The Hub shows all th
 - **Career stats**: total wins, losses, and draws, points for and against, your best teammates, and your strongest rivals.
 - **Participant lookup**: find a player that you played with or against. See your records as partners and as opponents, and your win rate in each case.
 - **Linking events**: link an event with its passphrase from the registration, or use "Link existing" in the Player Hub. The app can link registrations with the same email automatically.
+- **Deleting the profile**: see below.
+
+#### Delete a profile
+
+A player can delete their own Player Hub profile with **Profile → Delete my profile**. It cannot be undone. The app asks for the profile passphrase again (the code of one event is not enough) and sends a confirmation to a verified email.
+
+- **Not possible** while the player is in a running event. The organizer must remove or withdraw the player first, or the event must end. An event without any activity for 60 days does not count.
+- **Open sign-ups** are cancelled, and the organizers get an alert.
+- **Unsettled payments** (reported, to refund, or paid for a sign-up that is cancelled) need a second confirmation.
+- **What stays**: match results, standings, rating numbers, and the amount, status, method and dates of payments. In all events the player gets one new name, `Anon` and four characters.
+- **What goes**: the name, email, contact, passphrase, sign-in links, sign-up answers, club memberships, participation claims, push subscriptions and "I can't play" notes.
+- **Not reached**: text that other people wrote (announcements, comments, organizer notes, custom team names that do not contain the exact name), emails already sent and mail logs, exported files, server logs and backups.
+
+An organizer account is separate from a player profile and stays.
 
 ---
 
@@ -476,7 +490,7 @@ Above `0`, `skill_gap` applies before the balance, and the app does not look ahe
 
 In 2v2 with individual players, the app uses the Mexicano grouping and its repeat weights. The same two pairs do not play against each other again while the round can avoid it.
 
-**"I can't play".** In the Player Hub, a player can flag "I can't play" for the current round or the next round, with an optional note. The call uses the player's tournament token, never an organizer token. A flag is not possible after the player has a score in that round. When a player sets a flag, the owner and the co-editors with an email address get an email. The workspace shows the flags, and each match with a flagged player gets a "A player can't play" mark. A flag for the next round is applied when that round is drafted: the player is not in the pool. Organizers can set or clear flags for a player too.
+**"I can't play".** In the Player Hub, a player can flag "I can't play" for the current round or the next round, with an optional note. The call uses the player's tournament token, never an organizer token. A flag is not possible after the player has a score in that round. When a player sets a flag, the owner and the co-editors with an email address get an email, and a push alert if they turned alerts on. The workspace shows the flags, and each match with a flagged player gets a "A player can't play" mark. A flag for the next round is applied when that round is drafted: the player is not in the pool. Organizers can set or clear flags for a player too.
 
 **Regenerate.** The organizer can pair the latest draft or published round again:
 - **Full**: pair all available players again. This is possible only when no match of the round has a score, a pending score or a postponement.
@@ -785,6 +799,7 @@ You can use a reset link only one time. The link expires automatically.
 - The app signs JWT tokens with **HS256**.
 - The app reads the JWT secret from the `PADEL_JWT_SECRET` environment variable. If this variable is not set, the app generates a secret at the first start and saves it to `data/.jwt_secret`.
 - The app saves user data in `data/padel.db` (the same SQLite database as the tournaments).
+- Backups in `<data dir>/backups` (one a day, 7 kept) still hold a profile that a player deleted. If you restore a backup, the profile comes back: delete it again.
 - For production:
   - Set a strong `PADEL_JWT_SECRET` in the environment.
   - `AMISTOSO_CREATE_RATE_LIMIT` (default: `20`) caps tournament and lobby creation per client IP per minute.
@@ -844,6 +859,19 @@ Each notification type of a tournament has its own method (**Settings → Notifi
 If email is not configured on the server, automatic notifications that are not off go by push.
 
 A player turns notifications on once per device in the Player Hub (Profile, or any event page). The switch covers all their events, also future ones. A notification opens the event in the Player Hub; players without a Hub account turn it on for one tournament on its TV page, and it opens that page.
+
+#### Alerts for organizers
+
+The owner and the co-editors of an event can get push alerts. Turn them on for each device in the account menu, **Alerts**. Each account chooses the types of alert, for all its devices.
+
+| Alert | When |
+| --- | --- |
+| Disputed score | A player corrects a score or escalates it |
+| New sign-up, cancelled sign-up | A player signs up for a lobby or cancels |
+| Reported payment | A player reports that they paid |
+| Cannot play | A Dynamic League player cannot play a round |
+
+The first sign-up, cancellation or payment of an event is sent at once. Those that follow in the next 10 minutes come in one summary. Alerts contain no email, amount or note.
 
 #### Email transports
 

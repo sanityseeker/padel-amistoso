@@ -77,6 +77,9 @@ most 80 lines together. No `.mantine-*` selectors outside `src/theme/`.
   see `public-pages.md`.
 - The nav dots are worked out in `PlayerLayout` and shared with the phone tab bar through `player/dots.ts`.
 - `HubPushToggle` (all events) is for the Hub, `PushToggle` (one tournament) for the TV page.
+- A browser has ONE push subscription for the whole site, also used by the organizer alerts
+  (`features/organization/organizerPush.ts`). Use `src/pwa/push.ts`: each user keeps a
+  `padel-push-*` key, and the subscription ends only when no key is left.
 
 ## First steps (onboarding lists)
 

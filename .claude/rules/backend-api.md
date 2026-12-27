@@ -75,6 +75,14 @@ paths:
   `AMISTOSO_DEMO_TTL_DAYS` (demo instance only).
 - `backup.py`: periodic SQLite backups, started and stopped in the app lifespan.
 - `rate_limit.py`, `leaderboard_cache.py`.
+- `organizer_alerts.py` (+ `routes_organizer_alerts.py`): push alerts to the owner and co-editors.
+  Call a `notify_*` function at the end of a success path; it never raises. Sign-ups, cancellations
+  and payments are bundled in memory (`_bundles`, reset in `conftest.py`).
+- `profile_erasure.py`: a player deletes their own profile. The person becomes a tombstone ghost
+  (`player_profiles.deleted_at`, name `Anon XXXX`). Two rules: a new query that lists or finds ghosts
+  or profiles must exclude `deleted_at IS NOT NULL`; a new place that stores a player's name, email or
+  code must be handled in `profile_erasure` (`tests/test_profile_erasure.py` scans for traces).
+  A profile token works only while its profile exists (`auth/deps.py`).
 - Rating modules (`elo_*`, `club_elo`, `community_elo*`, `rating_scope`, `player_card`,
   `tournament_card`) are described in `ratings-elo.md`.
 

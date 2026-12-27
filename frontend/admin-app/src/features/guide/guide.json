@@ -477,6 +477,36 @@
         }
       ],
       "open": "/player"
+    },
+    {
+      "id": "delete",
+      "group": "after",
+      "title": {
+        "en": "Delete your profile",
+        "es": "Elimina tu perfil",
+        "ru": "Удалите профиль"
+      },
+      "summary": {
+        "en": "Remove your personal data. You cannot undo this.",
+        "es": "Borra tus datos personales. No se puede deshacer.",
+        "ru": "Удалите личные данные. Это действие нельзя отменить."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "In the Player Hub, open [[Profile]]. Tap [[Delete my profile]].",
+            "es": "En el área del jugador, abre [[Profile]]. Toca [[Delete my profile]].",
+            "ru": "В личном кабинете откройте [[Profile]]. Нажмите [[Delete my profile]]."
+          },
+          "shot": "p-delete",
+          "note": {
+            "en": "The app asks for your passphrase. Your results stay under the name Anon.",
+            "es": "La app pide tu frase de acceso. Tus resultados se quedan con el nombre Anon.",
+            "ru": "Приложение спросит кодовую фразу. Ваши результаты останутся под именем Anon."
+          }
+        }
+      ],
+      "open": "/player"
     }
   ],
   "organizers": [
@@ -1329,6 +1359,36 @@
           "shot": "o-export"
         }
       ]
+    },
+    {
+      "id": "alerts",
+      "group": "before",
+      "title": {
+        "en": "Get alerts",
+        "es": "Recibe alertas",
+        "ru": "Получайте оповещения"
+      },
+      "summary": {
+        "en": "A message on your device when players need you.",
+        "es": "Un aviso en tu dispositivo cuando los jugadores te necesitan.",
+        "ru": "Сообщение на ваше устройство, когда вы нужны игрокам."
+      },
+      "steps": [
+        {
+          "text": {
+            "en": "Open the account menu. Select [[Alerts]]. Turn on [[Send alerts to this device]].",
+            "es": "Abre el menú de la cuenta. Elige [[Alerts]]. Activa [[Send alerts to this device]].",
+            "ru": "Откройте меню учётной записи. Выберите [[Alerts]]. Включите [[Send alerts to this device]]."
+          },
+          "shot": "o-alerts",
+          "note": {
+            "en": "Alerts cover sign-ups, cancellations, payments, disputes and players who cannot play.",
+            "es": "Las alertas avisan de inscripciones, cancelaciones, pagos, disputas y jugadores que no pueden jugar.",
+            "ru": "Оповещения сообщают о регистрациях, отменах, платежах, спорах и игроках, которые не могут играть."
+          }
+        }
+      ],
+      "open": "/admin"
     }
   ]
 }
