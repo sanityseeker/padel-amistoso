@@ -10,8 +10,14 @@ on:
 
 jobs:
   frontend:
-    name: React admin
+    name: React app (${{ matrix.component }})
     runs-on: ubuntu-latest
+    strategy:
+      # One failing component does not stop the others.
+      fail-fast: false
+      matrix:
+        # The projects in frontend/admin-app/playwright.config.ts.
+        component: [admin, pozo, formats, player, shell, public]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -30,7 +36,7 @@ jobs:
         working-directory: frontend/admin-app
       - run: npx playwright install --with-deps chromium
         working-directory: frontend/admin-app
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --project=${{ matrix.component }}
         working-directory: frontend/admin-app
 
   lint:

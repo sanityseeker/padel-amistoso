@@ -16,6 +16,8 @@ interface Match {
   team2_ids: string[];
 }
 
+// `page.route` does not see a request of a page that the service worker controls.
+test.use({ serviceWorkers: 'block' });
 const RECORD = '**/api/tournaments/*/mex/record';
 const WORKSPACE = '**/api/tournaments/*/workspace';
 const stamp = () => `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -371,6 +373,9 @@ test('a conflict asks for a decision and offers no dead button', async ({
   await expect(banner(page)).not.toContainText('not sent yet');
   await page.goto('/admin');
   await expect(banner(page)).toContainText('1 score needs your decision · 1 score is not sent yet');
+  // Wait until the button can be clicked while the request still fails: once it can succeed, the
+  // automatic retry may send the score, and then the button is gone.
+  await sendNow(page).click({ trial: true });
   await page.unroute(`**/api/tournaments/${second.id}/mex/record`);
   await sendNow(page).click();
   await expect.poll(serverScore(request, second.id)).toEqual([12, 12]);

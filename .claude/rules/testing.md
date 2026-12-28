@@ -17,7 +17,8 @@ paths:
   (compression, ETag/304, service-worker templating, manifest).
 - Browser tests: `npm run test:e2e` in `frontend/admin-app`. Each run uses a separate
   temporary database on port 8011, plus a demo instance on 8012. Playwright tests open only
-  the React (Mantine) pages.
+  the React (Mantine) pages. The Playwright projects are the app's components (`admin`, `pozo`,
+  `formats`, `player`, `shell`, `public`); add `-- --project=pozo` to run one. CI runs each in its own job.
 - Pozo: `test_pozo_*.py` and `e2e/pozo*.spec.ts`. A new event type needs a case in the tests that walk
   score, clear, history and rating rebuild; unknown types fail silently there.
 - Coverage: `uv run pytest tests/ --cov=backend --cov-report=term-missing`.

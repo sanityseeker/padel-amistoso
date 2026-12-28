@@ -98,6 +98,8 @@ test('switching away and back restores the view, filter and scroll position', as
   await visit(page, b, `${prefix} Bravo`);
   await page.locator('label', { hasText: 'All matches' }).click();
   await expect(page).toHaveURL(/filter=all/);
+  // The address changes first; the router puts the old scroll position back when the view follows.
+  await expect(page.getByRole('radio', { name: 'All matches' })).toBeChecked();
   await expect(page.getByTestId('match-row').first()).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 260));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);

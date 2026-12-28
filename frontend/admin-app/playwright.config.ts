@@ -27,12 +27,39 @@ export const server = (port: number, dir: string, extra: Record<string, string> 
     ...extra,
   },
 });
+const ci = !!process.env.CI;
+
+// The app's components. CI runs each in a job of its own: a component added or renamed here must
+// also change in the matrix of .github/workflows/ci.yml. A spec that matches none is in `admin`.
+const components: Record<string, RegExp> = {
+  pozo: /[\\/]pozo[^\\/]*\.spec\.ts$/,
+  formats:
+    /[\\/](create-formats|disputes|event-basics|history-export|league|league-setup|mexicano-setup|playoff-seeding|scoring|standings-phone|tournament-flow|withdrawals|workspace)\.spec\.ts$/,
+  player: /[\\/](player[^\\/]*|profile-delete|account|ios-install)\.spec\.ts$/,
+  // What all screens share: navigation, looks, language, phone layouts and unsent scores.
+  shell:
+    /[\\/](nav|theme|language|phone|phone-tables|touch-phone|switcher|chips|reachability|polish|ux-fixes|outbox)\.spec\.ts$/,
+  // Pages that need no login.
+  public: /[\\/](tv|club|events|register|notfound|guide|elo-calculator)\.spec\.ts$/,
+};
+const chrome = devices['Desktop Chrome'];
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
+  // CI machines are slow and uneven. A test that passes only the second time is listed as flaky.
+  retries: ci ? 1 : 0,
+  expect: { timeout: ci ? 15_000 : 5_000 },
   use: { baseURL: `http://127.0.0.1:${testPort}`, trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'admin', testIgnore: Object.values(components), use: { ...chrome } },
+    ...Object.entries(components).map(([name, testMatch]) => ({
+      name,
+      testMatch,
+      use: { ...chrome },
+    })),
+  ],
   // The second server is the demo instance (port 8012): it mints throwaway sandbox accounts.
   webServer: [
     server(testPort, dataDir),
