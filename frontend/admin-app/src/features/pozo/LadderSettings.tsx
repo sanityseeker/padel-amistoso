@@ -1,7 +1,7 @@
 // The settings of a running Pozo. Only changed values are sent, so two organizers do not undo each
-// other; the minutes per match belong to the round timer.
+// other; the minutes per match belong to the round timer. What a score counts is in the Scoring tab.
 import { useState } from 'react';
-import { Button, Input, NumberInput, SegmentedControl, Stack, Switch } from '@mantine/core';
+import { Button, NumberInput, Stack, Switch } from '@mantine/core';
 import { write } from '../../api';
 import { t as tx, useLocale } from '../../i18n';
 import { FormActions, MutationError, Section } from '../../ui';
@@ -18,12 +18,9 @@ export function LadderSettings({ tid, status }: { tid: string; status: PozoStatu
   const [rolling, setRolling] = useState(!status.num_rounds);
   const [every, setEvery] = useState<number | string>(status.shuffle_every);
   const [total, setTotal] = useState<number | string>(status.time_limit_minutes ?? '');
-  const [unit, setUnit] = useState(status.unit);
   const [typed, setTyped] = useState<number | string | null>(null);
   const minutes = typed ?? timer?.minutes ?? '';
   const counting = timer?.state === 'running' || timer?.state === 'paused';
-  // A result exists, so what a score counts is fixed.
-  const scored = status.leaderboard.some((r) => r.wins + (r.losses ?? 0) > 0);
 
   const save = useAdminMutation({
     request: async () => {
@@ -34,7 +31,6 @@ export function LadderSettings({ tid, status }: { tid: string; status: PozoStatu
         changes.shuffle_every = Number(every);
       const limit = total === '' ? null : Number(total);
       if (limit !== status.time_limit_minutes) changes.time_limit_minutes = limit;
-      if (unit !== status.unit) changes.unit = unit;
       if (Object.keys(changes).length)
         await write(`/tournaments/${tid}/pozo/settings`, changes, 'PATCH');
       if (timer && typed !== null && !counting) {
@@ -97,23 +93,6 @@ export function LadderSettings({ tid, status }: { tid: string; status: PozoStatu
             value={total}
             onChange={setTotal}
           />
-          <Input.Wrapper
-            label={tx('Score in')}
-            description={scored ? tx('Fixed after the first score.') : undefined}
-          >
-            <SegmentedControl
-              fullWidth
-              mt={4}
-              disabled={scored}
-              aria-label={tx('Score in')}
-              value={unit}
-              onChange={(value) => setUnit(value === 'points' ? 'points' : 'games')}
-              data={[
-                { value: 'games', label: tx('Games') },
-                { value: 'points', label: tx('Points') },
-              ]}
-            />
-          </Input.Wrapper>
           {timer && (
             <NumberInput
               label={tx('Minutes per match')}

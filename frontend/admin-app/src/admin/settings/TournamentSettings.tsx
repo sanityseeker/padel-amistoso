@@ -229,7 +229,14 @@ export function TournamentSettings({
                     />
                   </Section>
                 )}
-                <ScoringSection tid={id} prefix={prefix} settings={settings} />
+                <ScoringSection
+                  tid={id}
+                  prefix={prefix}
+                  settings={settings}
+                  ladderUnit={
+                    prefix === 'pozo' && status.phase === 'rounds' ? asPozo(status).unit : undefined
+                  }
+                />
               </Stack>
             </Tabs.Panel>
             <Tabs.Panel flex={1} miw={0} value="tv">

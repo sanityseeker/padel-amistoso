@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from ...models import Court, Match, MatchStatus, Player, PozoPhase, reset_match_result
@@ -20,8 +21,9 @@ from ..errors import MatchClearBlocked
 from ..playoff import THIRD_PLACE_LABEL, SingleEliminationBracket
 from ..playoff_start import Externals, PlayoffBracket, PlayoffPlan, SeedInfo
 from ..rounds_playoffs import RoundsPlayoffMixin
-from .config import PozoConfig, PozoSettingsPatch, Unit
+from .config import FirstRound, PozoConfig, PozoSettingsPatch, Unit
 from .ladder import (
+    FirstDraw,
     LadderMatch,
     LadderRound,
     check_new_ladder,
@@ -56,13 +58,21 @@ class PozoTournament(RoundsPlayoffMixin):
         time_limit_minutes: Total time after which the end is offered.
         shuffle_every: Rounds a pair stays together (0 = always); forced to 0 in team mode.
         seed: Seed of every draw; random when not given.
+        first_round: How round 1 fills the courts: at random, or strongest on the top court.
+        starting_pairs: Ids of players who are partners in round 1; the others get a random
+            partner.  Later rounds treat them as any pair.  Not with ``team_mode``.
+        ratings: Strength by entry id, for ``first_round="rating"``.
 
     Raises:
-        ValueError: Too few entries for two courts, a repeated entry or a value out of range.
+        ValueError: Too few entries for two courts, a repeated entry, a value out of range
+            or starting pairs that do not fit the entries.
     """
 
     _phase_type = PozoPhase
     _rounds_name = "Pozo"
+
+    # Also the value of events saved before this existed.
+    first_draw: FirstDraw = FirstDraw()
 
     def __init__(
         self,
@@ -75,6 +85,9 @@ class PozoTournament(RoundsPlayoffMixin):
         time_limit_minutes: int | None = None,
         shuffle_every: int = 1,
         seed: int | None = None,
+        first_round: FirstRound = "random",
+        starting_pairs: Sequence[Sequence[str]] = (),
+        ratings: dict[str, float] | None = None,
     ):
         self.config = PozoConfig.checked(
             unit=unit,
@@ -85,6 +98,12 @@ class PozoTournament(RoundsPlayoffMixin):
         if len({p.id for p in players}) != len(players):
             raise ValueError("A player is listed twice")
         check_new_ladder(len(players), len(courts), team_mode)
+        self._check_starting_pairs(starting_pairs, {p.id for p in players}, team_mode)
+        self.first_draw = FirstDraw(
+            pairs=tuple(tuple(pair) for pair in starting_pairs),
+            by_rating=first_round == "rating",
+            ratings=ratings or {},
+        )
 
         self.players = list(players)
         self.courts = list(courts)
@@ -105,6 +124,18 @@ class PozoTournament(RoundsPlayoffMixin):
         self._player_map: dict[str, Player] = {p.id: p for p in players}
         self._removed_players: list[Player] = []
 
+    @staticmethod
+    def _check_starting_pairs(pairs: Sequence[Sequence[str]], ids: Collection[str], team_mode: bool) -> None:
+        if pairs and team_mode:
+            raise ValueError("Starting pairs need individual entry")
+        if any(len(pair) != 2 for pair in pairs):
+            raise ValueError("A starting pair needs two players")
+        paired = [pid for pair in pairs for pid in pair]
+        if len(set(paired)) != len(paired):
+            raise ValueError("A player can be in only one starting pair")
+        if not set(paired) <= set(ids):
+            raise ValueError("A starting pair has a player who is not in the event")
+
     # ------------------------------------------------------------------ #
     # Queries
     # ------------------------------------------------------------------ #
@@ -124,6 +155,10 @@ class PozoTournament(RoundsPlayoffMixin):
     @property
     def shuffle_every(self) -> int:
         return self.config.shuffle_every
+
+    @property
+    def first_round(self) -> FirstRound:
+        return "rating" if self.first_draw.by_rating else "random"
 
     @property
     def current_round(self) -> int:
@@ -459,6 +494,8 @@ class PozoTournament(RoundsPlayoffMixin):
     def update_settings(self, patch: PozoSettingsPatch) -> None:
         """Change settings; a new partner interval applies from the next draw.
 
+        A new ``unit`` counts for the whole event, also for the scores already entered.
+
         Raises:
             ValueError: A value out of range or not allowed now.
             RuntimeError: The rounds are over.
@@ -475,8 +512,6 @@ class PozoTournament(RoundsPlayoffMixin):
             raise ValueError("Rounds cannot be fewer than the rounds already drawn")
         if self.team_mode and config.shuffle_every:
             raise ValueError("Partners cannot change with fixed teams")
-        if config.unit != self.unit and any(m.score is not None or m.format_review for m in self.all_matches()):
-            raise ValueError("The scoring unit cannot change after the first score")
         self.config = config
 
     def update_courts(self, courts: list[Court]) -> None:
@@ -765,6 +800,7 @@ class PozoTournament(RoundsPlayoffMixin):
             team_mode=self.team_mode,
             shuffle_every=self.shuffle_every,
             seed=self.seed,
+            first=self.first_draw,
         )
         matches = [
             Match(

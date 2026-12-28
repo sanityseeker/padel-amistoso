@@ -600,7 +600,9 @@ A **Pozo** is one evening of short matches on a ladder of courts. The first cour
 
 #### Rules
 
-- Round 1 puts the entries on the courts at random. Ratings are not used.
+- Round 1 puts the entries on the courts at random. **First round → By rating** puts the strongest on the top court instead. A strength that you type counts first, then the rating of a linked player, then 1000. With individual entry, 1st and 4th then play 2nd and 3rd on each court. A fixed team counts with the strength of its members.
+- With individual entry, you can set **Starting pairs** for some or all players. They are partners in round 1, and the draw finds a partner for everyone else. Later rounds treat them as any other pair.
+- With starting pairs or a start by rating, round 1 shows the starting number of each team: numbers 1 and 2 play on the top court.
 - After each round the winners move one court up and the losers one court down. Winners on the top court and losers on the bottom court stay.
 - With individual entry, partners change on a schedule: the two teams that meet on a court exchange players. Fixed teams and 1 v 1 never change.
 - When not all entries fit, only entries due on the bottom court rest, and they come back there.
@@ -614,9 +616,11 @@ A **Pozo** is one evening of short matches on a ladder of courts. The first cour
 | Setting | Values | While the event runs |
 | --- | --- | --- |
 | Entry | Individual or fixed teams; in tennis also singles | No |
+| First round | Random or by rating | No |
+| Starting pairs | Pairs of players; individual entry only | No |
 | Rounds | 1 to 100, or rolling | Yes, not below the current round |
 | New partners every … rounds | 0 to 100 (0 = never); individual entry only | Yes, from the next draw |
-| Score in | Games or points | Only before the first score |
+| Score in | Games or points | Yes, in Settings, **Scoring**; also for the scores already entered (ratings are calculated again) |
 | Minutes per match | 1 to 180, or empty for no timer | Yes, in the timer panel |
 | Total time | 15 to 600 minutes, or empty | Yes |
 | Courts | Ordered list, top court first | Yes, from the next draw |

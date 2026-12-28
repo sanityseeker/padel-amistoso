@@ -672,6 +672,16 @@ class TestLobbyConversion:
         timer = client.get(f"/api/tournaments/{tid}/round-timer").json()
         assert (timer["state"], timer["minutes"]) == ("ready", 12)
 
+    def test_starting_pairs_and_strengths_of_a_lobby(self, client: TestClient) -> None:
+        rid, _ = _lobby(client, _SIGNED_UP)
+        pair = ["L03", "L08"]
+        r = _convert(client, rid, first_round="rating", starting_pairs=[pair],
+                     player_strengths=dict.fromkeys(pair, 1700))  # fmt: skip
+        assert r.status_code == 200, r.text
+        tid = r.json()["tournament_id"]
+        _draw(client, tid)
+        assert {p.name for p in _engine(tid).current_round_matches()[0].team1} == set(pair)
+
     def test_reminders_switched_off_in_the_lobby_stay_off(self, client: TestClient) -> None:
         rid, _ = _lobby(client, _SIGNED_UP)
         r = client.patch(f"/api/registrations/{rid}/email-settings", json={"event_reminder": False}, headers=_owner())

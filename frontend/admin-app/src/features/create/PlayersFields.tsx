@@ -26,6 +26,8 @@ export interface SeedingState {
   mode: Seeding;
   onMode: (mode: Seeding) => void;
   ratings: Record<string, number>;
+  /** Pozo: the choice is how round 1 fills the courts, at random (`none`) or by rating (`elo`). */
+  firstRound?: boolean;
 }
 
 export interface PlayerMeta {
@@ -204,30 +206,39 @@ export function PlayerDetails({
     <Stack gap="sm">
       {seeding && (
         <Input.Wrapper
-          label={tx('Seeding')}
+          label={seeding.firstRound ? tx('First round') : tx('Seeding')}
           description={
-            seeding.mode === 'elo'
-              ? tx(
-                  'Linked players start from their club or community rating. Edit a value to override it. Everyone else starts at 1000.',
-                )
-              : seeding.mode === 'manual'
+            seeding.firstRound && seeding.mode === 'none'
+              ? undefined
+              : seeding.mode === 'elo'
                 ? tx(
-                    'Only the strengths you enter count, on the rating scale. Blank players start at 1000.',
+                    'Linked players start from their club or community rating. Edit a value to override it. Everyone else starts at 1000.',
                   )
-                : tx('No seeding: ratings and strengths are ignored.')
+                : seeding.mode === 'manual'
+                  ? tx(
+                      'Only the strengths you enter count, on the rating scale. Blank players start at 1000.',
+                    )
+                  : tx('No seeding: ratings and strengths are ignored.')
           }
         >
           <SegmentedControl
             mt={4}
             fullWidth
-            aria-label={tx('Seeding')}
+            aria-label={seeding.firstRound ? tx('First round') : tx('Seeding')}
             value={seeding.mode}
             onChange={(v) => seeding.onMode(v as Seeding)}
-            data={[
-              { value: 'elo', label: tx('By rating') },
-              { value: 'manual', label: tx('Manual') },
-              { value: 'none', label: tx('No seeding') },
-            ]}
+            data={
+              seeding.firstRound
+                ? [
+                    { value: 'none', label: tx('Random') },
+                    { value: 'elo', label: tx('By rating') },
+                  ]
+                : [
+                    { value: 'elo', label: tx('By rating') },
+                    { value: 'manual', label: tx('Manual') },
+                    { value: 'none', label: tx('No seeding') },
+                  ]
+            }
           />
         </Input.Wrapper>
       )}

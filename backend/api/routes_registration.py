@@ -1697,13 +1697,17 @@ async def register_player(rid: str, req: RegistrantIn, request: Request) -> dict
 # ────────────────────────────────────────────────────────────────────────────
 
 
-def _lobby_pozo(req: ConvertRegistrationRequest, player_entries: list[tuple[str, str]]) -> PozoTournament:
+def _lobby_pozo(
+    req: ConvertRegistrationRequest, player_entries: list[tuple[str, str]], strengths: dict[str, float] | None
+) -> PozoTournament:
     """The Pozo of a lobby conversion, from ``(name, player_id)`` pairs.  No round is drawn.
 
     Fixed teams become one entry each; logins stay per person, linked to the team by the roster.
+    *strengths* (by player id) count when the first round is by rating.
     Raises ``HTTPException(400)`` for too few entries or courts and for invalid settings.
     """
     players = [Player(name=name, id=pid) for name, pid in player_entries]
+    ratings = dict(strengths or {})
     team_roster: dict[str, list[str]] = {}
     team_member_names: dict[str, list[str]] = {}
     if req.teams and req.team_mode:
@@ -1715,6 +1719,7 @@ def _lobby_pozo(req: ConvertRegistrationRequest, player_entries: list[tuple[str,
             players.append(Player(name=label or " & ".join(member_names), id=team_pid))
             team_roster[team_pid] = [ids[n] for n in member_names if n in ids]
             team_member_names[team_pid] = list(member_names)
+            ratings[team_pid] = team_strength(ratings, team_roster[team_pid])
 
     # The engine names the courts for this too; the organizer of a lobby needs to hear about the players.
     if len(req.court_names) >= 2 and len(players) < 2 * per_court(req.team_mode):
@@ -1723,7 +1728,7 @@ def _lobby_pozo(req: ConvertRegistrationRequest, player_entries: list[tuple[str,
         raise HTTPException(400, f"A Pozo needs at least {few}.")
 
     options = PozoOptions.model_validate(req.model_dump(include=set(PozoOptions.model_fields)))
-    t = build_pozo_engine(options, players, [Court(name=n) for n in req.court_names])
+    t = build_pozo_engine(options, players, [Court(name=n) for n in req.court_names], ratings)
     t.team_roster = team_roster
     t.team_member_names = team_member_names
     return t
@@ -1863,7 +1868,9 @@ async def convert_registration(
         )
 
         # A Pozo is built first: too few players or courts is refused before an id is taken.
-        pozo = _lobby_pozo(req, player_entries) if req.tournament_type == TournamentType.POZO else None
+        pozo = (
+            _lobby_pozo(req, player_entries, initial_strength) if req.tournament_type == TournamentType.POZO else None
+        )
 
         tid = await allocate_tournament_id()
 

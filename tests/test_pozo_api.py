@@ -179,12 +179,40 @@ class TestCreate:
             {"num_rounds": 101},
             {"time_limit_minutes": 5},
             {"shuffle_every": -1},
+            {"starting_pairs": [[_NAMES[0], "Nobody"]]},
         ],
     )
     def test_refused_settings_store_nothing(self, client: TestClient, body: dict) -> None:
         r = client.post("/api/tournaments/pozo", json={**_BODY, **body}, headers=_headers("alice"))
         assert r.status_code == 400, r.text
         assert state_mod._tournaments == {}
+
+    def test_starting_pairs_and_ratings_decide_round_one(self, client: TestClient) -> None:
+        names = _NAMES[:8]
+        ev = _create(
+            client,
+            player_names=names,
+            first_round="rating",
+            starting_pairs=[[names[0], names[7]]],
+            player_strengths={names[0]: 1900, names[7]: 1800},
+        )
+        status = _status(client, ev)
+        assert (status["first_round"], status["starting_pairs"]) == ("rating", 1)
+        assert set(_next_round(client, ev)[0]["team1"]) == {names[0], names[7]}
+
+    def test_fixed_teams_start_by_the_strength_of_their_members(self, client: TestClient) -> None:
+        teams = [_NAMES[i : i + 2] for i in range(0, 8, 2)]
+        strengths = {name: 1000 + 100 * i for i, team in enumerate(teams) for name in team}
+        ev = _create(
+            client,
+            player_names=_NAMES[:8],
+            team_mode=True,
+            teams=teams,
+            first_round="rating",
+            player_strengths=strengths,
+        )
+        top = _next_round(client, ev)[0]
+        assert [top["team1"], top["team2"]] == [[" & ".join(teams[3])], [" & ".join(teams[2])]]
 
     def test_needs_an_account(self, client: TestClient) -> None:
         assert client.post("/api/tournaments/pozo", json=_BODY).status_code == 401
@@ -486,13 +514,23 @@ class TestSettings:
         ev = _create(client)
         assert client.patch(ev.url("/pozo/settings"), json={"seed": 1}, headers=ev.owner).status_code == 422
 
-    def test_the_unit_moves_the_play_off_input_until_the_first_score(self, client: TestClient) -> None:
+    def test_the_unit_moves_the_play_off_input_and_changes_the_ratings(self, client: TestClient) -> None:
         ev = _create(client)
         assert client.patch(ev.url("/pozo/settings"), json={"unit": "points"}, headers=ev.owner).status_code == 200
         assert client.get(ev.url("/tv-settings")).json()["score_mode"]["pozo-playoff"] == "points"
         _play_round(client, ev)
+        first = _engine(ev).rounds[0][0].team1[0].id
+
+        def gain() -> float:
+            board = _status(client, ev)["leaderboard"]
+            return abs(next(row["elo"] for row in board if row["player_id"] == first) - 1000)
+
+        in_points = gain()
         r = client.patch(ev.url("/pozo/settings"), json={"unit": "games"}, headers=ev.owner)
-        assert r.status_code == 400
+        assert r.status_code == 200
+        assert client.get(ev.url("/tv-settings")).json()["score_mode"]["pozo-playoff"] == "sets"
+        # The same score weighs more in games: the ratings are calculated again.
+        assert gain() > in_points > 0
 
 
 # ── Scores ───────────────────────────────────────────────────────────────────

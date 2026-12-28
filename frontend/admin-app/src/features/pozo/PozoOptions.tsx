@@ -18,6 +18,8 @@ export interface PozoSettings {
   rounds: number | string;
   rolling: boolean;
   shuffleEvery: number | string;
+  /** How round 1 fills the courts; by rating the strongest start on the top court. */
+  firstRound: 'random' | 'rating';
   unit: 'games' | 'points';
   /** Per match; empty = no timer. */
   minutes: number | string;
@@ -29,6 +31,7 @@ export const POZO_DEFAULTS: PozoSettings = {
   rounds: 8,
   rolling: false,
   shuffleEvery: 1,
+  firstRound: 'random',
   unit: 'games',
   minutes: 15,
   totalMinutes: '',

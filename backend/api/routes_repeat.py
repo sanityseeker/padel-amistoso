@@ -180,6 +180,7 @@ def get_repeat_settings(tid: str, user: User = Depends(get_current_user)) -> Rep
             num_rounds=t.num_rounds,
             unit=t.unit,
             shuffle_every=t.shuffle_every,
+            first_round=t.first_round,
             has_team_roster=bool(t.team_roster),
             time_limit_minutes=t.time_limit_minutes,
             round_timer_minutes=timer.minutes if timer else None,

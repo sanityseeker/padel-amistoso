@@ -54,7 +54,10 @@ for (const [device, viewport] of [
     await expect(summary(page)).toContainText('8 play, 0 rest each round');
     await expect(summary(page)).toContainText('about 2 h 40 min');
     await expect(page.getByText('The first court is the top court.')).toBeVisible();
-    // The strength of a player has no use: the first round is drawn at random.
+    // The first round is random unless asked otherwise, so there are no strengths.
+    await expect(
+      page.getByRole('radiogroup', { name: 'First round' }).getByRole('radio', { name: 'Random' }),
+    ).toBeChecked();
     await expect(page.getByRole('radiogroup', { name: 'Seeding' })).toHaveCount(0);
     await expect(page.getByRole('switch', { name: 'Assign courts' })).toHaveCount(0);
     expect(await fitsWidth(page)).toBe(true);
@@ -74,6 +77,8 @@ for (const [device, viewport] of [
     });
     expect(body.player_names).toHaveLength(8);
     expect(body).not.toHaveProperty('seeding');
+    expect(body.first_round).toBe('random');
+    expect(body.starting_pairs).toBeUndefined();
     expect(body.teams).toBeUndefined();
 
     const status = await (await request.get(`/api/tournaments/${id}/pozo/status`)).json();
@@ -151,6 +156,46 @@ test('pozo: the partner interval says in which rounds pairs change', async ({ pa
     round_timer_minutes: null,
     time_limit_minutes: 120,
   });
+});
+
+test('pozo: starting pairs and a first round by rating', async ({ page, request }) => {
+  await page.setViewportSize(PHONE);
+  await pozoForm(page);
+  const pick = async (label: string, name: string) => {
+    await page.getByRole('combobox', { name: label }).click();
+    await page.getByRole('option', { name, exact: true }).click();
+  };
+  await page.getByRole('button', { name: 'Add pair', exact: true }).click();
+  await pick('Pair 1, player 1', 'P7');
+  // Half a pair is refused before anything is sent.
+  await create(page);
+  await expect(page.getByRole('alert')).toContainText('A starting pair needs two players');
+  await pick('Pair 1, player 2', 'P8');
+  await page
+    .getByRole('radiogroup', { name: 'First round' })
+    .getByText('By rating', { exact: true })
+    .click();
+  await page.getByRole('button', { name: /starting strength/ }).click();
+  for (const name of ['P7', 'P8'])
+    await page.getByLabel(`Starting strength for ${name}`).fill('1800');
+  expect(await fitsWidth(page)).toBe(true);
+  const { body, id } = await submit(page);
+  expect(body).toMatchObject({
+    team_mode: false,
+    first_round: 'rating',
+    starting_pairs: [['P7', 'P8']],
+    player_strengths: { P7: 1800, P8: 1800 },
+  });
+  const drawn = await request.post(`/api/tournaments/${id}/pozo/next-round`, {
+    headers: await adminHeaders(request),
+    data: { expected_round: 0 },
+  });
+  expect(drawn.ok(), await drawn.text()).toBeTruthy();
+  await page.reload();
+  const first = page.getByTestId('court-team-1').first();
+  await expect(first).toContainText('P7');
+  await expect(first).toContainText('P8');
+  await expect(first.getByTestId('start-number')).toContainText('#1');
 });
 
 test('pozo: an interval of 10 is sent as it is', async ({ page }) => {
@@ -481,7 +526,7 @@ for (const [sport, chosen] of [
       await expect(interval(page)).toHaveCount(0);
       await expect(summary(page)).toContainText('8 play, 2 rest each round');
     }
-    // The first round is drawn at random: a strength would do nothing.
+    // The first round is random until asked otherwise: a strength would do nothing.
     await expect(page.getByText(/strength/i)).toHaveCount(0);
     expect(await fitsWidth(page)).toBe(true);
     await page.getByRole('button', { name: 'Convert to tournament', exact: true }).click();

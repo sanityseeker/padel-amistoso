@@ -32,7 +32,7 @@ from ..models import (
 from ..tournaments.playoff import DoubleEliminationBracket, EspejoParallelBracket, bracket_matches
 from ..tournaments.pozo import PozoSettingsPatch, PozoTournament
 from ..viz import SchemaTheme, render_playoff_schema
-from .club_elo import elo_scope, get_tournament_display_elos
+from .club_elo import elo_scope, get_tournament_display_elos, resolve_initial_strengths, team_strength
 from .elo_integration import elo_after_score, elo_finish_tournament, elo_init_tournament, elo_recalculate_tournament
 from .elo_store import has_match_elo_log
 from .event_time import EventDetails, apply_event_patch
@@ -110,13 +110,16 @@ _create_rate_limiter = BoundedRateLimiter(
 # ── Creation (shared with every other way to make a Pozo) ────────────────────
 
 
-def build_pozo_engine(options: PozoOptions, players: list[Player], courts: list[Court]) -> PozoTournament:
+def build_pozo_engine(
+    options: PozoOptions, players: list[Player], courts: list[Court], ratings: dict[str, float] | None = None
+) -> PozoTournament:
     """Build the engine from *players*, one per entry.  No round is drawn.
 
     For fixed teams the caller passes composite players and then fills
-    ``team_roster`` and ``team_member_names``.  Raises ``HTTPException(400)`` on
-    invalid settings.
+    ``team_roster`` and ``team_member_names``.  *ratings* (by entry id) count when the
+    first round is by rating.  Raises ``HTTPException(400)`` on invalid settings.
     """
+    ids = {p.name: p.id for p in players}
     try:
         return PozoTournament(
             players,
@@ -126,6 +129,10 @@ def build_pozo_engine(options: PozoOptions, players: list[Player], courts: list[
             num_rounds=options.num_rounds,
             time_limit_minutes=options.time_limit_minutes,
             shuffle_every=options.shuffle_every,
+            first_round=options.first_round,
+            # An unknown name stays as it is, and the engine refuses it.
+            starting_pairs=[[ids.get(name, name) for name in pair] for pair in options.starting_pairs],
+            ratings=ratings if options.first_round == "rating" else None,
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
@@ -167,6 +174,20 @@ async def create_pozo(req: CreatePozoRequest, request: Request, user=Depends(get
     individuals = [Player(name=n) for n in req.player_names]
     courts = [Court(name=n) for n in req.court_names]
 
+    ratings: dict[str, float] = {}
+    if req.first_round == "rating":
+        ratings = (
+            resolve_initial_strengths(
+                [p.id for p in individuals],
+                {p.id: req.player_strengths[p.name] for p in individuals if p.name in req.player_strengths},
+                {p.id: req.player_profile_ids[p.name] for p in individuals if p.name in req.player_profile_ids},
+                req.sport.value,
+                req.community_id,
+                req.club_id,
+            )
+            or {}
+        )
+
     players = individuals
     team_roster: dict[str, list[str]] = {}
     team_member_names: dict[str, list[str]] = {}
@@ -179,8 +200,9 @@ async def create_pozo(req: CreatePozoRequest, request: Request, user=Depends(get
             players.append(Player(name=label.strip() or " & ".join(member_names), id=team_pid))
             team_roster[team_pid] = [name_to_id[n] for n in member_names if n in name_to_id]
             team_member_names[team_pid] = list(member_names)
+            ratings[team_pid] = team_strength(ratings, team_roster[team_pid])
 
-    t = build_pozo_engine(req, players, courts)
+    t = build_pozo_engine(req, players, courts, ratings)
     t.team_roster = team_roster
     t.team_member_names = team_member_names
 
@@ -280,6 +302,8 @@ async def pozo_status(tid: str, user: User | None = Depends(get_current_user_opt
         "unit": t.unit,
         "team_mode": t.team_mode,
         "shuffle_every": t.shuffle_every,
+        "first_round": t.first_round,
+        "starting_pairs": len(t.first_draw.pairs),
         "round_shuffled": info.shuffled,
         "next_round_shuffled": info.next_round_shuffled,
         "next_shuffle_round": t.upcoming_shuffle_round(),
@@ -503,7 +527,10 @@ async def pozo_walkover(tid: str, mid: str, req: PozoWalkoverRequest, user=Depen
 
 @router.patch("/{tid}/pozo/settings")
 async def pozo_update_settings(tid: str, req: PozoSettingsPatch, user=Depends(get_current_user)) -> dict:
-    """Change the fields that are sent; ``time_limit_minutes: null`` removes the limit."""
+    """Change the fields that are sent; ``time_limit_minutes: null`` removes the limit.
+
+    A new ``unit`` changes the rating weight of the scores already entered.
+    """
     _require_editor_access(tid, user)
     async with get_tournament_lock(tid):
         data, t = _get_pozo(tid)
@@ -518,6 +545,8 @@ async def pozo_update_settings(tid: str, req: PozoSettingsPatch, user=Depends(ge
         if t.unit != old_unit and modes.get(_PLAYOFF_STAGE) == _default_playoff_mode(old_unit):
             data["tv_settings"] = {**tv, "score_mode": {**modes, _PLAYOFF_STAGE: _default_playoff_mode(t.unit)}}
         await save_tournament(tid)
+        if t.unit != old_unit and _rated_among(tid, data, t.all_matches()):
+            elo_recalculate_tournament(tid)
     return t.config.model_dump()
 
 

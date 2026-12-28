@@ -16,6 +16,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from ..elo import DEFAULT_RATING, team_rating
+
 Team = tuple[str, ...]
 
 
@@ -37,6 +39,16 @@ class LadderRound(BaseModel):
     courts: tuple[LadderMatch, ...]
     rests: tuple[str, ...] = ()
     shuffled: bool = False
+
+
+class FirstDraw(BaseModel):
+    """What round 1 takes into account.  Later rounds only follow results."""
+
+    model_config = ConfigDict(frozen=True)
+
+    pairs: tuple[Team, ...] = ()  # partners chosen before the start; individual entry only
+    by_rating: bool = False
+    ratings: dict[str, float] = {}  # by entry; one without a rating counts as DEFAULT_RATING
 
 
 class Placement(BaseModel):
@@ -167,6 +179,7 @@ def draw_round(
     team_mode: bool,
     shuffle_every: int,
     seed: int,
+    first: FirstDraw = FirstDraw(),
 ) -> LadderRound:
     """Draw the round after ``rounds``.
 
@@ -177,6 +190,7 @@ def draw_round(
         team_mode: Entries are fixed teams or 1 v 1 players.
         shuffle_every: Rounds a pair stays together (0 = always).  Ignored in team mode.
         seed: Seed of the event.
+        first: Pairs and ratings for round 1.
 
     Returns:
         The new round, without results.
@@ -193,7 +207,7 @@ def draw_round(
         raise ValueError("Not enough players for a match.")
     rng = random.Random(f"{seed}:{len(rounds) + 1}")
     if not rounds:
-        return _first_round(entries, n, size, rng)
+        return _first_round(entries, n, size, rng, first)
 
     previous = rounds[-1]
     arrivals = _move(previous, set(entries))
@@ -289,16 +303,42 @@ def _pair(a: str, b: str) -> Team:
     return (a, b) if a < b else (b, a)
 
 
-def _first_round(entries: list[str], n: int, size: int, rng: random.Random) -> LadderRound:
-    """A random draw, filled from the top court; no ratings."""
+def _first_round(entries: list[str], n: int, size: int, rng: random.Random, first: FirstDraw) -> LadderRound:
+    """Two teams per court, filled from the top court; the teams that are left rest.
+
+    Teams are in random order, or strongest first.  By rating, players without a partner are
+    grouped in fours (1st with 4th, 2nd with 3rd), so that a court is even.
+    """
+
+    def rating(team: Team) -> float:
+        return team_rating([first.ratings.get(entry, DEFAULT_RATING) for entry in team])
+
     order = list(entries)
     rng.shuffle(order)
-    half = size // 2
-    courts = tuple(
-        LadderMatch(team1=tuple(order[i : i + half]), team2=tuple(order[i + half : i + size]))
-        for i in range(0, n * size, size)
-    )
-    return LadderRound(courts=courts, rests=tuple(order[n * size :]))
+    if first.by_rating:
+        order.sort(key=lambda entry: -rating((entry,)))  # stable: equal ratings stay in random order
+
+    if size == 2:
+        teams: list[Team] = [(entry,) for entry in order]
+        odd: list[str] = []
+    else:
+        active = set(entries)
+        # A pair that lost a player before the draw is no pair any more.
+        chosen = [pair for pair in first.pairs if active.issuperset(pair)]
+        paired = {entry for pair in chosen for entry in pair}
+        singles = [entry for entry in order if entry not in paired]
+        odd = [singles.pop()] if len(singles) % 2 else []
+        if first.by_rating:
+            for i in range(0, len(singles) - 3, 4):
+                singles[i + 1], singles[i + 3] = singles[i + 3], singles[i + 1]
+        teams = [*chosen, *((singles[i], singles[i + 1]) for i in range(0, len(singles), 2))]
+        if chosen:
+            rng.shuffle(teams)
+    if first.by_rating:
+        teams.sort(key=lambda team: -rating(team))
+
+    courts = tuple(LadderMatch(team1=teams[2 * k], team2=teams[2 * k + 1]) for k in range(n))
+    return LadderRound(courts=courts, rests=(*(entry for team in teams[2 * n :] for entry in team), *odd))
 
 
 def _move(previous: LadderRound, active: Collection[str]) -> list[list[_Arrival]]:

@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 Unit = Literal["games", "points"]
+FirstRound = Literal["random", "rating"]
 
 MAX_ROUNDS = 100
 MIN_TIME_LIMIT = 15

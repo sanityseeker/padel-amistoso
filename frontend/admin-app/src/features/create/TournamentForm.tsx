@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Accordion,
+  Box,
   Button,
   Fieldset,
   Group,
@@ -70,6 +71,7 @@ import {
 import { PlayoffPreview } from './PlayoffPreview';
 import { nameFor, nextWeek } from './repeat';
 import { ScopeFields } from './ScopeFields';
+import { StartingPairs } from './StartingPairs';
 import { TeamBuilder } from './TeamBuilder';
 import {
   syncTeams,
@@ -145,6 +147,7 @@ export interface RepeatSettings extends MexicanoServerOptions {
   type: string;
   unit: PozoSettings['unit'];
   shuffle_every: number;
+  first_round: PozoSettings['firstRound'];
   time_limit_minutes: number | null;
   round_timer_minutes: number | null;
 }
@@ -167,6 +170,7 @@ const pozoSettings = (s?: RepeatSettings): PozoSettings =>
         rolling: s.num_rounds === 0,
         // Fixed sides store 0; the field keeps its default in case the entry mode is changed.
         shuffleEvery: s.team_mode ? POZO_DEFAULTS.shuffleEvery : s.shuffle_every,
+        firstRound: s.first_round,
         unit: s.unit,
         minutes: s.round_timer_minutes ?? '',
         totalMinutes: s.time_limit_minutes ?? '',
@@ -255,7 +259,10 @@ export function TournamentForm({
     old?.league_config ?? LEAGUE_DEFAULTS,
   );
   const [pozo, setPozo] = useState(() => pozoSettings(old));
+  const [startPairs, setStartPairs] = useState<Team[]>([]);
   const isPozo = kind === 'pozo';
+  // A Pozo has its own choice: its first round is random unless asked otherwise.
+  const seedMode: Seeding = !isPozo ? seedingMode : pozo.firstRound === 'rating' ? 'elo' : 'none';
   // A league has no courts at all; the courts of a Pozo are its ladder.
   const useCourts = isPozo || (assignCourts && !league);
   const [groups, setGroups] = useState<number | string>(old?.num_groups ?? 2);
@@ -339,6 +346,14 @@ export function TournamentForm({
       ? uniquePlayers(teams)
       : typed;
   const builtTeams = filledTeams(teams);
+  // Fixed sides have no partners to choose. A player who left the list leaves the pair too.
+  const choosesPairs = isPozo && !rules.teamMode;
+  const pairPool = unique(people);
+  const shownPairs = startPairs.map((pair) => ({
+    ...pair,
+    members: pair.members.map((m) => (pairPool.includes(m) ? m : '')),
+  }));
+  const chosenPairs = choosesPairs ? filledTeams(shownPairs).map(teamMembers) : [];
   const entries = rules.builder ? builtTeams.map(teamLabel) : people;
   const courtNames = lines(courts);
   const groupCount = Math.max(1, Number(groups) || 1);
@@ -366,24 +381,27 @@ export function TournamentForm({
         club_id: scopeClub,
         profile_ids: linkedProfiles,
       }),
-    enabled: !isPozo && seedingMode === 'elo' && linkedProfiles.length > 0,
+    enabled: seedMode === 'elo' && linkedProfiles.length > 0,
     placeholderData: (previous) => previous,
     staleTime: 60_000,
   });
   const ratingsByName: Record<string, number> = {};
-  if (seedingMode === 'elo')
+  if (seedMode === 'elo')
     for (const n of people) {
       const r = startingRatings.data?.ratings[profileOf(n) ?? ''];
       if (r !== undefined) ratingsByName[n] = Math.round(r);
     }
   const seeding: SeedingState = {
-    mode: seedingMode,
-    onMode: setSeedingMode,
+    mode: seedMode,
+    onMode: isPozo
+      ? (mode) => setPozo((p) => ({ ...p, firstRound: mode === 'none' ? 'random' : 'rating' }))
+      : setSeedingMode,
     ratings: ratingsByName,
+    firstRound: isPozo,
   };
   // A typed strength wins; with ELO seeding a linked player falls back to their rating.
   const strengths = (() => {
-    if (seedingMode === 'none') return null;
+    if (seedMode === 'none') return null;
     const out: Record<string, number> = {};
     for (const n of people) {
       const v = meta[n]?.strength ?? ratingsByName[n];
@@ -430,6 +448,8 @@ export function TournamentForm({
     request: async () => {
       if (pozoCourtsShort) throw new Error(pozoCourtsShort);
       if (pozoEntriesShort) throw new Error(pozoEntriesShort);
+      if (chosenPairs.some((pair) => pair.length !== 2))
+        throw new Error('A starting pair needs two players');
       if (entries.length < (kind === 'mexicano' ? minPlayers : 2))
         throw new Error(
           kind === 'mexicano' && !rules.teamMode
@@ -469,6 +489,8 @@ export function TournamentForm({
             num_rounds: pozo.rolling ? 0 : Number(pozo.rounds),
             // Fixed teams and 1 v 1 have no partners to change.
             shuffle_every: rules.teamMode ? 0 : Number(pozo.shuffleEvery),
+            first_round: pozo.firstRound,
+            starting_pairs: chosenPairs.length ? chosenPairs : undefined,
             unit: pozo.unit,
             round_timer_minutes: pozo.minutes === '' ? null : Number(pozo.minutes),
             time_limit_minutes: pozo.totalMinutes === '' ? null : Number(pozo.totalMinutes),
@@ -507,14 +529,9 @@ export function TournamentForm({
         court_names: useCourts ? courtNames : [],
         public: isPublic,
         team_mode: rules.teamMode,
-        // A Pozo draws its first round at random and always uses its courts.
-        ...(isPozo
-          ? {}
-          : {
-              assign_courts: useCourts,
-              seeding: seedingMode,
-              player_strengths: strengths ?? undefined,
-            }),
+        player_strengths: strengths ?? undefined,
+        // A Pozo always uses its courts, and says how it starts in `first_round`.
+        ...(isPozo ? {} : { assign_courts: useCourts, seeding: seedMode }),
         ...eventDetailsBody(details),
         ...teamBody,
         ...specific,
@@ -786,16 +803,13 @@ export function TournamentForm({
                     pairs={pairs}
                   />
                 )}
-                {/* A Pozo draws its first round at random: no strengths. */}
-                {!isPozo && (
-                  <PlayerDetails
-                    names={people}
-                    meta={meta}
-                    onMeta={setMeta}
-                    seeding={seeding}
-                    strengthOnly
-                  />
-                )}
+                <PlayerDetails
+                  names={people}
+                  meta={meta}
+                  onMeta={setMeta}
+                  seeding={seeding}
+                  strengthOnly
+                />
               </Stack>
             ) : (
               <PlayersFields
@@ -813,7 +827,7 @@ export function TournamentForm({
                 count={entries.length}
                 sport={sport}
                 clubId={club}
-                seeding={isPozo ? undefined : seeding}
+                seeding={seeding}
                 hint={
                   rules.teamMode
                     ? tx('One name per line. Each line plays as one side.')
@@ -822,6 +836,16 @@ export function TournamentForm({
                       )
                 }
               />
+            )}
+            {choosesPairs && pairPool.length > 1 && (
+              <Box mt="md">
+                <StartingPairs
+                  pairs={shownPairs}
+                  onChange={setStartPairs}
+                  pool={pairPool}
+                  signedUp={pairs}
+                />
+              </Box>
             )}
             {entries.length > 0 && pozoEntriesShort && (
               <Text size="sm" c="red" mt="xs" role="status">

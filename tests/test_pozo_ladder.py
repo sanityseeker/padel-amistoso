@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from backend.tournaments.pozo.ladder import (
+    FirstDraw,
     LadderMatch,
     LadderRound,
     PartnerHistory,
@@ -493,3 +494,72 @@ for _ in range(6):
         for hash_seed in ("1", "2", "3")
     }
     assert len(outputs) == 1
+
+
+# ── Round 1 by pairs and ratings ────────────────────────────────────────────
+
+_TWELVE = [f"p{n:02}" for n in range(1, 13)]
+_BY_RATING = {p: 2000.0 - 50 * n for n, p in enumerate(_TWELVE)}  # p01 is the strongest
+
+
+def _first(entries: list[str], courts: int, seed: int = 1, team_mode: bool = False, **first) -> LadderRound:
+    return draw_round([], entries, courts, team_mode=team_mode, shuffle_every=1, seed=seed, first=FirstDraw(**first))
+
+
+@pytest.mark.parametrize("by_rating", [False, True])
+@pytest.mark.parametrize("entries", [8, 9, 10, 11, 12, 15])
+def test_starting_pairs_stay_together_in_round_one(entries: int, by_rating: bool) -> None:
+    names = [f"p{n:02}" for n in range(entries)]
+    pairs = (("p00", "p05"), ("p03", "p01"))
+    for seed in range(30):
+        drawn = _first(names, 3, seed, pairs=pairs, by_rating=by_rating)
+        assert sorted(_playing(drawn) + list(drawn.rests)) == names
+        for pair in pairs:
+            resting = set(pair) <= set(drawn.rests)
+            assert resting or frozenset(pair) in _teams(drawn)
+
+
+def test_starting_pairs_get_random_courts_and_part_on_a_shuffle() -> None:
+    pairs = (("p01", "p02"), ("p03", "p04"))
+    tops = set()
+    for seed in range(30):
+        drawn = _first(_TWELVE, 3, seed, pairs=pairs)
+        tops.add(_position(drawn)["p01"])
+        second = draw_round(
+            [_results(drawn, random.Random(seed))], _TWELVE, 3, team_mode=False, shuffle_every=1, seed=seed
+        )
+        assert second.shuffled
+        assert not {frozenset(p) for p in pairs} & set(_teams(second))
+    assert tops == {0, 1, 2}
+
+
+def test_a_pair_that_lost_a_player_before_the_draw_is_ignored() -> None:
+    drawn = _first(_TWELVE[1:], 2, pairs=(("p01", "p02"),))
+    assert sorted(_playing(drawn) + list(drawn.rests)) == _TWELVE[1:]
+
+
+def test_by_rating_the_strongest_start_on_top_in_even_matches() -> None:
+    drawn = _first(_TWELVE, 2, by_rating=True, ratings=_BY_RATING)
+    courts = [{frozenset(m.team1), frozenset(m.team2)} for m in drawn.courts]
+    assert courts == [
+        {frozenset(("p01", "p04")), frozenset(("p02", "p03"))},
+        {frozenset(("p05", "p08")), frozenset(("p06", "p07"))},
+    ]
+    assert set(drawn.rests) == set(_TWELVE[8:])
+
+
+def test_by_rating_orders_pairs_by_their_strength() -> None:
+    # 0.4 x stronger + 0.6 x weaker: a strong player with the weakest partner starts lower.
+    drawn = _first(_TWELVE, 3, by_rating=True, ratings=_BY_RATING, pairs=(("p01", "p12"),))
+    assert _teams(drawn)[0] == frozenset(("p03", "p04"))
+    assert _position(drawn)["p01"] > 0
+
+
+def test_by_rating_with_fixed_sides() -> None:
+    drawn = _first(_TWELVE[:5], 2, team_mode=True, by_rating=True, ratings=_BY_RATING)
+    assert _on(drawn) == [["p01", "p02"], ["p03", "p04"]]
+    assert drawn.rests == ("p05",)
+
+
+def test_equal_ratings_leave_the_draw_to_chance() -> None:
+    assert len({tuple(_playing(_first(_TWELVE, 3, seed, by_rating=True))) for seed in range(20)}) > 1

@@ -385,7 +385,13 @@ export function ScoreEntry({
             ))}
           {mode === 'points' ? (
             <Stack gap="sm" className={classes.board}>
-              <SimpleGrid cols={surface === 'inline' ? 2 : 1} spacing="md">
+              {/* Side by side only where two digits still fit between the buttons: the card decides,
+                  not the window. */}
+              <SimpleGrid
+                type="container"
+                cols={surface === 'inline' ? { base: 1, '28rem': 2 } : 1}
+                spacing="md"
+              >
                 {([0, 1] as const).map((side) => (
                   <Stack key={side} gap={6}>
                     <Text fw={600} ta="center" className={classes.team}>

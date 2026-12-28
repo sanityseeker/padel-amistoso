@@ -357,14 +357,13 @@ def test_rounds_cannot_drop_below_the_drawn_ones_and_time_can_be_removed() -> No
     assert t.current_round == 11
 
 
-def test_unit_is_fixed_after_the_first_score_and_teams_keep_partners() -> None:
+def test_unit_can_change_after_a_score_and_teams_keep_partners() -> None:
     t = _event()
     t.generate_next_round()
     t.update_settings(PozoSettingsPatch(unit="points"))
     t.record_result(t.rounds[0][0].id, (16, 12))
-    with pytest.raises(ValueError, match="after the first score"):
-        t.update_settings(PozoSettingsPatch(unit="games"))
-    assert t.unit == "points"
+    t.update_settings(PozoSettingsPatch(unit="games"))
+    assert t.unit == "games"
     with pytest.raises(ValueError, match="fixed teams"):
         _fixed_teams().update_settings(PozoSettingsPatch(shuffle_every=2))
 
@@ -1019,3 +1018,39 @@ def test_only_a_single_knockout_with_one_winner_is_accepted(options: dict) -> No
     with pytest.raises(ValueError, match="single knockout"):
         _start(t, 2, **options)
     assert t.playoff_bracket is None
+
+
+# ── Start of round 1 ────────────────────────────────────────────────────────
+
+
+def test_an_event_saved_before_first_draw_existed_is_random() -> None:
+    t = _event()
+    del t.__dict__["first_draw"]
+    again = _reload(t)
+    assert again.first_round == "random"
+    assert len(again.generate_next_round()) == 3
+
+
+def test_undo_and_draw_keep_the_starting_pairs() -> None:
+    t = _reload(_event(starting_pairs=[["p00", "p07"]], first_round="rating", ratings={"p00": 1500.0}))
+    t.generate_next_round()
+    before = _courts(t)
+    t.undo_round()
+    t.generate_next_round()
+    assert _courts(t) == before
+    assert any({"p00", "p07"} == set(team) for court in before for team in court)
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"starting_pairs": [["p00"]]}, "needs two players"),
+        ({"starting_pairs": [["p00", "p01"], ["p01", "p02"]]}, "only one starting pair"),
+        ({"starting_pairs": [["p00", "p00"]]}, "only one starting pair"),
+        ({"starting_pairs": [["p00", "nobody"]]}, "not in the event"),
+        ({"starting_pairs": [["p00", "p01"]], "team_mode": True}, "individual entry"),
+    ],
+)
+def test_wrong_starting_pairs_are_refused(options: dict, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        _event(**options)

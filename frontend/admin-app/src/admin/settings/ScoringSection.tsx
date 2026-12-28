@@ -17,6 +17,7 @@ import { t as tx, useLocale } from '../../i18n';
 import type { TvSettings } from '../../types';
 import { FormActions, MutationError, Section } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
+import type { PozoStatus } from '../../features/pozo/model';
 import type { Ctx } from '../tournament/scoring';
 import type { TournamentPrefix } from '../tournament/query';
 
@@ -57,22 +58,48 @@ export function ScoringSection({
   tid,
   prefix,
   settings,
+  ladderUnit,
 }: {
   tid: string;
   prefix: TournamentPrefix;
   settings: TvSettings;
+  /** Pozo while the rounds run: what a ladder score counts. */
+  ladderUnit?: PozoStatus['unit'];
 }) {
   useLocale();
   const patch = useTvPatch(tid);
+  const ladder = useAdminMutation({
+    request: (unit: string) => write(`/tournaments/${tid}/pozo/settings`, { unit }, 'PATCH'),
+    invalidate: [['admin', 'tournament', tid]],
+    success: 'Settings saved',
+  });
   return (
     <Stack gap="md">
       <Section
         title={tx('How scores are entered')}
-        description={tx(
-          'Points or sets for each stage. Individual matches can still override this.',
-        )}
+        description={
+          ladderUnit
+            ? tx('A new choice for the rounds also applies to the scores already entered.')
+            : tx('Points or sets for each stage. Individual matches can still override this.')
+        }
       >
         <Stack gap="sm">
+          {ladderUnit && (
+            <Group justify="space-between" wrap="nowrap">
+              <Text size="sm">{tx('Rounds')}</Text>
+              <SegmentedControl
+                size="xs"
+                aria-label={tx('Rounds')}
+                value={ladder.isPending ? ladder.variables : ladderUnit}
+                disabled={ladder.isPending}
+                onChange={(unit) => ladder.mutate(unit)}
+                data={[
+                  { value: 'games', label: tx('Games') },
+                  { value: 'points', label: tx('Points') },
+                ]}
+              />
+            </Group>
+          )}
           {CONTEXTS[prefix].map(({ ctx, label }) => (
             <Group key={ctx} justify="space-between" wrap="nowrap">
               <Text size="sm">{tx(label)}</Text>
@@ -147,7 +174,7 @@ export function ScoringSection({
           />
         </Stack>
       </Section>
-      <MutationError error={patch.error} />
+      <MutationError error={ladder.error ?? patch.error} />
     </Stack>
   );
 }

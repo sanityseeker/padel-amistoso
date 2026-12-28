@@ -221,6 +221,7 @@ _CASES = [
             "court_names": ["South", "North"],
             "num_rounds": 0,
             "shuffle_every": 3,
+            "first_round": "rating",
             "unit": "points",
             "time_limit_minutes": 90,
             "round_timer_minutes": 11,

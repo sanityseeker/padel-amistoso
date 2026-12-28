@@ -743,3 +743,66 @@ test('the timer controls never cover each other, on a narrow panel or with large
     }
   }
 });
+
+test('the +/- buttons of the desktop score editor work and leave the score readable', async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  await page.setViewportSize(DESKTOP);
+  const { id, name } = await createPozo(request, 'Stepper ladder', {
+    player_names: Array.from({ length: 16 }, (_, i) => `Player ${i + 1}`),
+    court_names: ['Court 1', 'Court 2', 'Court 3', 'Court 4'],
+  });
+  await draw(request, id, 0);
+  await openTournament(page, id, name);
+  await court(page, 1)
+    .getByRole('button', { name: /^More scoring options/ })
+    .click();
+  const form = court(page, 1).getByTestId('score-sheet');
+  const fields = [form.getByTestId('score-1'), form.getByTestId('score-2')];
+  const plus = form.getByRole('button', { name: /^Increase/ });
+  const minus = form.getByRole('button', { name: /^Decrease/ });
+  // Two digits fit between the buttons, also in the narrow cards of a full row.
+  for (const width of [768, 900, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const field of fields)
+      await expect
+        .poll(() =>
+          field.evaluate((el) => {
+            const css = getComputedStyle(el);
+            return el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+          }),
+        )
+        .toBeGreaterThan(40);
+  }
+
+  for (let i = 0; i < 4; i++) await plus.nth(0).click();
+  await expect(fields[0]).toHaveValue('4');
+  await minus.nth(0).click();
+  await expect(fields[0]).toHaveValue('3');
+  await plus.nth(1).click();
+  await expect(fields[1]).toHaveValue('1');
+  await expect(fields[0]).toHaveValue('3');
+  await form.getByRole('button', { name: 'Save score', exact: true }).click();
+  await expect(court(page, 1).getByTestId('court-team-1')).toContainText('3');
+});
+
+test('the scoring tab changes what the rounds count, also after a score', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  const { id, name } = await createPozo(request, 'Unit');
+  await draw(request, id, 0);
+  await scoreAll(request, id);
+  await openTournament(page, id, name);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Tournament settings' });
+  await settings.getByRole('tab', { name: 'Scoring' }).click();
+  const rounds = settings.getByRole('radiogroup', { name: 'Rounds', exact: true });
+  await expect(rounds.getByRole('radio', { name: 'Games' })).toBeChecked();
+  await rounds.getByText('Points', { exact: true }).click();
+  await expect.poll(async () => (await status(request, id)).unit).toBe('points');
+  await expect(rounds.getByRole('radio', { name: 'Points' })).toBeChecked();
+});

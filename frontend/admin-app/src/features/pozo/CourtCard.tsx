@@ -46,6 +46,8 @@ export interface CourtCardProps {
   position: number;
   /** How each entry of the current round arrived; empty for an earlier round. */
   players: Record<string, PlayerRound>;
+  /** Round 1 by pairs or rating: show the number that decided the court of each team. */
+  numbered?: boolean;
   settings: TvSettings;
   canEdit: boolean;
   selected: boolean;
@@ -61,6 +63,7 @@ export function CourtCard({
   match: m,
   position,
   players,
+  numbered = false,
   settings,
   canEdit,
   selected,
@@ -98,6 +101,7 @@ export function CourtCard({
       {([0, 1] as const).map((side) => {
         const team = side ? m.team2 : m.team1;
         const ids = (side ? m.team2_ids : m.team1_ids) ?? [];
+        const start = 2 * position - 1 + side;
         return (
           <Group
             key={side}
@@ -110,6 +114,19 @@ export function CourtCard({
             data-win={view.sides[side].win ? '' : undefined}
           >
             <Text component="div" miw={0} fw={view.sides[side].win ? 700 : 400}>
+              {numbered && (
+                <Text
+                  span
+                  size="sm"
+                  c="dimmed"
+                  mr={6}
+                  title={tx('Starting number {n}', { n: start })}
+                  data-testid="start-number"
+                >
+                  <span aria-hidden>#{start}</span>
+                  <VisuallyHidden>{tx('Starting number {n}', { n: start })}</VisuallyHidden>
+                </Text>
+              )}
               {team.map((name, i) => {
                 const move = players[ids[i] ?? '']?.move;
                 return (

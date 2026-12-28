@@ -58,6 +58,9 @@ export interface PozoStatus extends TournamentStatus {
   unit: 'games' | 'points';
   team_mode: boolean;
   shuffle_every: number;
+  first_round: 'random' | 'rating';
+  /** Pairs made before the start. */
+  starting_pairs: number;
   round_shuffled: boolean;
   next_round_shuffled: boolean;
   next_shuffle_round: number | null;

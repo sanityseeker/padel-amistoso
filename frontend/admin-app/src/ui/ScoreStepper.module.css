@@ -15,6 +15,7 @@
 .input {
   --input-fz: 1.5rem;
   --input-height: max(48px, 3.125rem);
+  padding-inline: var(--mantine-spacing-xs);
   text-align: center;
   font-family: var(--font-display);
   font-weight: 700;

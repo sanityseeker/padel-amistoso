@@ -104,7 +104,9 @@ export function Ladder({
   if (!current)
     return (
       <EmptyState title={tx('No round yet')}>
-        {tx('The first round draws the players at random.')}
+        {status.first_round === 'rating'
+          ? tx('The first round places the players by rating.')
+          : tx('The first round draws the players at random.')}
       </EmptyState>
     );
 
@@ -171,6 +173,7 @@ export function Ladder({
             match={m}
             position={(m as LadderMatch).position ?? index + 1}
             players={latest ? status.round_players : {}}
+            numbered={round === 1 && (status.starting_pairs > 0 || status.first_round === 'rating')}
             settings={settings}
             canEdit={canEdit}
             selected={selectedId === m.id}

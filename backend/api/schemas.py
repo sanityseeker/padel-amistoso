@@ -295,6 +295,10 @@ class PozoOptions(BaseModel):
     num_rounds: int = 8  # 0 = rolling
     time_limit_minutes: int | None = None
     shuffle_every: int = 1  # rounds a pair stays together; 0 = always
+    # How round 1 fills the courts; "rating" puts the strongest on the top court.
+    first_round: Literal["random", "rating"] = "random"
+    # Names of the partners of round 1 (individual entry); the others get a random partner.
+    starting_pairs: list[list[str]] = Field(default_factory=list, max_length=128)
 
 
 class CreatePozoRequest(PozoOptions, EventDetailsIn):
@@ -315,6 +319,8 @@ class CreatePozoRequest(PozoOptions, EventDetailsIn):
     player_emails: dict[str, str] = Field(default_factory=dict)
     player_contacts: dict[str, str] = Field(default_factory=dict)
     player_profile_ids: dict[str, str] = Field(default_factory=dict)
+    # For ``first_round="rating"``; a linked player without one counts with their rating.
+    player_strengths: dict[str, float] = Field(default_factory=dict)
     teams: list[list[str]] = Field(default_factory=list)
     team_names: list[str | None] = Field(default_factory=list)
 
@@ -1623,6 +1629,7 @@ class RepeatSettings(MexicanoOptions):
     # Pozo
     unit: Literal["games", "points"] = "games"
     shuffle_every: int = 1
+    first_round: Literal["random", "rating"] = "random"
     time_limit_minutes: int | None = None
     round_timer_minutes: int | None = None  # None = no timer
     # Fixed teams. `team_mode` alone does not say so: it is also true for 1 v 1.
@@ -1678,6 +1685,10 @@ class ConvertRegistrationRequest(EventDetailsIn):
     # Pozo specific, as in ``PozoOptions``; it also reads ``team_mode`` and ``num_rounds``.
     unit: Literal["games", "points"] = "games"
     shuffle_every: int = 1
+    # How round 1 fills the courts; "rating" puts the strongest on the top court.
+    first_round: Literal["random", "rating"] = "random"
+    # Names of the partners of round 1 (individual entry); the others get a random partner.
+    starting_pairs: list[list[str]] = Field(default_factory=list, max_length=128)
     time_limit_minutes: int | None = None
     round_timer_minutes: int | None = Field(default=None, ge=1, le=180)
     # Mexicano League (tournament_type=mexicano only): rounds scored in sets, no courts.
