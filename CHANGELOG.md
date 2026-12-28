@@ -1,3 +1,9 @@
+## v3.18.2 (2026-12-28)
+
+### Fix
+
+- let the organizer choose how a Pozo starts and correct its scoring unit
+
 ## v3.18.1 (2026-12-28)
 
 ### Fix
