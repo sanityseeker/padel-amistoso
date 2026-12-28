@@ -76,7 +76,11 @@ export function CourtsSection({
   return (
     <Section
       title={tx('Courts')}
-      description={tx('One court per line. Changes apply to the next round and to the bracket.')}
+      description={
+        prefix === 'pozo'
+          ? tx('The first court is the top court.')
+          : tx('One court per line. Changes apply to the next round and to the bracket.')
+      }
     >
       <NameListField
         label={tx('Courts')}
@@ -88,6 +92,16 @@ export function CourtsSection({
         itemPlaceholder={(n) => tx('Court {n}', { n })}
         removeLabel={(n) => tx('Remove court {n}', { n })}
         addLabel={tx('Add court')}
+        // A ladder: the order is the positions.
+        numbered={prefix === 'pozo'}
+        moveLabels={
+          prefix === 'pozo'
+            ? {
+                up: (n) => tx('Move court {n} up', { n }),
+                down: (n) => tx('Move court {n} down', { n }),
+              }
+            : undefined
+        }
       />
       <CourtPreferencesFields
         enabled={perScope}

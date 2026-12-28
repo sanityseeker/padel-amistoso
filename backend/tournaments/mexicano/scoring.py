@@ -213,12 +213,6 @@ class ScoringMixin:
             pairs.append((p1, p2))
         return pairs
 
-    @staticmethod
-    def _validate_unique_ids(player_ids: list[str]) -> None:
-        """Ensure no duplicate player IDs are present in selection."""
-        if len(set(player_ids)) != len(player_ids):
-            raise RuntimeError("Play-off participants must be unique")
-
     def _ranked_players(self, pool: list[Player]) -> list[Player]:
         """Players sorted by projected score descending, accounting for sit-outs."""
         est = self._estimated_scores()

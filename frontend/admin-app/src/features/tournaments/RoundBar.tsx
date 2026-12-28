@@ -11,6 +11,7 @@ export function RoundBar({
   value,
   onChange,
   league,
+  all = true,
 }: {
   /** Number of rounds that exist so far. */
   rounds: number;
@@ -19,6 +20,8 @@ export function RoundBar({
   onChange: (value: string) => void;
   /** Mexicano League: each chip names its round's status (draft, published, closed) and window. */
   league?: LeagueRound[];
+  /** False where one round is always shown (Pozo). */
+  all?: boolean;
 }) {
   useLocale();
   if (!rounds) return null;
@@ -29,7 +32,7 @@ export function RoundBar({
     return r && r.status !== 'closed' ? `R${n} · ${roundStatusLabel(r.status)}` : `R${n}`;
   };
   const data = [
-    { value: 'all', label: tx('All') },
+    ...(all ? [{ value: 'all', label: tx('All') }] : []),
     ...Array.from({ length: rounds }, (_, i) => ({
       value: String(i + 1),
       label: labelOf(i + 1),

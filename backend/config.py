@@ -10,8 +10,10 @@ at the repository root when not set:
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 _DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -99,3 +101,19 @@ DEMO_INSTANCE: bool = os.environ.get("AMISTOSO_DEMO_INSTANCE", "").lower() in ("
 DEMO_URL: str | None = _optional_env("AMISTOSO_DEMO_URL")
 DEMO_TTL_DAYS: float = _float_env("AMISTOSO_DEMO_TTL_DAYS", 3.0)
 DEMO_PURGE_INTERVAL_HOURS: float = _float_env("AMISTOSO_DEMO_PURGE_INTERVAL_HOURS", 1.0)
+
+
+def _default_timezone() -> str:
+    """Zone for event times from API callers that send none. An invalid value falls back to UTC."""
+    name = _optional_env("AMISTOSO_TIMEZONE")
+    if name is None:
+        return "UTC"
+    try:
+        ZoneInfo(name)
+    except (KeyError, ValueError, OSError):
+        logging.getLogger(__name__).warning("AMISTOSO_TIMEZONE %r is not a time zone, using UTC", name)
+        return "UTC"
+    return name
+
+
+DEFAULT_TIMEZONE: str = _default_timezone()

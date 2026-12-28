@@ -1,5 +1,6 @@
 import { Anchor, Button, Group, SimpleGrid, Stack, Title, useMatches } from '@mantine/core';
 import { Link } from 'react-router-dom';
+import { bySchedule } from '../../../eventTime';
 import { t as tx, useLocale } from '../../../i18n';
 import type { Entry } from '../../../player/types';
 import { EmptyState, PageHeader } from '../../../ui';
@@ -34,7 +35,7 @@ export default function Hub() {
   const isActive = (e: Entry) =>
     e.status === 'active' && e.entity_type === 'tournament' && !e.entity_deleted;
   const activeAll = space.entries.filter(isActive);
-  const active = activeAll.filter(inView);
+  const active = activeAll.filter(inView).sort(bySchedule);
   // Tournaments in progress the picked scope hides: the notice above the page leads to them.
   const elsewhere = !activeAll.length && liveEntries.some(isActive);
   const board = useLeaderboard(scopeQuery, true);
@@ -82,13 +83,15 @@ export default function Hub() {
       {firstSteps.visible && <FirstSteps onDismiss={firstSteps.dismiss} />}
 
       <SignUps
-        entries={space.entries.filter(
-          (e) =>
-            e.entity_type === 'registration' &&
-            e.status === 'active' &&
-            !e.entity_deleted &&
-            inView(e),
-        )}
+        entries={space.entries
+          .filter(
+            (e) =>
+              e.entity_type === 'registration' &&
+              e.status === 'active' &&
+              !e.entity_deleted &&
+              inView(e),
+          )
+          .sort(bySchedule)}
       />
 
       <PastTournaments entries={pastEntries} />

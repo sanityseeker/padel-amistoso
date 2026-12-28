@@ -8,19 +8,35 @@ export type PreloadableComponent<T extends AnyComponent> = LazyExoticComponent<T
   preload: () => Promise<unknown>;
 };
 
+// Vite never asks again for a stylesheet that failed, so the next load of a page does.
+const failedStyles = new Set<HTMLLinkElement>();
+window.addEventListener(
+  'error',
+  ({ target }) => {
+    if (target instanceof HTMLLinkElement && target.rel === 'stylesheet') failedStyles.add(target);
+  },
+  true,
+);
+function retryStyles() {
+  for (const link of failedStyles) link.replaceWith(link.cloneNode());
+  failedStyles.clear();
+}
+
 /** `React.lazy` with a `.preload()`. The import promise is shared with the lazy component, so a
- *  preloaded route renders without suspending. A failed import is forgotten, so the next preload or
- *  render tries again (and main.tsx's `vite:preloadError` reload still applies after a deploy). */
+ *  preloaded route renders without suspending. A failed preload is forgotten, so the next preload or
+ *  render tries again. A failed render stays failed (`React.lazy` keeps it) until a reload. */
 export function lazyWithPreload<T extends AnyComponent>(
   load: () => Promise<{ default: T }>,
 ): PreloadableComponent<T> {
   let pending: Promise<{ default: T }> | null = null;
   const start = () => {
-    if (!pending)
+    if (!pending) {
+      retryStyles();
       pending = load().catch((error: unknown) => {
         pending = null;
         throw error;
       });
+    }
     return pending;
   };
   const component = lazy(start) as PreloadableComponent<T>;

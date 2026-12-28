@@ -15,7 +15,8 @@ export type AlertKind =
   | 'score_confirmed'
   | 'finished'
   | 'announcement'
-  | 'payment_confirmed';
+  | 'payment_confirmed'
+  | 'event_reminder';
 export type Methods = Record<SendKind | AlertKind, Method>;
 
 export const usesPush = (m: Method) => m === 'push' || m === 'push_first' || m === 'both';
@@ -64,6 +65,11 @@ const ALERTS: { kind: AlertKind; label: string; description: string }[] = [
     kind: 'payment_confirmed',
     label: 'Payment confirmed',
     description: 'You mark an entry fee as paid. To that player.',
+  },
+  {
+    kind: 'event_reminder',
+    label: 'Event reminder',
+    description: 'The day before the tournament. To every player.',
   },
 ];
 

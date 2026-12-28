@@ -14,7 +14,7 @@ import secrets
 import time
 from enum import StrEnum
 
-from ..api.db import get_db
+from ..api.db import clear_co_editor_caches, get_db
 from .models import User, UserRole
 from .security import hash_password, verify_password
 
@@ -22,6 +22,13 @@ logger = logging.getLogger(__name__)
 
 _INVITE_TTL_SECS = 48 * 3600
 _RESET_TTL_SECS = 3600
+_USERNAME_TABLES = (
+    "organizer_push_subscriptions",
+    "organizer_alert_settings",
+    "tournament_shares",
+    "registration_shares",
+    "club_shares",
+)
 
 
 class AuthTokenType(StrEnum):
@@ -100,10 +107,16 @@ class UserStore:
             logger.warning("Could not save user %s: %s", user.username, exc)
 
     def _remove_user(self, username: str) -> None:
-        """Delete a user row from SQLite."""
+        """Delete a user row from SQLite, with the alert rows and the co-editor rights of that name.
+
+        Without this, a new account with the same name would inherit them.
+        """
         try:
             with get_db() as conn:
                 conn.execute("DELETE FROM users WHERE username = ?", (username,))
+                for table in _USERNAME_TABLES:
+                    conn.execute(f"DELETE FROM {table} WHERE username = ?", (username,))  # noqa: S608
+            clear_co_editor_caches()
         except Exception as exc:  # noqa: BLE001
             logger.warning("Could not delete user %s: %s", username, exc)
 

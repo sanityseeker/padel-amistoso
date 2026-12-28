@@ -1,0 +1,7 @@
+.tv {
+  font-size: var(--fs-tv-md);
+}
+
+.line {
+  overflow-wrap: anywhere;
+}

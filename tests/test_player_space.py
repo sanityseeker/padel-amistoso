@@ -21,13 +21,12 @@ from backend.api.player_secret_store import (
 )
 from backend.api.state import maybe_update_live_stats, _tournaments
 from backend.auth.security import create_profile_email_verify_token, create_profile_token
+from tests.conftest import live_profile_headers
 
 
 def _lb_headers() -> dict[str, str]:
     """Auth headers for the members-only leaderboard (any valid profile JWT)."""
-    from backend.auth.security import create_profile_token
-
-    return {"Authorization": f"Bearer {create_profile_token('lb-viewer')}"}
+    return live_profile_headers("lb-viewer")
 
 
 def _lb_club_headers(club_id: str) -> dict[str, str]:
@@ -1077,6 +1076,43 @@ class TestGetPlayerSpace:
         assert club_id in clubs
         assert community_id in communities
 
+    def test_open_community_is_listed_only_for_events_the_hub_shows_there(self, client: TestClient) -> None:
+        created = _create_profile(client, name="Open Only", email="open-only@example.com")
+        profile_id = created["profile"]["id"]
+        now = datetime.now(timezone.utc).isoformat()
+
+        def listed() -> bool:
+            space = client.get("/api/player-profile/space", headers=_headers(created["access_token"])).json()
+            return "open" in {c["id"] for c in space["player_communities"]}
+
+        def finish(tid: str) -> None:
+            with db_mod.get_db() as conn:
+                conn.execute(
+                    "INSERT INTO player_history (profile_id, entity_type, entity_id, player_id, finished_at)"
+                    " VALUES (?, 'tournament', ?, ?, ?)",
+                    (profile_id, tid, str(uuid.uuid4()), now),
+                )
+
+        # A rating, an archived sign-up and a deleted tournament leave nothing to show.
+        rid = str(uuid.uuid4())
+        _insert_registration(rid, "Archived Lobby")
+        _insert_registrant(rid, str(uuid.uuid4()), "Open Only", f"pass-{rid}", f"tok-{rid}", profile_id)
+        assert listed()  # the sign-up is still in progress
+        with db_mod.get_db() as conn:
+            conn.execute("UPDATE registrations SET archived = 1 WHERE id = ?", (rid,))
+            conn.execute(
+                "INSERT OR REPLACE INTO profile_community_elo (profile_id, community_id, sport, elo, matches)"
+                " VALUES (?, 'open', 'padel', 1010, 3)",
+                (profile_id,),
+            )
+        finish(str(uuid.uuid4()))
+        assert not listed()
+
+        tid = str(uuid.uuid4())
+        _insert_tournament(tid, "No Club")
+        finish(tid)
+        assert listed()
+
     def test_dashboard_space_club_scope_uses_club_specific_elo(self, client: TestClient) -> None:
         created = _create_profile(client, name="Club Scoped", email="club-scoped@example.com")
         profile_id = created["profile"]["id"]
@@ -1463,10 +1499,10 @@ class TestProfileJWT:
         res = client.get("/api/player-profile/space", headers=_headers(player_token))
         assert res.status_code == 401
 
-    def test_nonexistent_profile_id_in_token_returns_404(self, client: TestClient) -> None:
+    def test_nonexistent_profile_id_in_token_is_refused(self, client: TestClient) -> None:
         fake_token = create_profile_token(str(uuid.uuid4()))
         res = client.get("/api/player-profile/space", headers=_headers(fake_token))
-        assert res.status_code == 404
+        assert res.status_code == 401
 
 
 # ────────────────────────────────────────────────────────────────────────────

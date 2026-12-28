@@ -1,0 +1,58 @@
+/* One column on a phone, more where a card still has room for a name and two score boxes. */
+.courts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--mantine-spacing-xs);
+  align-items: start;
+}
+.card {
+  overflow-wrap: anywhere;
+}
+.card[data-selected] {
+  outline: 2px solid var(--sport-accent);
+}
+.card[data-tone='dispute'] {
+  border-left: 3px solid var(--mantine-color-red-6);
+}
+.card[data-tone='await'],
+.card[data-tone='review'] {
+  border-left: 3px solid var(--mantine-color-orange-6);
+}
+.position {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--sport-accent);
+  color: var(--mantine-color-white);
+  font-weight: 700;
+}
+.team + .team {
+  border-top: 1px solid var(--app-border);
+}
+/* The score keeps its width: a long name wraps beside it. */
+.team > :last-child:not(:first-child) {
+  flex: none;
+}
+.member {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: var(--mantine-spacing-sm);
+}
+.move {
+  flex: none;
+}
+.move[data-move='up'] {
+  color: var(--mantine-color-green-text);
+}
+.move[data-move='down'] {
+  color: var(--mantine-color-orange-text);
+}
+.move[data-move='stay'],
+.move[data-move='new'],
+.move[data-move='back'] {
+  color: var(--color-text-muted);
+}

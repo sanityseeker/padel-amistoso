@@ -26,6 +26,9 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     let timer: number | undefined;
     let stopped = false;
     const refresh = (data?: unknown) => {
+      // First, so the TV gets a start or pause in every refresh mode.
+      if (followed)
+        void client.invalidateQueries({ queryKey: ['public', 'round-timer', followed] });
       if (!tid && !playerTid && followed) {
         let version: unknown = null;
         try {
@@ -38,6 +41,8 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
       }
       if (playerTid) {
         void client.invalidateQueries({ queryKey: ['player', 'matches', playerTid] });
+        // The path shows the court of the round in play.
+        void client.invalidateQueries({ queryKey: ['player', 'path', playerTid] });
         // An open player card (public data of the same event) follows the event too.
         void client.invalidateQueries({ queryKey: ['public', 'tv', playerTid, 'card'] });
         // So does a wider card opened from it (its numbers include this event's matches).

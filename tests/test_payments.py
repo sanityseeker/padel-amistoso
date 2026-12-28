@@ -384,7 +384,7 @@ class TestPublicPayloads:
         rid, _ = self._setup(client, auth_headers)
         pub = client.get(f"/api/registrations/{rid}/public").json()
         for p in pub["registrants"]:
-            assert set(p.keys()) == {"player_id", "player_name"}
+            assert set(p.keys()) == {"player_id", "player_name", "paired"}
         # Fee info is shown but methods stay hidden until registered.
         assert pub["payment"]["fee_cents"] == 1500
         assert pub["payment"]["methods"] == []

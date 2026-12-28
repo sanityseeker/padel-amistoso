@@ -4,7 +4,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 import { clearDismissals, hasDismissal } from '../../firstSteps';
 import { t as tx, useLocale } from '../../i18n';
 import { PageHeader } from '../../ui';
-import { ROLES, type Role, type Selection } from './guide';
+import { ROLES, selectionParams, type Role, type Selection } from './guide';
 import { GuideRole } from './GuideRole';
 
 // The shareable address of the guide: /guide/players and /guide/organizers, both public.
@@ -22,7 +22,7 @@ export function GuidePage() {
   const selected: Selection | null = task
     ? { kind: 'task', id: task }
     : stage
-      ? { kind: 'stage', id: stage }
+      ? { kind: 'stage', id: stage, story: params.get('story') ?? undefined }
       : null;
   return (
     <Box maw={900} mx="auto" w="100%" px={{ base: 'sm', sm: 'md' }} py="md">
@@ -53,7 +53,7 @@ export function GuidePage() {
           key={role}
           role={role as Role}
           selected={selected}
-          onSelect={(next, replace) => setParams(next ? { [next.kind]: next.id } : {}, { replace })}
+          onSelect={(next, replace) => setParams(next ? selectionParams(next) : {}, { replace })}
         />
       </Stack>
     </Box>

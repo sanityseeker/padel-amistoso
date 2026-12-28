@@ -439,7 +439,7 @@ test('Info: the guide is public and draws a bracket schema', async ({ browser })
 });
 
 test.describe('demo instance', () => {
-  test.use({ baseURL: 'http://127.0.0.1:8012' });
+  test.use({ baseURL: `http://127.0.0.1:${Number(process.env.AMISTOSO_E2E_PORT ?? 8011) + 1}` });
 
   test('one click starts a sandbox and shows its passphrase once', async ({ page }) => {
     await page.goto('/admin');
@@ -458,4 +458,62 @@ test.describe('demo instance', () => {
     }, token);
     expect(me.is_demo).toBe(true);
   });
+});
+
+test('convert: confirmed pairs are the teams, and both members can log in', async ({
+  page,
+  request,
+}) => {
+  const { id, headers } = await seedLobby(request);
+  const url = `/api/registrations/${id}`;
+  expect((await request.patch(url, { headers, data: { partner_signup: true } })).ok()).toBeTruthy();
+  const { registrants } = await (await request.get(url, { headers })).json();
+  const who = (name: string) =>
+    registrants.find((r: { player_name: string }) => r.player_name === name);
+  for (const [a, b] of [
+    ['Ana', 'Elena'],
+    ['Beto', 'Diego'],
+  ])
+    expect(
+      (
+        await request.put(`${url}/registrant/${who(a!).player_id}/partner`, {
+          headers,
+          data: { partner_id: who(b!).player_id },
+        })
+      ).ok(),
+    ).toBeTruthy();
+
+  await loginAdmin(page);
+  await page.goto(`/admin/new?from=${id}&type=mexicano`);
+  const entries = page.getByRole('radiogroup', { name: 'Entries' });
+  await expect(entries.getByRole('radio', { name: 'Team' })).toBeChecked();
+  const slot = (team: number, player: number) =>
+    page.getByRole('combobox', { name: `Team ${team}, player ${player}`, exact: true });
+  await expect(page.getByTestId('team-row')).toHaveCount(2);
+  await expect(slot(1, 1)).toHaveValue('Ana');
+  await expect(slot(1, 2)).toHaveValue('Elena');
+  await expect(slot(2, 1)).toHaveValue('Beto');
+
+  const list = page.getByTestId('convert-registrants');
+  await list.getByRole('checkbox', { name: 'Elena' }).uncheck();
+  await expect(list.getByText('Partner not selected')).toHaveCount(1);
+  await expect(slot(1, 2)).toHaveValue('');
+  await page.getByRole('button', { name: 'Auto pair' }).click();
+  await expect(slot(1, 1)).toHaveValue('Beto');
+  await expect(slot(1, 2)).toHaveValue('Diego');
+
+  const sent = post(page, `/api/registrations/${id}/convert`);
+  await page.getByRole('button', { name: 'Convert to tournament' }).last().click();
+  const body = (await sent).postDataJSON();
+  expect(body.teams).toEqual([
+    ['Beto', 'Diego'],
+    ['Ana', 'Carla'],
+  ]);
+  expect(body.player_names).toEqual(['Ana', 'Beto', 'Carla', 'Diego']);
+  await expect(page).toHaveURL(/\/admin\/t\//);
+  const tid = new URL(page.url()).pathname.split('/').pop();
+  const login = await request.post(`/api/tournaments/${tid}/player-auth`, {
+    data: { passphrase: who('Diego').passphrase },
+  });
+  expect((await login.json()).player_name).toBe('Diego');
 });

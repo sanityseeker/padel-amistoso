@@ -626,9 +626,9 @@
           },
           {
             "text": {
-              "en": "Enter your courts. Enter the number of rounds. Enter the points for each match. For two hours, use 5 rounds of 24 points.",
-              "es": "Escribe tus pistas. Escribe el número de rondas. Escribe los puntos de cada partido. Para dos horas, usa 5 rondas de 24 puntos.",
-              "ru": "Введите корты. Введите число раундов. Введите очки за матч. На два часа возьмите 5 раундов по 24 очка."
+              "en": "Enter your courts. Enter the number of rounds. Enter the points for each match.",
+              "es": "Escribe tus pistas. Escribe el número de rondas. Escribe los puntos de cada partido.",
+              "ru": "Введите корты. Введите число раундов. Введите очки за матч."
             },
             "shot": "s-o-rounds"
           },
@@ -1118,6 +1118,292 @@
               "en": "Create a new lobby. Send the link to the same group. Players with a Player Hub profile keep their rating and their history.",
               "es": "Crea unas inscripciones nuevas. Envía el enlace al mismo grupo. Los jugadores con perfil en el área del jugador conservan su ELO y su historial.",
               "ru": "Создайте новое лобби. Отправьте ссылку той же группе. Игроки с профилем в личном кабинете сохраняют рейтинг и историю."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "pozo": {
+    "title": {
+      "en": "Run a Pozo",
+      "es": "Organiza un Pozo",
+      "ru": "Проведите «Лесенку»"
+    },
+    "intro": {
+      "en": "A Pozo is an evening of short matches on a ladder of courts. Follow one from the first screen to the final places.",
+      "es": "Un Pozo es una tarde de partidos cortos en una escalera de pistas. Síguelo desde la primera pantalla hasta los puestos finales.",
+      "ru": "«Лесенка»: вечер коротких матчей на лесенке кортов. Пройдите путь от первого экрана до итоговых мест."
+    },
+    "stages": [
+      {
+        "title": {
+          "en": "Make the Pozo",
+          "es": "Crea el Pozo",
+          "ru": "Создайте «Лесенку»"
+        },
+        "goal": {
+          "en": "You need the players and at least two courts.",
+          "es": "Necesitas a los jugadores y al menos dos pistas.",
+          "ru": "Нужны игроки и минимум два корта."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Tap the plus button. Select [[Pozo (ladder)]]. Enter the players. Then tap [[Create tournament]].",
+              "es": "Toca el botón más. Elige [[Pozo (ladder)]]. Escribe los jugadores. Después toca [[Create tournament]].",
+              "ru": "Нажмите кнопку «плюс». Выберите [[Pozo (ladder)]]. Введите игроков. Затем нажмите [[Create tournament]]."
+            },
+            "shot": "o-pozo-create"
+          },
+          {
+            "text": {
+              "en": "Tap [[Start first round]]. The app puts the players on the courts at random.",
+              "es": "Toca [[Start first round]]. La aplicación reparte a los jugadores en las pistas al azar.",
+              "ru": "Нажмите [[Start first round]]. Приложение расставит игроков по кортам случайно."
+            },
+            "shot": "o-pozo-first"
+          }
+        ],
+        "others": {
+          "en": "Each player sees a court, a partner and two opponents.",
+          "es": "Cada jugador ve su pista, su pareja y sus dos rivales.",
+          "ru": "Каждый игрок видит свой корт, партнёра и двух соперников."
+        },
+        "done": {
+          "en": "Every court has four players.",
+          "es": "Cada pista tiene cuatro jugadores.",
+          "ru": "На каждом корте по четыре игрока."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "Not all players fit on the courts.",
+              "es": "No caben todos los jugadores.",
+              "ru": "Игрокам не хватает мест на кортах."
+            },
+            "a": {
+              "en": "Some players on the bottom court rest. They come back there.",
+              "es": "Algunos jugadores de la pista más baja descansan y vuelven a ella.",
+              "ru": "Часть игроков нижнего корта отдыхает и возвращается на него."
+            }
+          },
+          {
+            "q": {
+              "en": "I have fixed teams.",
+              "es": "Tengo equipos fijos.",
+              "ru": "У меня постоянные команды."
+            },
+            "a": {
+              "en": "Select teams in the form. The partners then do not change.",
+              "es": "Elige equipos en el formulario. Así las parejas no cambian.",
+              "ru": "Выберите в форме команды. Тогда партнёры не меняются."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Run the rounds",
+          "es": "Dirige las rondas",
+          "ru": "Проведите раунды"
+        },
+        "goal": {
+          "en": "All courts start and stop together.",
+          "es": "Todas las pistas empiezan y terminan a la vez.",
+          "ru": "Все корты начинают и заканчивают одновременно."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "When all courts are ready, tap [[Start]] on the timer.",
+              "es": "Cuando todas las pistas estén listas, toca [[Start]] en el temporizador.",
+              "ru": "Когда все корты готовы, нажмите [[Start]] на таймере."
+            },
+            "shot": "o-pozo-timer"
+          },
+          {
+            "text": {
+              "en": "Enter the score of each match. Then tap [[Next round]].",
+              "es": "Anota el resultado de cada partido. Después toca [[Next round]].",
+              "ru": "Введите счёт каждого матча. Затем нажмите [[Next round]]."
+            },
+            "shot": "o-pozo-next"
+          }
+        ],
+        "others": {
+          "en": "Players see the time that is left, and then their next court.",
+          "es": "Los jugadores ven el tiempo que queda y después su próxima pista.",
+          "ru": "Игроки видят оставшееся время, а затем свой следующий корт."
+        },
+        "done": {
+          "en": "The next round shows the winners one court up.",
+          "es": "En la siguiente ronda los ganadores están una pista más arriba.",
+          "ru": "В следующем раунде победители стоят на корт выше."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "A match is level when the time is up.",
+              "es": "Hay empate cuando se acaba el tiempo.",
+              "ru": "Время вышло, а счёт равный."
+            },
+            "a": {
+              "en": "The players play one golden point.",
+              "es": "Los jugadores juegan un punto de oro.",
+              "ru": "Игроки разыгрывают золотой мяч."
+            }
+          },
+          {
+            "q": {
+              "en": "A score is wrong.",
+              "es": "Un resultado está mal.",
+              "ru": "Счёт введён неверно."
+            },
+            "a": {
+              "en": "Open the round and correct the score. The app says when the next round needs a new draw.",
+              "es": "Abre la ronda y corrige el resultado. La aplicación avisa si hay que sortear de nuevo la siguiente.",
+              "ru": "Откройте раунд и исправьте счёт. Приложение сообщит, если следующий раунд нужно составить заново."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Show it to everyone",
+          "es": "Muéstralo a todos",
+          "ru": "Покажите всем"
+        },
+        "goal": {
+          "en": "A screen at the courts answers the question of where to play next.",
+          "es": "Una pantalla junto a las pistas dice a cada uno dónde juega.",
+          "ru": "Экран у кортов подсказывает, где играть дальше."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "Open the workspace menu. Select [[TV view]] to show the ladder on a screen.",
+              "es": "Abre el menú del torneo. Elige [[TV view]] para ver la escalera en una pantalla.",
+              "ru": "Откройте меню турнира. Выберите [[TV view]], чтобы показать лесенку на экране."
+            },
+            "shot": "o-pozo-tv"
+          },
+          {
+            "text": {
+              "en": "Open the event. Read your court, your partner and your opponents.",
+              "es": "Abre el evento. Mira tu pista, tu pareja y tus rivales.",
+              "ru": "Откройте событие. Посмотрите свой корт, партнёра и соперников."
+            },
+            "shot": "p-pozo-card"
+          }
+        ],
+        "others": {
+          "en": "Players read their court on their own phone, too.",
+          "es": "Los jugadores también ven su pista en su móvil.",
+          "ru": "Игроки видят свой корт и на своём телефоне."
+        },
+        "done": {
+          "en": "The screen shows the same time as your phone.",
+          "es": "La pantalla muestra el mismo tiempo que tu móvil.",
+          "ru": "Экран показывает то же время, что и ваш телефон."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "The screen makes no sound.",
+              "es": "La pantalla no suena.",
+              "ru": "Экран не издаёт звука."
+            },
+            "a": {
+              "en": "Tap the sound button on the screen once. Do it again after a reload.",
+              "es": "Toca una vez el botón de sonido en la pantalla. Repítelo si recargas.",
+              "ru": "Нажмите на экране кнопку звука один раз. После перезагрузки нажмите снова."
+            }
+          },
+          {
+            "q": {
+              "en": "A player has no phone.",
+              "es": "Un jugador no tiene móvil.",
+              "ru": "У игрока нет телефона."
+            },
+            "a": {
+              "en": "The screen is enough. You can enter all scores.",
+              "es": "Basta con la pantalla. Puedes anotar tú todos los resultados.",
+              "ru": "Хватает экрана. Весь счёт можете ввести вы."
+            }
+          }
+        ]
+      },
+      {
+        "title": {
+          "en": "Finish with a final",
+          "es": "Termina con una final",
+          "ru": "Завершите финалом"
+        },
+        "goal": {
+          "en": "The last results give the places. A final decides the winner.",
+          "es": "Los últimos resultados dan los puestos. Una final decide quién gana.",
+          "ru": "Последние результаты дают места. Финал определяет победителя."
+        },
+        "steps": [
+          {
+            "text": {
+              "en": "After the last round, tap [[End rounds]].",
+              "es": "Después de la última ronda, toca [[End rounds]].",
+              "ru": "После последнего раунда нажмите [[End rounds]]."
+            },
+            "shot": "o-pozo-end"
+          },
+          {
+            "text": {
+              "en": "For a final on the top court, tap [[Start final]].",
+              "es": "Para jugar una final en la pista más alta, toca [[Start final]].",
+              "ru": "Чтобы сыграть финал на верхнем корте, нажмите [[Start final]]."
+            },
+            "shot": "o-pozo-final"
+          },
+          {
+            "text": {
+              "en": "After the last round, read your place in the final places.",
+              "es": "Después de la última ronda, mira tu puesto en los puestos finales.",
+              "ru": "После последнего раунда найдите своё место в итоговых местах."
+            },
+            "shot": "p-pozo-final"
+          }
+        ],
+        "others": {
+          "en": "Players see the final first, and then their place.",
+          "es": "Los jugadores ven primero la final y después su puesto.",
+          "ru": "Игроки сначала видят финал, а затем своё место."
+        },
+        "done": {
+          "en": "The event shows the champions and the final places.",
+          "es": "El evento muestra los campeones y los puestos finales.",
+          "ru": "Событие показывает чемпионов и итоговые места."
+        },
+        "questions": [
+          {
+            "q": {
+              "en": "I do not want a final.",
+              "es": "No quiero una final.",
+              "ru": "Финал не нужен."
+            },
+            "a": {
+              "en": "Select to finish without play-offs.",
+              "es": "Elige terminar sin play-offs.",
+              "ru": "Выберите завершение без плей-офф."
+            }
+          },
+          {
+            "q": {
+              "en": "We are out of time before the last round.",
+              "es": "Se acaba el tiempo antes de la última ronda.",
+              "ru": "Время вышло раньше последнего раунда."
+            },
+            "a": {
+              "en": "You can end the rounds from the menu at any time.",
+              "es": "Puedes terminar las rondas desde el menú en cualquier momento.",
+              "ru": "Раунды можно завершить из меню в любой момент."
             }
           }
         ]

@@ -218,6 +218,19 @@ def _tx(lang: str, en: str, es: str, ru: str | None = None) -> str:
     return en
 
 
+def rest_text(lang: str, court: str) -> str:
+    """For a Pozo player who sits a round out. *court* is the court they return to."""
+    # "Court 2" already says what it is; a bare "2" or "B" does not.
+    named = len(court) > 3
+    en, es, ru = (court, court, court) if named else (f"court {court}", f"pista {court}", f"корт {court}")
+    return _tx(
+        lang,
+        f"You rest this round. You return on {en}",
+        f"Descansas esta ronda. Vuelves en {es}",
+        f"В этом раунде вы отдыхаете. Вы вернётесь на {ru}",
+    )
+
+
 def render_registration_confirmation(
     *,
     lobby_name: str,
@@ -230,10 +243,14 @@ def render_registration_confirmation(
     hub_login_token: str | None = None,
     payment_note: str = "",
     lang: str = "en",
+    when: str = "",
+    location: str = "",
+    calendar_url: str = "",
 ) -> tuple[str, str]:
     """Return ``(subject, html_body)`` for a registration confirmation email.
 
     ``payment_note`` (already in the player's language) tells them about the entry fee.
+    ``when`` (already formatted), ``location`` and ``calendar_url`` describe a dated event.
 
     When ``hub_login_token`` is provided the login link also carries
     ``#hub_token=...`` so clicking it resumes (and thereby verifies) the
@@ -256,11 +273,83 @@ def render_registration_confirmation(
   <h2 style="margin-top:0">{_tx(lang, "You're registered! \U0001f3be", "\u00a1Est\u00e1s registrado! \U0001f3be", "Заявка принята! \U0001f3be")}</h2>
   <p>{_tx(lang, f"Hi <strong>{_esc(player_name)}</strong>, you've been registered for <strong>{_esc(lobby_name)}</strong>.", f"Hola <strong>{_esc(player_name)}</strong>, te has registrado en <strong>{_esc(lobby_name)}</strong>.", f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Ваша заявка на событие <strong>{_esc(lobby_name)}</strong> принята.")}</p>
   {f"<p><strong>{_esc(payment_note)}</strong></p>" if payment_note else ""}
+  {_event_block(when, location, calendar_url, lang)}
   <p>{_tx(lang, "Your personal passphrase:", "Tu contrase\u00f1a personal:", "Ваша личная кодовая фраза:")}</p>
   <p style="text-align:center"><span style="{_CODE_STYLE}">{_esc(passphrase)}</span></p>
   <p style="font-size:.9em;color:#666">{_tx(lang, "Keep this passphrase \u2014 you can use it to log in, update your answers, and cancel your registration if needed. This same passphrase will also be used later in the tournament to submit scores and check your next opponents.", "Guard\u00e1 esta contrase\u00f1a \u2014 pod\u00e9s usarla para ingresar, actualizar tus respuestas y cancelar tu registro si es necesario. Esta misma contrase\u00f1a se usar\u00e1 tambi\u00e9n durante el torneo para cargar resultados y ver tus pr\u00f3ximos rivales.", "Сохраните эту кодовую фразу. По ней можно войти, изменить ответы и отменить заявку. Эта же кодовая фраза нужна на турнире для отправки счёта и просмотра следующих соперников.")}</p>
   <p style="font-size:.9em;color:#666">{_tx(lang, "Use the link below to return to this registration. When the tournament starts, this link will also take you to the tournament view.", "Us\u00e1 el enlace de abajo para volver a tu registro. Cuando el torneo comience, este enlace tambi\u00e9n te llevar\u00e1 a la vista del torneo.", "Ссылка ниже открывает эту регистрацию. После начала турнира она откроет страницу турнира.")}</p>
   {f'<p style="text-align:center"><a href="{_esc(login_url)}" style="{_BUTTON_STYLE}">{_tx(lang, "Open registration", "Abrir registro", "Открыть регистрацию")}</a></p>' if login_url else ""}
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_footer(reply_to, lang)}
+</div>"""
+    return subject, body
+
+
+def _event_block(when: str, location: str, calendar_url: str, lang: str) -> str:
+    """Date, place and calendar link of an event; "" when there is nothing to show."""
+    lines: list[str] = []
+    if when:
+        lines.append(f"<strong>{_esc(when)}</strong>")
+    if location:
+        lines.append(_esc(location))
+    if calendar_url:
+        label = _tx(lang, "Add to calendar", "Añadir al calendario", "Добавить в календарь")
+        lines.append(f'<a href="{_esc(calendar_url)}">{label}</a>')
+    return f"<p>{'<br>'.join(lines)}</p>" if lines else ""
+
+
+def render_event_reminder_email(
+    *,
+    event_name: str,
+    player_name: str,
+    when: str,
+    location: str,
+    calendar_url: str,
+    open_path: str,
+    changed: bool,
+    reply_to: str = "",
+    lang: str = "en",
+) -> tuple[str, str]:
+    """Return ``(subject, html_body)`` for the reminder of the day before.
+
+    ``open_path`` is the player's own link without the site address.
+    ``changed`` marks a second message after the date or time moved.
+    """
+    base = _site_url()
+    open_url = f"{base}{open_path}" if base else ""
+    name = _esc(event_name)
+    subject = (
+        _tx(lang, f"New time: {event_name}", f"Nuevo horario: {event_name}", f"Новое время: {event_name}")
+        if changed
+        else _tx(lang, f"Tomorrow: {event_name}", f"Mañana: {event_name}", f"Завтра: {event_name}")
+    )
+    title = (
+        _tx(lang, "New time", "Nuevo horario", "Новое время")
+        if changed
+        else _tx(lang, "See you tomorrow", "Nos vemos mañana", "До встречи завтра")
+    )
+    intro = (
+        _tx(
+            lang,
+            f"Hi <strong>{_esc(player_name)}</strong>, the time of <strong>{name}</strong> changed.",
+            f"Hola <strong>{_esc(player_name)}</strong>, cambió el horario de <strong>{name}</strong>.",
+            f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Время события <strong>{name}</strong> изменилось.",
+        )
+        if changed
+        else _tx(
+            lang,
+            f"Hi <strong>{_esc(player_name)}</strong>, <strong>{name}</strong> is tomorrow.",
+            f"Hola <strong>{_esc(player_name)}</strong>, <strong>{name}</strong> es mañana.",
+            f"Здравствуйте, <strong>{_esc(player_name)}</strong>! Событие <strong>{name}</strong> состоится завтра.",
+        )
+    )
+    button = _tx(lang, "Open event", "Abrir evento", "Открыть событие")
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <h2 style="margin-top:0">{title}</h2>
+  <p>{intro}</p>
+  {_event_block(when, location, calendar_url, lang)}
+  {f'<p style="text-align:center"><a href="{_esc(open_url)}" style="{_BUTTON_STYLE}">{button}</a></p>' if open_url else ""}
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
   {_footer(reply_to, lang)}
 </div>"""
@@ -433,6 +522,8 @@ def render_next_round_email(
     ``teammates`` (empty string for singles/team-mode), ``opponents``,
     and optionally ``court``, ``comment``, ``contacts``
     (a list of ``{name, info}`` dicts), ``round_number``, and ``round_label``.
+    A Pozo item also has ``pozo``, and may have ``new_partner`` or ``rest``
+    (then ``court`` is the court the player returns to).
     When matches span multiple rounds (e.g. pre-planned group stage) the email
     groups them under per-round sub-headings.
     ``stage`` is a human-readable phase label like ``"Group Stage"`` or
@@ -444,11 +535,14 @@ def render_next_round_email(
     login_url = f"{base}{tv_path}?player_token={token}" if base else ""
 
     def _match_li(m: dict) -> str:
+        if m.get("rest"):
+            return f'<li style="margin-bottom:12px">{_esc(rest_text(lang, m["court"]))}.</li>'
+        court_word = "Pista" if m.get("pozo") else "Cancha"
         court_part = (
             _tx(
                 lang,
                 f" \u2014 Court <strong>{_esc(m['court'])}</strong>",
-                f" \u2014 Cancha <strong>{_esc(m['court'])}</strong>",
+                f" \u2014 {court_word} <strong>{_esc(m['court'])}</strong>",
                 f" \u2014 корт <strong>{_esc(m['court'])}</strong>",
             )
             if m.get("court")
@@ -478,7 +572,15 @@ def render_next_round_email(
                 )
             )
             return f'<li style="margin-bottom:12px">{vs_part}</li>'
-        if m.get("teammates"):
+        if m.get("new_partner"):
+            vs_part = _tx(
+                lang,
+                f"With <strong>{_esc(m['teammates'])}</strong> (new partner) vs <strong>{_esc(m['opponents'])}</strong>",
+                f"Con <strong>{_esc(m['teammates'])}</strong> (nueva pareja) vs <strong>{_esc(m['opponents'])}</strong>",
+                f"Новый партнёр: <strong>{_esc(m['teammates'])}</strong>,"
+                f" соперники: <strong>{_esc(m['opponents'])}</strong>",
+            )
+        elif m.get("teammates"):
             vs_part = _tx(
                 lang,
                 f"With <strong>{_esc(m['teammates'])}</strong> vs <strong>{_esc(m['opponents'])}</strong>",
@@ -593,7 +695,7 @@ def render_next_round_email(
 
     matches_label = (
         _tx(lang, "Status:", "Estado:", "Статус:")
-        if all_byes
+        if matches_info and all(m.get("bye") or m.get("rest") for m in matches_info)
         else _tx(lang, "Your matches:", "Tus partidos:", "Ваши матчи:")
     )
     body = f"""\
@@ -746,6 +848,7 @@ def render_tournament_results_email(
     total_players: int,
     stats: dict[str, int | str],
     leaderboard_top: list[dict[str, int | str]],
+    record_table: bool = False,
     token: str,
     tournament_id: str = "",
     tournament_alias: str | None = None,
@@ -757,6 +860,7 @@ def render_tournament_results_email(
     *stats* should have keys like ``wins``, ``losses``, ``draws``,
     ``points_for``, ``points_against``.
     *leaderboard_top* is a list of dicts with ``rank``, ``name``, ``score``.
+    With *record_table* (Pozo) the ``score`` column holds won-lost and is headed so.
     """
     base = _site_url()
     tv_path = f"/tv/{tournament_alias}" if tournament_alias else f"/tv/{tournament_id}"
@@ -775,6 +879,9 @@ def render_tournament_results_email(
     else:
         stats_line = _tx(lang, f"{wins}W \u2013 {losses}L", f"{wins}G \u2013 {losses}P", f"В {wins} \u2013 П {losses}")
 
+    score_heading = (
+        _tx(lang, "W\u2013L", "G\u2013P", "В\u2013П") if record_table else _tx(lang, "Score", "Puntos", "Счёт")
+    )
     lb_rows = ""
     for entry in leaderboard_top:
         highlight = ' style="font-weight:700;color:#2563eb"' if str(entry.get("name")) == player_name else ""
@@ -803,7 +910,7 @@ def render_tournament_results_email(
       <tr style="background:#f3f4f6">
         <th style="padding:6px 10px;text-align:left">#</th>
         <th style="padding:6px 10px;text-align:left">{_tx(lang, "Player", "Jugador", "Игрок")}</th>
-        <th style="padding:6px 10px;text-align:right">{_tx(lang, "Score", "Puntos", "Счёт")}</th>
+        <th style="padding:6px 10px;text-align:right">{score_heading}</th>
       </tr>
     </thead>
     <tbody>{lb_rows}</tbody>
@@ -874,6 +981,73 @@ def render_waitlist_spot_email(
   <p>{_tx(lang, f"Hi <strong>{_esc(player_name)}</strong>, a spot has become available in <strong>{_esc(lobby_name)}</strong>.", f"Hola <strong>{_esc(player_name)}</strong>, se liber\u00f3 un lugar en <strong>{_esc(lobby_name)}</strong>.", f"Здравствуйте, <strong>{_esc(player_name)}</strong>! В событии <strong>{_esc(lobby_name)}</strong> освободилось место.")}</p>
   <p style="font-size:.9em;color:#666">{_tx(lang, "You were on the waiting list. The organizer is letting you know that you can now confirm your participation.", "Estabas en la lista de espera. El organizador te avisa que ya pod\u00e9s confirmar tu participaci\u00f3n.", "Вы были среди ожидающих. Организатор сообщает, что теперь вы можете подтвердить участие.")}</p>
   {f'<p style="text-align:center"><a href="{_esc(login_url)}" style="{_BUTTON_STYLE}">{_tx(lang, "Open registration", "Abrir registro", "Открыть регистрацию")}</a></p>' if login_url else ""}
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_footer(reply_to, lang)}
+</div>"""
+    return subject, body
+
+
+def partner_text(kind: str, other_name: str, lang: str = "en") -> str:
+    """One plain sentence about a partner change; the push text, and the body of the email."""
+    if kind == "request":
+        return _tx(
+            lang,
+            f"{other_name} wants to play with you.",
+            f"{other_name} quiere jugar contigo.",
+            f"{other_name} хочет играть с вами.",
+        )
+    if kind == "confirmed":
+        return _tx(
+            lang,
+            f"{other_name} confirmed. You are partners now.",
+            f"{other_name} ha confirmado. Ya sois pareja.",
+            f"{other_name} теперь ваш партнёр.",
+        )
+    if kind == "declined":
+        return _tx(
+            lang,
+            f"{other_name} did not confirm. You can name another partner.",
+            f"{other_name} no ha confirmado. Puedes indicar otro compañero.",
+            f"{other_name} не подтверждает пару. Вы можете указать другого партнёра.",
+        )
+    return _tx(
+        lang,
+        f"{other_name} is not your partner any more.",
+        f"{other_name} ya no es tu compañero.",
+        f"{other_name} больше не ваш партнёр.",
+    )
+
+
+def render_partner_email(
+    *,
+    kind: str,
+    lobby_name: str,
+    player_name: str,
+    other_name: str,
+    token: str,
+    lobby_alias: str | None = None,
+    lobby_id: str = "",
+    reply_to: str = "",
+    lang: str = "en",
+) -> tuple[str, str]:
+    """Return ``(subject, html_body)`` for a partner sign-up message."""
+    base = _site_url()
+    lobby_path = f"/register/{lobby_alias or lobby_id}"
+    login_url = f"{base}{lobby_path}?token={token}" if base else ""
+
+    subject = _tx(
+        lang,
+        f"Your partner — {lobby_name}",
+        f"Tu compañero — {lobby_name}",
+        f"Ваш партнёр — {lobby_name}",
+    )
+    greeting = _tx(lang, "Hi", "Hola", "Здравствуйте")
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <h2 style="margin-top:0">{_esc(lobby_name)}</h2>
+  <p>{greeting}, <strong>{_esc(player_name)}</strong>.</p>
+  <p>{_esc(partner_text(kind, other_name, lang))}</p>
+  {f'<p style="text-align:center"><a href="{_esc(login_url)}" style="{_BUTTON_STYLE}">{_tx(lang, "Open your sign-up", "Abrir tu inscripción", "Открыть вашу регистрацию")}</a></p>' if login_url else ""}
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
   {_footer(reply_to, lang)}
 </div>"""
@@ -1002,6 +1176,37 @@ def render_player_space_magic_link(
   <p>{_tx(lang, "We received a request to access your player profile. Click the button below to log in instantly \u2014 this link is valid for <strong>1 hour</strong> and can only be used once.", "Recibimos una solicitud para acceder a tu perfil de jugador. Hac\u00e9 clic en el bot\u00f3n de abajo para ingresar \u2014 este enlace es v\u00e1lido por <strong>1 hora</strong> y solo se puede usar una vez.", "Мы получили запрос на доступ к вашему профилю игрока. Нажмите кнопку ниже, чтобы сразу войти. Ссылка действует <strong>1 час</strong> и работает только один раз.")}</p>
   {f'<p style="text-align:center"><a href="{_esc(player_url)}" style="{_BUTTON_STYLE}">{_tx(lang, "Open Player Hub", "Abrir Player Hub", "Открыть личный кабинет")}</a></p>' if player_url else ""}
   <p style="font-size:.9em;color:#666">{_tx(lang, "If you didn't request this link, you can safely ignore this email \u2014 your account has not been changed.", "Si no solicitaste este enlace, pod\u00e9s ignorar este email \u2014 tu cuenta no fue modificada.", "Если вы не запрашивали эту ссылку, просто не обращайте внимания на это письмо. Ваш аккаунт не изменён.")}</p>
+  <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+  {_no_reply_footer(lang)}
+</div>"""
+    return subject, body
+
+
+def render_profile_deleted_email(*, name: str, lang: str = "en") -> tuple[str, str]:
+    """Return ``(subject, html_body)`` that confirms a player deleted their Player Hub profile."""
+    subject = _tx(
+        lang,
+        "Your Player Hub profile is deleted",
+        "Tu perfil de Player Hub se ha eliminado",
+        "Ваш профиль игрока удалён",
+    )
+    greeting = _tx(
+        lang,
+        f"Hi <strong>{_esc(name)}</strong>.",
+        f"Hola, <strong>{_esc(name)}</strong>.",
+        f"Здравствуйте, <strong>{_esc(name)}</strong>.",
+    )
+    notice = _tx(
+        lang,
+        "Your Player Hub profile is deleted. If this was not you, contact the organizer of your events.",
+        "Tu perfil de Player Hub se ha eliminado. Si no has sido tú, habla con el organizador de tus eventos.",
+        "Ваш профиль игрока удалён. Если это были не вы, свяжитесь с организатором ваших событий.",
+    )
+    body = f"""\
+<div style="{_BASE_STYLE}">
+  <h2 style="margin-top:0">{subject}</h2>
+  <p>{greeting}</p>
+  <p>{notice}</p>
   <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
   {_no_reply_footer(lang)}
 </div>"""

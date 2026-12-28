@@ -26,6 +26,7 @@ from ..email import (
     OutgoingEmail,
     ScoreEmailReason,
     _tx,
+    render_event_reminder_email,
     render_next_round_email,
     render_score_email,
     render_tournament_finished_email,
@@ -33,15 +34,19 @@ from ..email import (
     send_emails_background,
 )
 from ..models import Match, MatchStatus
+from ..tournaments.pozo import PozoTournament
 from .player_delivery import (
     alert_channels,
     hub_event_url,
     hub_lobby_url,
     match_info_by_player,
     player_url,
+    pozo_info_by_player,
     push_next_round,
 )
 from . import player_secret_store
+from .calendar_file import calendar_link
+from .event_time import EventDetails, format_when
 from .push import hub_player_ids, push_ttl, send_push_to_players, send_push_to_profile, send_push_to_tournament
 from .schemas import AlertKind
 
@@ -185,6 +190,51 @@ def _email_context(tid: str, data: dict, info: dict) -> dict[str, str | None]:
 
 
 # ────────────────────────────────────────────────────────────────────────────
+# Event: the tournament is tomorrow (sent by event_reminders.py)
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def push_event_reminder(lang: str, when: str, location: str, changed: bool) -> str:
+    lead = (
+        _tx(lang, "New time", "Nuevo horario", "Новое время") if changed else _tx(lang, "Tomorrow", "Mañana", "Завтра")
+    )
+    text = f"{lead}: {when}"
+    return f"{text}, {location}" if location else text
+
+
+def notify_event_reminder(tid: str, data: dict, player_ids: set[str], changed: set[str]) -> None:
+    """Remind *player_ids* of the start. Those in *changed* were reminded of another time before."""
+    details = EventDetails.from_row(data)
+    location = details.location or ""
+
+    def render(pid: str, info: dict) -> tuple[str, str]:
+        lang = info.get("lang") or "en"
+        slug = data.get("alias") or tid
+        return render_event_reminder_email(
+            event_name=data.get("name", "Tournament"),
+            player_name=info["name"],
+            when=format_when(details, lang),
+            location=location,
+            calendar_url=calendar_link("tournaments", tid),
+            open_path=f"/tv/{slug}?player_token={info['token']}",
+            changed=pid in changed,
+            reply_to=(data.get("email_settings") or {}).get("reply_to", ""),
+            lang=lang,
+        )
+
+    _send_alert(
+        tid,
+        data,
+        "event_reminder",
+        player_ids,
+        body=push_event_reminder("en", format_when(details, "en"), location, False),
+        tag=f"{tid}-event-reminder",
+        render_email=render,
+        body_in=lambda pid, lang: push_event_reminder(lang, format_when(details, lang), location, pid in changed),
+    )
+
+
+# ────────────────────────────────────────────────────────────────────────────
 # Event: new round / matches ready
 # ────────────────────────────────────────────────────────────────────────────
 
@@ -192,24 +242,29 @@ def _email_context(tid: str, data: dict, info: dict) -> dict[str, str | None]:
 def notify_matches_ready(tid: str, data: dict, matches: list[Match]) -> None:
     """Tell all players in the given matches that their match is ready.
 
-    Called after admin generates a new round (Mexicano) or starts playoffs
-    (Group+Playoff, Mexicano, Playoff).
+    Called after admin generates a new round (Mexicano, Pozo) or starts playoffs
+    (Group+Playoff, Mexicano, Playoff, Pozo). A new Pozo round also tells the resting
+    players, so *matches* must then be the whole round. Each player gets one alert.
     """
     if not matches:
         return
     if (data.get("tv_settings") or {}).get("hide_schedule", False):
         return
 
-    player_ids: set[str] = set()
-    for m in matches:
-        if m.status != MatchStatus.COMPLETED:
-            player_ids |= _match_player_ids(m)
+    open_matches = [m for m in matches if m.status != MatchStatus.COMPLETED]
+    if not open_matches:
+        return
+    tournament = data.get("tournament")
+    secrets = player_secret_store.get_secrets_for_tournament(tid)
+    if isinstance(tournament, PozoTournament):
+        infos = pozo_info_by_player(tournament, open_matches, secrets)
+        player_ids = set(infos)
+    else:
+        infos = match_info_by_player(open_matches, secrets)
+        player_ids = set().union(*(_match_player_ids(m) for m in open_matches))
 
     if not player_ids:
         return
-
-    open_matches = [m for m in matches if m.status != MatchStatus.COMPLETED]
-    infos = match_info_by_player(open_matches, player_secret_store.get_secrets_for_tournament(tid))
 
     def render_email(pid: str, info: dict) -> tuple[str, str]:
         mine = infos[pid]

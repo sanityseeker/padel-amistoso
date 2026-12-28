@@ -3,6 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, write } from '../../api';
 import { t as tx, useLocale } from '../../i18n';
+import type { TournamentPrefix } from './query';
 import { FormActions, InfoHeading, Notice, ResponsiveSheet } from '../../ui';
 import { SeedList } from './SeedList';
 import { orderBody, useSeedOrder, type PlayoffSeeding } from './seeding';
@@ -16,7 +17,7 @@ export function SeedingDialog({
   onClose,
 }: {
   tid: string;
-  prefix: 'gp' | 'mex' | 'po';
+  prefix: TournamentPrefix;
   /** Live from the tournament status: a score can arrive while the dialog is open. */
   editable: boolean;
   onClose: () => void;

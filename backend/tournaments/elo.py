@@ -272,19 +272,19 @@ def tennis_sets_to_score(
 # ---------------------------------------------------------------------------
 
 
-def _clamp_delta(delta: float, result: tuple[int, int]) -> float:
-    """Ensure winners always gain and losers always lose ELO.
+def _clamp_delta(delta: float, result: tuple[int, int], min_delta: float = MIN_DELTA_WIN) -> float:
+    """Ensure winners always gain and losers always lose at least *min_delta* ELO.
 
     *result* must reflect who actually won the match (e.g. sets for tennis),
     not a margin proxy like total games, or a real match winner could be
     clamped as if they had lost. Draws are left unclamped.
     """
     if result[0] > result[1]:
-        # Winner: delta must be at least +MIN_DELTA_WIN
-        return max(delta, MIN_DELTA_WIN)
+        # Winner: delta must be at least +min_delta
+        return max(delta, min_delta)
     if result[0] < result[1]:
-        # Loser: delta must be at most -MIN_DELTA_WIN
-        return min(delta, -MIN_DELTA_WIN)
+        # Loser: delta must be at most -min_delta
+        return min(delta, -min_delta)
     return delta
 
 
@@ -303,6 +303,7 @@ def compute_1v1_update(
     match_result: tuple[int, int] | None = None,
     weight: float = 1.0,
     sets_won: tuple[int, int] | None = None,
+    min_delta: float = MIN_DELTA_WIN,
 ) -> float:
     """Compute the new ELO rating for a 1v1 match.
 
@@ -331,6 +332,7 @@ def compute_1v1_update(
         weight: Score-format weight applied to the raw delta (before
             reliability dampening and the winner/loser clamp).
         sets_won: ``(player_sets, opponent_sets)`` for multi-set matches.
+        min_delta: Smallest gain of a winner and loss of a loser.
 
     Returns:
         Updated rating.
@@ -345,7 +347,7 @@ def compute_1v1_update(
     # quickly during calibration.
     if opponent_matches_played is not None and matches_played >= RELIABILITY_THRESHOLD:
         delta *= reliability(opponent_matches_played)
-    return player_rating + _clamp_delta(delta, result)
+    return player_rating + _clamp_delta(delta, result, min_delta)
 
 
 # ---------------------------------------------------------------------------
@@ -377,6 +379,7 @@ def compute_2v2_update(
     match_result: tuple[int, int] | None = None,
     weight: float = 1.0,
     sets_won: tuple[int, int] | None = None,
+    min_delta: float = MIN_DELTA_WIN,
 ) -> float:
     """Compute the new ELO rating for one player in a 2v2 match.
 
@@ -408,6 +411,7 @@ def compute_2v2_update(
         weight: Score-format weight applied to the raw delta (before
             reliability dampening and the winner/loser clamp).
         sets_won: ``(team_sets, opponent_sets)`` for multi-set matches.
+        min_delta: Smallest gain of a winner and loss of a loser.
 
     Returns:
         Updated rating.
@@ -424,7 +428,7 @@ def compute_2v2_update(
     if opponent_matches is not None and matches_played >= RELIABILITY_THRESHOLD:
         opp_rel = min(reliability(opponent_matches[0]), reliability(opponent_matches[1]))
         delta *= opp_rel
-    return player_rating + _clamp_delta(delta, result)
+    return player_rating + _clamp_delta(delta, result, min_delta)
 
 
 # ---------------------------------------------------------------------------
@@ -439,6 +443,7 @@ def compute_match_elo_updates(
     team_mode: bool,
     k_factor_overrides: dict[str, int] | None = None,
     weight: float = 1.0,
+    min_delta: float = MIN_DELTA_WIN,
 ) -> list[EloUpdate]:
     """Process a completed match and return ELO updates for every participant.
 
@@ -451,6 +456,8 @@ def compute_match_elo_updates(
             for players with a custom K-factor override.
         weight: Score-format weight for this match (see
             ``SCORE_FORMAT_WEIGHTS``); callers add any length factor.
+        min_delta: Smallest gain of a winner and loss of a loser.  Lower it
+            only for matches whose weight would otherwise be overridden by it.
 
     Returns:
         List of ``EloUpdate`` -- one per player in the match.
@@ -498,6 +505,7 @@ def compute_match_elo_updates(
                 match_result=result,
                 weight=weight,
                 sets_won=sets_won,
+                min_delta=min_delta,
             )
             updates.append(
                 EloUpdate(
@@ -531,6 +539,7 @@ def compute_match_elo_updates(
                 match_result=reversed_result,
                 weight=weight,
                 sets_won=sets_won_rev,
+                min_delta=min_delta,
             )
             updates.append(
                 EloUpdate(
@@ -560,6 +569,7 @@ def compute_match_elo_updates(
             match_result=result,
             weight=weight,
             sets_won=sets_won,
+            min_delta=min_delta,
         )
         new_elo2 = compute_1v1_update(
             elo2,
@@ -571,6 +581,7 @@ def compute_match_elo_updates(
             match_result=(result[1], result[0]),
             weight=weight,
             sets_won=sets_won_rev,
+            min_delta=min_delta,
         )
 
         updates.append(

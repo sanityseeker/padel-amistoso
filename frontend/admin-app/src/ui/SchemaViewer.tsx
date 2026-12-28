@@ -48,6 +48,7 @@ export function SchemaViewer({
   actions,
   onOpen,
   minText = '0.75rem',
+  maxFit,
   testId,
 }: {
   markup: string;
@@ -57,6 +58,8 @@ export function SchemaViewer({
   onOpen?: () => void;
   /** Smallest on-screen size of the names the opening zoom may give, as a CSS length. */
   minText?: string;
+  /** Largest share of its own size "Fit" may draw it at: a one-match bracket would fill a TV. */
+  maxFit?: number;
   testId?: string;
 }) {
   useLocale();
@@ -135,7 +138,8 @@ export function SchemaViewer({
     return () => el.removeEventListener('wheel', wheel);
   }, []);
 
-  const width = zoom !== null && natural ? `${Math.round(natural * zoom)}px` : '100%';
+  const fitted = maxFit && natural ? `min(100%, ${Math.round(natural * maxFit)}px)` : '100%';
+  const width = zoom !== null && natural ? `${Math.round(natural * zoom)}px` : fitted;
   const sized = { width, maxWidth: zoom === null ? '100%' : 'none' };
   const picture = (
     <SchemaSvg

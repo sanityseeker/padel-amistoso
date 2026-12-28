@@ -3,8 +3,42 @@ import { ActionIcon, Group, Popover, Text } from '@mantine/core';
 import { IconInfoCircle } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../i18n';
 
+// The info button of a heading. It opens on click, so it works by touch and keyboard too.
+export function InfoButton({ topic, children }: { topic: string; children: ReactNode }) {
+  useLocale();
+  const [opened, setOpened] = useState(false);
+  return (
+    <Popover
+      opened={opened}
+      onChange={setOpened}
+      width={300}
+      position="bottom"
+      withArrow
+      shadow="md"
+    >
+      <Popover.Target>
+        <ActionIcon
+          size="sm"
+          aria-label={tx('More about: {topic}', { topic })}
+          onClick={() => setOpened((o) => !o)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOpened(false);
+          }}
+          // Inside a dialog, Esc closes this explanation first and leaves the dialog open.
+          data-mantine-stop-propagation={opened || undefined}
+        >
+          <IconInfoCircle size={16} />
+        </ActionIcon>
+      </Popover.Target>
+      <Popover.Dropdown maw="calc(100vw - 32px)">
+        <Text size="sm">{children}</Text>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
 // A small heading with an info button. Keep the screen to short labels and put the longer explanation
-// here: it opens on click, so it works by touch and keyboard too.
+// behind the button.
 export function InfoHeading({
   title,
   children,
@@ -18,8 +52,6 @@ export function InfoHeading({
   /** Names the info button, when it must differ from the title. */
   topic?: string;
 }) {
-  useLocale();
-  const [opened, setOpened] = useState(false);
   return (
     <Group gap={4} wrap="nowrap">
       <Text
@@ -30,32 +62,7 @@ export function InfoHeading({
       >
         {title}
       </Text>
-      <Popover
-        opened={opened}
-        onChange={setOpened}
-        width={300}
-        position="bottom"
-        withArrow
-        shadow="md"
-      >
-        <Popover.Target>
-          <ActionIcon
-            size="sm"
-            aria-label={tx('More about: {topic}', { topic })}
-            onClick={() => setOpened((o) => !o)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setOpened(false);
-            }}
-            // Inside a dialog, Esc closes this explanation first and leaves the dialog open.
-            data-mantine-stop-propagation={opened || undefined}
-          >
-            <IconInfoCircle size={16} />
-          </ActionIcon>
-        </Popover.Target>
-        <Popover.Dropdown maw="calc(100vw - 32px)">
-          <Text size="sm">{children}</Text>
-        </Popover.Dropdown>
-      </Popover>
+      <InfoButton topic={topic}>{children}</InfoButton>
     </Group>
   );
 }

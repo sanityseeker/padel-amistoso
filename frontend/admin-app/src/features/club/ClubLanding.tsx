@@ -19,6 +19,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { formatType } from '../../api';
 import { ErrorState, Loading } from '../../components';
 import { publicApi, publicEventUrl, type PublicEvent } from '../../events/api';
+import { formatEventWhen } from '../../eventTime';
 import { t as tx, useLocale } from '../../i18n';
 import { PLAYER_TOKEN, playerApi } from '../../player/api';
 import { sportProps } from '../../theme';
@@ -102,6 +103,9 @@ function Rows({ items, hideSport }: { items: ClubEvent[]; hideSport: boolean }) 
           key={event.kind + ':' + event.id}
           href={publicEventUrl(event)}
           title={event.name}
+          meta={[formatEventWhen(event, { short: true }), event.location]
+            .filter(Boolean)
+            .join(' · ')}
           testId="club-event"
           sport={event.sport}
           leading={event.pinned ? <IconPin size={16} aria-label={tx('Pinned')} /> : undefined}
@@ -121,12 +125,22 @@ function Rows({ items, hideSport }: { items: ClubEvent[]; hideSport: boolean }) 
                 {tx(STATUS[event.status])}
               </StatusBadge>
               <Text size="xs" c="dimmed">
-                {event.kind === 'registration'
-                  ? tx('{n} registered', {
-                      n: event.registrant_count || 0,
-                    })
-                  : formatType(event.type, event.league)}
+                {event.kind !== 'registration'
+                  ? formatType(event.type, event.league)
+                  : event.max_players != null
+                    ? tx('{count} / {max} registered', {
+                        count: event.registrant_count || 0,
+                        max: event.max_players,
+                      })
+                    : tx('{n} registered', {
+                        n: event.registrant_count || 0,
+                      })}
               </Text>
+              {event.full && (
+                <StatusBadge size="xs" tone="warning">
+                  {tx('Full')}
+                </StatusBadge>
+              )}
               {event.join_code_required && (
                 <StatusBadge size="xs" variant="outline">
                   {tx('Join code', { context: 'badge' })}

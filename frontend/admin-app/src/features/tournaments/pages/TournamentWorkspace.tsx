@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   Anchor,
   Badge,
+  Box,
   Group,
   Paper,
   ScrollArea,
@@ -23,6 +24,7 @@ import {
   IconListNumbers,
   IconPlayerStop,
   IconPin,
+  IconRepeat,
   IconTrash,
   IconX,
   IconArrowBackUp,
@@ -41,6 +43,7 @@ import { PlayerCardModal, type CardSource, type CardStage } from '../../playerca
 const adminCardSource: CardSource = { realm: 'admin', fetch: <T,>(path: string) => api<T>(path) };
 import { ErrorState, Loading, useOverview } from '../../../components';
 import { useAuth } from '../../../auth';
+import { useDemoAccount } from '../../../useDemoAccount';
 import { firstStepsKey, useDismissed } from '../../../firstSteps';
 import { isMine } from '../../hub/model';
 import { GhostPurgeField, purgeQuery, useGhostPurge } from '../GhostPurge';
@@ -49,6 +52,7 @@ import { useItemActions } from '../../switcher/actions';
 import { useViewState } from '../../switcher/viewState';
 import { useRegisterWorkspace } from '../../switcher/workspace';
 import { workspaceQuery } from '../../../admin/tournament/query';
+import type { Ctx } from '../../../admin/tournament/scoring';
 import { PlayerCodes } from '../../../admin/tournament/PlayerCodes';
 import { TournamentNotes } from '../../../admin/settings/NotesPanel';
 import { AnnouncementsPanel } from '../../../admin/tournament/AnnouncementsPanel';
@@ -70,6 +74,8 @@ import {
   type ScorePayload,
 } from '../../../admin/tournament/scoring';
 import { useRecordScore, useReviewActions } from '../../../admin/tournament/useScoreActions';
+import { useRevealMatch } from '../../outbox/reveal';
+import { useOutboxItems } from '../../outbox/useOutbox';
 import type { LeagueRound, Match } from '../../../types';
 import {
   CloseRoundDialog,
@@ -103,6 +109,12 @@ import { NextStepButton, WorkspaceHeader, type MenuEntry, type NextStep } from '
 import classes from '../Workspace.module.css';
 import { Notice } from '../../../ui/Notice';
 import { GroupHighlightInput } from '../../../admin/tournament/GroupHighlightInput';
+import { EndDialog } from '../../pozo/EndDialog';
+import { FinalPlaces } from '../../pozo/FinalPlaces';
+import { Ladder } from '../../pozo/Ladder';
+import { LadderStandings } from '../../pozo/LadderStandings';
+import { asPozo } from '../../pozo/model';
+import { useLadderSteps } from '../../pozo/steps';
 
 // Read-only match lists never score; one function keeps their memoized rows stable.
 const ignoreScore = () => undefined;
@@ -126,13 +138,17 @@ interface MatchScope {
   roundKey: (m: Match) => string;
   group?: string;
   groupOf: Map<string, string>;
+  /** Matches whose unsent score needs a decision: listed under "To play" whatever their status. */
+  stuck?: ReadonlySet<string>;
 }
 
 const visibleMatches = (matches: Match[], scope: MatchScope) =>
   matches.filter(
     (m) =>
       (scope.filter === 'all' ||
-        (scope.filter === 'completed' ? m.status === 'completed' : m.status !== 'completed')) &&
+        (scope.filter === 'completed'
+          ? m.status === 'completed'
+          : m.status !== 'completed' || !!scope.stuck?.has(m.id))) &&
       (!scope.round || scope.round === 'all' || scope.roundKey(m) === scope.round) &&
       (!scope.group || scope.groupOf.get(m.id) === scope.group),
   );
@@ -142,6 +158,7 @@ type Dialog =
   | { kind: 'pairings'; title: string }
   | { kind: 'playoffs'; title: string }
   | { kind: 'seeding' }
+  | { kind: 'pozo-end' }
   | { kind: 'export' }
   | { kind: 'activity' }
   | { kind: 'settings'; tab?: SettingsTab }
@@ -162,6 +179,7 @@ function Workspace({ id }: { id: string }) {
   const items = useOpenItems();
   const itemActions = useItemActions();
   const { user } = useAuth();
+  const demo = useDemoAccount();
   const ownEvents = useOverview().tournaments.data;
   const [stepsHidden, hideSteps] = useDismissed(firstStepsKey('organizer', user?.username ?? ''));
   // One request: status, the phase's matches, settings, the list entry and the caller's rights.
@@ -240,6 +258,9 @@ function Workspace({ id }: { id: string }) {
   const filterRef = useRef<HTMLDivElement | null>(null);
   const standingsRef = useRef<HTMLDivElement | null>(null);
   const record = useRecordScore(id, page?.ctx ?? 'mex');
+  const unsent = useOutboxItems('admin');
+  // "Next to score" passes over matches whose score waits to be sent.
+  const hasUnsent = (matchId: string) => unsent.some((i) => i.tid === id && i.matchId === matchId);
   const saved = useRef(false);
   const closeEditor = (matchId: string) => {
     const afterSave = saved.current;
@@ -457,6 +478,14 @@ function Workspace({ id }: { id: string }) {
           };
     return null;
   })();
+  const ladderSteps = useLadderSteps(id, loaded, {
+    canEdit,
+    pending: loadedPending.length,
+    disputed: loadedMatches.some((m) => m.disputed),
+    onEnd: () => openDialog({ kind: 'pozo-end' }),
+    onUndoEnd: () => direct.mutate({ action: 'undo-end', message: tx('Rounds reopened') }),
+    onRound: () => view.patch({ round: undefined }, { replace: true }),
+  });
   // League rounds never wait for every score: unplayed matches are resolved when the round closes.
   const disabledReason = league
     ? undefined
@@ -465,19 +494,25 @@ function Workspace({ id }: { id: string }) {
         ? tx('1 match still to play')
         : tx('{n} matches still to play', { n: loadedPending.length })
       : undefined;
-  const next: NextStep | null = nextAction ? { ...nextAction, disabledReason } : null;
+  const next: NextStep | null =
+    ladderSteps.next ?? (nextAction ? { ...nextAction, disabledReason } : null);
 
   const selectedId = view.state.selectedMatchId;
   const mexRounds = prefix === 'mex' && loaded?.status.phase === 'mexicano';
   // Chips narrow the list by round: Mexicano rounds by number, play-off rounds by label.
-  const roundKey = (m: Match) => (mexRounds ? String(m.round_number) : m.round_label);
-  const roundValues = mexRounds
+  // A running Pozo shows one round as courts, the current one unless another is picked.
+  const ladder = prefix === 'pozo' && loaded?.status.phase === 'rounds';
+  const numbered = mexRounds || ladder;
+  const roundKey = (m: Match) => (numbered ? String(m.round_number) : m.round_label);
+  const roundValues = numbered
     ? []
     : [...new Set(loadedMatches.map((m) => m.round_label).filter(Boolean))];
   const round =
-    view.state.round && (mexRounds || roundValues.includes(view.state.round))
+    view.state.round && (numbered || roundValues.includes(view.state.round))
       ? view.state.round
       : undefined;
+  const currentRound = loaded?.status.current_round ?? 0;
+  const ladderRound = Math.min(Number(round) || currentRound, currentRound);
   // Group filter (group stage only): the group chips in the match list and the standings share it.
   const groupOf = new Map<string, string>();
   if (loaded?.groupStage && loaded.data.matches && !Array.isArray(loaded.data.matches))
@@ -488,7 +523,17 @@ function Workspace({ id }: { id: string }) {
     loaded?.groupStage && groupNames.includes(view.state.group ?? '')
       ? view.state.group
       : undefined;
-  const scope: MatchScope = { filter, round, roundKey, group, groupOf };
+  const stuck = new Set(
+    unsent.filter((i) => i.tid === id && i.state !== 'pending').map((i) => i.matchId),
+  );
+  const scope: MatchScope = {
+    filter: ladder ? 'all' : filter,
+    round: ladder ? String(ladderRound) : round,
+    roundKey,
+    group,
+    groupOf,
+    stuck,
+  };
   const visibleIds = (loaded ? visibleMatches(loadedMatches, scope) : []).map((m) => m.id);
   const scoreMatch = (matchId: string | undefined) => {
     if (!matchId || !canEdit) return;
@@ -496,23 +541,40 @@ function Workspace({ id }: { id: string }) {
     if (target && scoreLock?.(target)) return;
     setEditing({ id: matchId, purpose: 'record', from: 'list' });
   };
+  useRevealMatch(!!page && (!canEdit || !payments.isPending), (matchId) => {
+    const found = loadedMatches.find((m) => m.id === matchId);
+    if (!found) return;
+    setStage('now');
+    // One patch: a second one in the same tick would drop the first.
+    view.patch(
+      {
+        view: firstView,
+        filter: 'all',
+        group: undefined,
+        round: ladder ? String(found.round_number) : undefined,
+        selectedMatchId: matchId,
+      },
+      { replace: true },
+    );
+  });
   useRegisterWorkspace(
     {
       tid: id,
       name: tournament?.name ?? id,
       canEdit,
-      nextRoundLabel: nextAction?.label ?? null,
+      nextRoundLabel: next?.label ?? null,
       reviewCount: loaded && canEdit ? reviewItems(loadedMatches, loaded.settings).length : 0,
       hasPending: loadedPending.length > 0,
     },
     {
       nextRound: () => {
-        if (nextAction && !disabledReason) nextAction.onClick();
+        if (next && !next.disabledReason) next.onClick();
       },
       scoreNext: () => {
         setTab(firstView);
-        setFilter('pending');
-        scoreMatch(loadedPending[0]?.id);
+        // One patch: a second one in the same tick would drop the first.
+        view.patch({ filter: 'pending', round: undefined }, { replace: true });
+        scoreMatch(loadedPending.find((m) => !hasUnsent(m.id))?.id);
       },
       scoreSelected: () => scoreMatch(selectedId ?? visibleIds[0]),
       moveSelection: (delta) => {
@@ -525,9 +587,13 @@ function Workspace({ id }: { id: string }) {
           ?.scrollIntoView?.({ block: 'nearest' });
       },
       focusMatch: (matchId) => {
-        setTab(firstView);
-        setFilter('all');
-        view.patch({ selectedMatchId: matchId });
+        const found = loadedMatches.find((m) => m.id === matchId);
+        view.patch({
+          view: firstView,
+          filter: 'all',
+          selectedMatchId: matchId,
+          ...(ladder && found ? { round: String(found.round_number) } : {}),
+        });
         window.setTimeout(
           () =>
             document
@@ -568,7 +634,8 @@ function Workspace({ id }: { id: string }) {
   }, [showStandingsPane, tab]);
 
   if (query.isPending) return <Loading />;
-  if (query.error && !missing)
+  // A failed refetch keeps the page: the data on screen is still usable.
+  if (query.error && !missing && !query.data)
     return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   if (!tournament || !query.data)
     return (
@@ -587,14 +654,19 @@ function Workspace({ id }: { id: string }) {
       status.current_round_info ??
       null)
     : null;
-  // Round history is listed with the Mexicano formatting but cannot be edited from a finished event.
-  const ctx = history ? 'mex' : query.data.ctx;
+  // Round history is listed with the round formatting but cannot be edited from a finished event.
+  const roundsCtx: Ctx = prefix === 'pozo' ? 'pozo' : 'mex';
+  const ctx = history ? roundsCtx : query.data.ctx;
   const matches = loadedMatches;
   const visible = visibleMatches(matches, scope);
   const reviews = pageReviews;
   const editingMatch = editing ? matches.find((m) => m.id === editing.id) : undefined;
   const canClear =
     status.phase !== 'finished' && !(ctx === 'gp-group' && status.phase !== 'groups');
+  // A Pozo clears only results of the latest round, while the rounds run.
+  const canClearMatch = (m: Match) =>
+    canClear &&
+    (ctx !== 'pozo' || (m.round_number === status.current_round && !asPozo(status).rounds_ended));
   const done = matches.filter((m) => m.status === 'completed').length;
   const scoreable = canEdit && !history;
   const openItem = items.find((i) => i.id === id && i.kind === 'tournament');
@@ -626,7 +698,7 @@ function Workspace({ id }: { id: string }) {
       key: 'export',
       label: tx('Export results'),
       icon: <IconDownload size={16} />,
-      onClick: () => setDialog({ kind: 'export' }),
+      onClick: () => setDialog({ kind: 'export' as const }),
     },
     ...(wide
       ? []
@@ -638,6 +710,19 @@ function Workspace({ id }: { id: string }) {
             onClick: () => setDialog({ kind: 'activity' as const }),
           },
         ]),
+    ...(canEdit && !demo
+      ? [
+          {
+            key: 'repeat',
+            label: tx('Repeat event'),
+            icon: <IconRepeat size={16} />,
+            onClick: () =>
+              navigate(
+                `/admin/new?repeat=${encodeURIComponent(id)}&type=${tournament.league ? 'league' : tournament.type}`,
+              ),
+          },
+        ]
+      : []),
     ...(canEdit
       ? [
           {
@@ -691,6 +776,7 @@ function Workspace({ id }: { id: string }) {
         onClick: () => direct.mutate({ action: 'end', message: tx('Rounds ended'), undo: true }),
       });
   }
+  menu.push(...ladderSteps.menu);
   // Rotating pairs: the organizer may stop the groups early instead of playing every round.
   if (
     canEdit &&
@@ -736,22 +822,40 @@ function Workspace({ id }: { id: string }) {
       : tx('Round {round}', { round: status.current_round })
     : null;
   const type = tournament.type as PhaseKind;
-  const phaseBar = mexRounds ? (
-    <RoundBar
-      rounds={status.current_round ?? 0}
-      current={status.current_round ?? 0}
-      league={league ? leagueInfo : undefined}
-      value={round ?? 'all'}
-      // A chosen round shows all of its matches: its results are what the chip is for.
-      onChange={(value) =>
-        view.patch(value === 'all' ? { round: undefined } : { round: value, filter: 'all' })
-      }
-    />
-  ) : (
-    <PhaseStepper type={type} phase={status.phase} />
-  );
+  const phaseBar =
+    ladder && currentRound ? (
+      <RoundBar
+        all={false}
+        rounds={currentRound}
+        current={currentRound}
+        value={String(ladderRound)}
+        onChange={(value) =>
+          view.patch({ round: value === String(currentRound) ? undefined : value })
+        }
+      />
+    ) : mexRounds ? (
+      <RoundBar
+        rounds={status.current_round ?? 0}
+        current={status.current_round ?? 0}
+        league={league ? leagueInfo : undefined}
+        value={round ?? 'all'}
+        // A chosen round shows all of its matches: its results are what the chip is for.
+        onChange={(value) =>
+          view.patch(value === 'all' ? { round: undefined } : { round: value, filter: 'all' })
+        }
+      />
+    ) : (
+      <PhaseStepper type={type} phase={status.phase} />
+    );
 
   const phaseNote = ((): string | null => {
+    if (prefix === 'pozo') {
+      if (status.phase === 'finished')
+        return history ? tx('Tournament finished from the standings (no play-offs).') : null;
+      return ladder && asPozo(status).rounds_ended
+        ? tx('Rounds ended. Start the play-offs or finish the tournament.')
+        : null;
+    }
     if (prefix !== 'mex') return null;
     if (status.phase === 'finished')
       return history
@@ -813,6 +917,7 @@ function Workspace({ id }: { id: string }) {
         m.team1.length &&
         m.team2.length &&
         !m.walkover &&
+        !hasUnsent(m.id) &&
         !scoreLock?.(m),
     );
     const at = matches.findIndex((m) => m.id === currentId);
@@ -826,7 +931,7 @@ function Workspace({ id }: { id: string }) {
       : null;
   const earlierRounds =
     playoffCtx && !earlierGroups && loaded?.rounds ? allMatches(loaded.rounds) : [];
-  const earlierName = earlierGroups ? tx('Group stage') : roundsTitle(league);
+  const earlierName = earlierGroups ? tx('Group stage') : roundsTitle(league, prefix);
   const earlierAll = earlierGroups ? Object.values(earlierGroups).flat() : earlierRounds;
   const hasEarlier = earlierAll.length > 0;
   const stageSwitch = hasEarlier && (
@@ -877,7 +982,7 @@ function Workspace({ id }: { id: string }) {
       )}
       <MatchList
         matches={earlierShown}
-        ctx={earlierGroups ? 'gp-group' : 'mex'}
+        ctx={earlierGroups ? 'gp-group' : roundsCtx}
         courts={status.assign_courts !== false}
         settings={settings}
         canEdit={false}
@@ -927,32 +1032,95 @@ function Workspace({ id }: { id: string }) {
     },
   ];
 
+  // Standings pane switch of a wide screen.
+  const standingsToggle = twoPane && (
+    <Button
+      size="compact-sm"
+      variant="subtle"
+      color="gray"
+      leftSection={
+        showStandingsPane ? (
+          <IconLayoutSidebarRightCollapse size={16} />
+        ) : (
+          <IconLayoutSidebarRightExpand size={16} />
+        )
+      }
+      aria-expanded={showStandingsPane}
+      aria-controls="standings-pane"
+      data-testid="standings-toggle"
+      onClick={() => {
+        if (showStandingsPane && tab === 'standings') setTab(firstView);
+        setStandingsHidden(showStandingsPane);
+      }}
+    >
+      {showStandingsPane ? tx('Hide standings') : tx('Show standings')}
+    </Button>
+  );
+  const steps = firstEvent && (
+    <StepList title={tx('First steps')} steps={firstEventSteps} onDismiss={hideSteps}>
+      <Group gap="md">
+        <Anchor component="button" type="button" size="sm" py={4} onClick={() => setTab('players')}>
+          {tx('Give players their codes')}
+        </Anchor>
+        <Anchor
+          component="button"
+          type="button"
+          size="sm"
+          py={4}
+          onClick={() => void itemActions.copyLink(itemRef)}
+        >
+          {tx('Copy public link')}
+        </Anchor>
+      </Group>
+    </StepList>
+  );
+  const scoreEditor = (m: Match) => (
+    <AdminScoreEntry
+      key={`${m.id}-record`}
+      surface="inline"
+      tid={id}
+      match={m}
+      ctx={ctx}
+      settings={settings}
+      shape={shape}
+      totalPoints={status.total_points_per_match ?? 0}
+      purpose="record"
+      canClear={canClearMatch(m)}
+      onClose={() => closeEditor(m.id)}
+      onSubmit={(payload, expected) => {
+        saved.current = true;
+        void record.mutate({ match: m, payload, expected });
+      }}
+    />
+  );
+  const inlineEditingId = editing && !phone && editing.from === 'list' ? editing.id : null;
+  // The courts come first: the first steps would push them off a phone's screen.
+  const ladderPane = (
+    <Stack gap="sm">
+      {!currentRound && steps}
+      <Ladder
+        tid={id}
+        page={query.data}
+        round={ladderRound}
+        matches={visible}
+        settings={settings}
+        canEdit={scoreable}
+        selectedId={selectedId}
+        editingId={inlineEditingId}
+        onScore={scoreFromList}
+        renderEditor={scoreEditor}
+        onComment={setCommentFor}
+        onHistory={setHistoryFor}
+        onReview={() => setTab('review')}
+        quick={phone ? undefined : { totalPoints: 0, onSave: quickSave, noLevel: true }}
+        controls={standingsToggle}
+      />
+      {!!currentRound && steps}
+    </Stack>
+  );
   const nowPane = (
     <Stack gap="sm">
-      {firstEvent && (
-        <StepList title={tx('First steps')} steps={firstEventSteps} onDismiss={hideSteps}>
-          <Group gap="md">
-            <Anchor
-              component="button"
-              type="button"
-              size="sm"
-              py={4}
-              onClick={() => setTab('players')}
-            >
-              {tx('Give players their codes')}
-            </Anchor>
-            <Anchor
-              component="button"
-              type="button"
-              size="sm"
-              py={4}
-              onClick={() => void itemActions.copyLink(itemRef)}
-            >
-              {tx('Copy public link')}
-            </Anchor>
-          </Group>
-        </StepList>
-      )}
+      {steps}
       {paneHeader(
         tx('Match centre'),
         <>
@@ -966,29 +1134,7 @@ function Workspace({ id }: { id: string }) {
               { value: 'all', label: tx('All matches') },
             ]}
           />
-          {twoPane && (
-            <Button
-              size="compact-sm"
-              variant="subtle"
-              color="gray"
-              leftSection={
-                showStandingsPane ? (
-                  <IconLayoutSidebarRightCollapse size={16} />
-                ) : (
-                  <IconLayoutSidebarRightExpand size={16} />
-                )
-              }
-              aria-expanded={showStandingsPane}
-              aria-controls="standings-pane"
-              data-testid="standings-toggle"
-              onClick={() => {
-                if (showStandingsPane && tab === 'standings') setTab(firstView);
-                setStandingsHidden(showStandingsPane);
-              }}
-            >
-              {showStandingsPane ? tx('Hide standings') : tx('Show standings')}
-            </Button>
-          )}
+          {standingsToggle}
         </>,
       )}
       {loaded?.groupStage && groupNames.length > 1 && (
@@ -1046,41 +1192,28 @@ function Workspace({ id }: { id: string }) {
         <EmptyState title={emptyTitle.title}>{emptyTitle.text}</EmptyState>
       ) : (
         <MatchList
+          tid={id}
           matches={visible}
           ctx={ctx}
           courts={status.assign_courts !== false}
           settings={settings}
           canEdit={scoreable}
           selectedId={selectedId}
-          editingId={editing && !phone && editing.from === 'list' ? editing.id : null}
+          editingId={inlineEditingId}
           onScore={scoreFromList}
           quick={quick}
           scoreLock={scoreLock}
           renderMenu={renderMenu}
-          renderEditor={(m) => (
-            <AdminScoreEntry
-              key={`${m.id}-record`}
-              surface="inline"
-              tid={id}
-              match={m}
-              ctx={ctx}
-              settings={settings}
-              shape={shape}
-              totalPoints={status.total_points_per_match ?? 0}
-              purpose="record"
-              canClear={canClear}
-              onClose={() => closeEditor(m.id)}
-              onSubmit={(payload) => {
-                saved.current = true;
-                void record.mutate({ match: m, payload });
-              }}
-            />
-          )}
+          renderEditor={scoreEditor}
         />
       )}
     </Stack>
   );
-  const matchesPane = hasEarlier && stage === 'earlier' ? earlierPane : nowPane;
+  const matchesPane = ladder
+    ? ladderPane
+    : hasEarlier && stage === 'earlier'
+      ? earlierPane
+      : nowPane;
 
   const standingsGroup = groupNames.includes(view.state.group ?? '')
     ? view.state.group!
@@ -1092,72 +1225,81 @@ function Workspace({ id }: { id: string }) {
       : [];
   // Team events name the column "Team", as the TV page does.
   const nameLabel = Object.keys(status.team_roster ?? {}).length ? tx('Team') : undefined;
-  const standingsPane = status.leaderboard ? (
-    <Stack gap="xs">
-      <StandingsTable
-        rows={toStandingRows(status.leaderboard)}
-        preset={league ? 'league' : 'mexicano'}
-        nameLabel={nameLabel}
-        onSelect={(row) => setCardFor({ id: row.id, stage: 'rounds' })}
+  const standingsPane =
+    prefix === 'pozo' ? (
+      <LadderStandings
+        status={asPozo(status)}
+        onSelect={(playerId) => setCardFor({ id: playerId, stage: 'rounds' })}
       />
-      {league && <TieBreakInfo rule={status.tie_rule} sets />}
-    </Stack>
-  ) : standingGroups ? (
-    <Stack gap="md">
-      {groupNames.length > 1 && (
-        <ScrollArea type="never" scrollbars="x">
-          <SegmentedControl
-            value={standingsGroup}
-            onChange={(value) => view.patch({ group: value }, { replace: true })}
-            aria-label={tx('Group')}
-            data={groupNames.map((name) => ({ value: name, label: tx('Group {name}', { name }) }))}
-          />
-        </ScrollArea>
-      )}
-      {standingsGroup && (
-        <Stack gap="xs">
-          <Title order={2}>{tx('Group {name}', { name: standingsGroup })}</Title>
-          <StandingsTable
-            rows={toStandingRows(standingGroups[standingsGroup] ?? [])}
-            preset="group"
-            density="compact"
-            nameLabel={nameLabel}
-            highlightPlaces={groupHighlight(settings, standingsGroup)}
-            sets={settings.score_mode['gp-group'] === 'sets'}
-            onSelect={(row) => setCardFor({ id: row.id, stage: 'group' })}
-          />
-          <TieBreakInfo
-            rule={status.tie_rule}
-            sets={
-              settings.score_mode['gp-group'] === 'sets' ||
-              (standingGroups[standingsGroup] ?? []).some((r) => r.sets_won || r.sets_lost)
-            }
-          />
-          {canEdit && (
-            <GroupHighlightInput
-              key={standingsGroup}
-              tid={id}
-              group={standingsGroup}
-              value={groupHighlight(settings, standingsGroup)}
+    ) : status.leaderboard ? (
+      <Stack gap="xs">
+        <StandingsTable
+          rows={toStandingRows(status.leaderboard)}
+          preset={league ? 'league' : 'mexicano'}
+          nameLabel={nameLabel}
+          onSelect={(row) => setCardFor({ id: row.id, stage: 'rounds' })}
+        />
+        {league && <TieBreakInfo rule={status.tie_rule} sets />}
+      </Stack>
+    ) : standingGroups ? (
+      <Stack gap="md">
+        {groupNames.length > 1 && (
+          <ScrollArea type="never" scrollbars="x">
+            <SegmentedControl
+              value={standingsGroup}
+              onChange={(value) => view.patch({ group: value }, { replace: true })}
+              aria-label={tx('Group')}
+              data={groupNames.map((name) => ({
+                value: name,
+                label: tx('Group {name}', { name }),
+              }))}
             />
-          )}
-        </Stack>
-      )}
-      {readOnlyGroupMatches.length > 0 && (
-        <Stack gap="xs">
-          <Text variant="eyebrow">{tx('Group matches')}</Text>
-          <MatchList
-            matches={readOnlyGroupMatches}
-            ctx="gp-group"
-            courts={status.assign_courts !== false}
-            settings={settings}
-            canEdit={false}
-            onScore={ignoreScore}
-          />
-        </Stack>
-      )}
-    </Stack>
-  ) : null;
+          </ScrollArea>
+        )}
+        {standingsGroup && (
+          <Stack gap="xs">
+            <Title order={2}>{tx('Group {name}', { name: standingsGroup })}</Title>
+            <StandingsTable
+              rows={toStandingRows(standingGroups[standingsGroup] ?? [])}
+              preset="group"
+              density="compact"
+              nameLabel={nameLabel}
+              highlightPlaces={groupHighlight(settings, standingsGroup)}
+              sets={settings.score_mode['gp-group'] === 'sets'}
+              onSelect={(row) => setCardFor({ id: row.id, stage: 'group' })}
+            />
+            <TieBreakInfo
+              rule={status.tie_rule}
+              sets={
+                settings.score_mode['gp-group'] === 'sets' ||
+                (standingGroups[standingsGroup] ?? []).some((r) => r.sets_won || r.sets_lost)
+              }
+            />
+            {canEdit && (
+              <GroupHighlightInput
+                key={standingsGroup}
+                tid={id}
+                group={standingsGroup}
+                value={groupHighlight(settings, standingsGroup)}
+              />
+            )}
+          </Stack>
+        )}
+        {readOnlyGroupMatches.length > 0 && (
+          <Stack gap="xs">
+            <Text variant="eyebrow">{tx('Group matches')}</Text>
+            <MatchList
+              matches={readOnlyGroupMatches}
+              ctx="gp-group"
+              courts={status.assign_courts !== false}
+              settings={settings}
+              canEdit={false}
+              onScore={ignoreScore}
+            />
+          </Stack>
+        )}
+      </Stack>
+    ) : null;
 
   return (
     <Stack
@@ -1185,13 +1327,18 @@ function Workspace({ id }: { id: string }) {
           {phaseNote}
         </Notice>
       )}
+      {prefix === 'pozo' && status.phase === 'finished' && (
+        <Box mb="md">
+          <FinalPlaces status={asPozo(status)} />
+        </Box>
+      )}
       <Tabs value={twoPane && tab === 'standings' ? 'matches' : tab} onChange={setTab}>
         <Tabs.List mb="md">
           {twoPane ? (
             <Tabs.Tab value="matches">{tx('Overview')}</Tabs.Tab>
           ) : (
             <>
-              <Tabs.Tab value="matches">{tx('Matches')}</Tabs.Tab>
+              <Tabs.Tab value="matches">{ladder ? tx('Courts') : tx('Matches')}</Tabs.Tab>
               {hasStandings && <Tabs.Tab value="standings">{tx('Standings')}</Tabs.Tab>}
             </>
           )}
@@ -1279,9 +1426,23 @@ function Workspace({ id }: { id: string }) {
                 list: status.withdrawals ?? [],
                 unavailable: status.withdraw_unavailable_ids ?? [],
                 phase: status.phase,
-                canWithdraw: prefix !== 'mex' || status.phase === 'playoffs',
+                // Formats with rounds withdraw from the play-offs only.
+                canWithdraw: (prefix !== 'mex' && prefix !== 'pozo') || status.phase === 'playoffs',
               }}
-              roster={{ prefix, phase: status.phase, groups: loaded?.groupStage ? groupNames : [] }}
+              roster={{
+                prefix,
+                phase: status.phase,
+                groups: loaded?.groupStage ? groupNames : [],
+                teams:
+                  prefix === 'pozo' && Object.keys(status.team_roster ?? {}).length
+                    ? {
+                        members: status.team_roster!,
+                        names: Object.fromEntries(
+                          (status.players ?? []).map((p) => [p.id, p.name]),
+                        ),
+                      }
+                    : undefined,
+              }}
             />
           </Tabs.Panel>
         )}
@@ -1345,7 +1506,7 @@ function Workspace({ id }: { id: string }) {
           shape={shape}
           totalPoints={status.total_points_per_match ?? 0}
           purpose={editing.purpose}
-          canClear={canClear}
+          canClear={canClearMatch(editingMatch)}
           onClose={() => setEditing(null)}
           onNext={
             phone && editing.purpose === 'record' && nextToScore(editing.id)
@@ -1357,7 +1518,7 @@ function Workspace({ id }: { id: string }) {
                 }
               : undefined
           }
-          onSubmit={(payload) =>
+          onSubmit={(payload, expected) =>
             editing.purpose === 'resolve'
               ? review.resolve(
                   editingMatch,
@@ -1365,7 +1526,7 @@ function Workspace({ id }: { id: string }) {
                     ? { chosen: 'custom', sets: payload.sets }
                     : { chosen: 'custom', score1: payload.score[0], score2: payload.score[1] },
                 )
-              : void record.mutate({ match: editingMatch, payload })
+              : void record.mutate({ match: editingMatch, payload, expected })
           }
         />
       )}
@@ -1423,7 +1584,7 @@ function Workspace({ id }: { id: string }) {
         />
       )}
       {dialog?.kind === 'playoffs' &&
-        prefix !== 'po' &&
+        (prefix === 'gp' || prefix === 'mex') &&
         status.phase !== 'playoffs' &&
         status.phase !== 'finished' && (
           <PlayoffsDialog
@@ -1435,6 +1596,14 @@ function Workspace({ id }: { id: string }) {
             onClose={() => setDialog(null)}
           />
         )}
+      {dialog?.kind === 'pozo-end' && canEdit && ladder && (
+        <EndDialog
+          tid={id}
+          status={asPozo(status)}
+          settings={settings}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'seeding' && canEdit && (
         <SeedingDialog
           tid={id}

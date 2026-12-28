@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';
 import { Providers } from './app/providers';
 import { ready as languageReady } from './i18n';
+import { serverReachable } from './network';
 import { createAppRouter } from './router';
 import { applyHashMigration } from './shell/hashMigration';
 
@@ -15,18 +16,25 @@ declare global {
 }
 window.__bootId = Math.random().toString(36).slice(2);
 
-// After a deploy the previous build's hashed chunks are gone. Reload once into the
-// new build instead of leaving a blank screen; the guard prevents a reload loop.
+// After a deploy the previous build's hashed chunks are gone. Reload once into the new build; the
+// guard prevents a reload loop. A chunk also fails without a network, and a reload would then leave
+// the browser's offline page, so the server must answer first. The import rejects in every case.
 const CHUNK_RELOAD_KEY = 'amistoso-chunk-reload';
-window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault();
+window.addEventListener('vite:preloadError', () => {
   try {
     if (sessionStorage.getItem(CHUNK_RELOAD_KEY)) return;
-    sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
   } catch {
     return;
   }
-  window.location.reload();
+  void serverReachable().then((reachable) => {
+    if (!reachable) return;
+    try {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+    } catch {
+      return;
+    }
+    window.location.reload();
+  });
 });
 window.setTimeout(() => {
   try {

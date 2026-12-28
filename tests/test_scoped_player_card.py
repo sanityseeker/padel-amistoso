@@ -12,15 +12,16 @@ from backend.api import state as state_mod
 from backend.api.db import get_db
 from backend.api.leaderboard_cache import invalidate_leaderboard_cache
 from backend.api.routes_clubs import _CLUB_CARD_MATCH_FIELDS
-from backend.auth.security import create_access_token, create_profile_token
+from backend.auth.security import create_access_token
 from backend.api import db as db_mod
+from tests.conftest import live_profile_headers
 
 PII_KEYS = {"email", "contact", "passphrase", "token", "is_ghost", "auto_login_token"}
 BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
 def _profile_headers(profile_id: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_profile_token(profile_id)}"}
+    return live_profile_headers(profile_id)
 
 
 VIEWER = "pp_viewer"  # a member of club A (not of club B)
@@ -436,7 +437,8 @@ class TestLegacyFields:
             "elo_history",
         }
         assert legacy <= set(body)
-        assert set(body) - legacy <= {"is_team", "members", "stages", "league", "stats", "has_profile", "recent_total"}
+        added = {"is_team", "members", "stages", "league", "type", "stats", "has_profile", "recent_total"}
+        assert set(body) - legacy <= added
 
     def test_club_card_keeps_its_shape(self, client, world) -> None:
         res = client.get(

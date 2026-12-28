@@ -22,6 +22,7 @@ from ..tournaments import MexicanoLeague, MexicanoTournament
 from ..tournaments.mexicano.league import RoundInfo, RoundStatus
 from ..tournaments.playoff import DoubleEliminationBracket, EspejoParallelBracket, bracket_matches
 from ..viz import SchemaTheme, render_playoff_schema
+from .event_time import EventDetails, apply_event_patch
 from .helpers import (
     _espejo_schema_target,
     _is_bye_match,
@@ -45,7 +46,7 @@ from .helpers import (
     _require_editor_access,
     _visible_match,
     schedule_hidden_for,
-    _require_score_permission,
+    _begin_score,
     _sanitize_demo_create_request,
     _find_match,
     _store_tournament,
@@ -79,6 +80,7 @@ from .schemas import (
     UpdateCourtsRequest,
 )
 from .league_alerts import email_organizers_unavailable
+from .organizer_alerts import notify_league_unavailable
 from .routes_playoff_start import check_standings, start_errors, start_options
 from .routes_withdrawals import withdraw_unavailable_ids, withdrawal_summaries
 from .state import (
@@ -168,6 +170,7 @@ async def create_mexicano(req: CreateMexicanoRequest, request: Request, user=Dep
     _require_demo_can_create_tournament(user)
     _sanitize_demo_create_request(req, user)
     _require_club_join_access(req.club_id, user)
+    event = apply_event_patch(EventDetails(), req)
     individual_players = [Player(name=n) for n in req.player_names]
     courts = [Court(name=n) for n in req.court_names] if req.assign_courts else []
 
@@ -234,6 +237,7 @@ async def create_mexicano(req: CreateMexicanoRequest, request: Request, user=Dep
         community_id=req.community_id,
         season_id=req.season_id,
         club_id=req.club_id,
+        event=event,
     )
     # Create secrets for individual players (each member gets their own passphrase)
     create_secrets_for_tournament(
@@ -475,7 +479,8 @@ async def mex_record(
         match = _find_match(t, req.match_id)
         if match is None:
             raise HTTPException(404, "Match not found")
-        _require_score_permission(tid, match, user, player)
+        if (replay := _begin_score(tid, match, req, user, player)) is not None:
+            return replay
         is_player_action = player is not None and user is None
         is_required = (
             is_player_action
@@ -491,10 +496,14 @@ async def mex_record(
             raise HTTPException(400, str(e))
         if is_player_action:
             _apply_player_score_metadata(
-                match, player.player_id, score=[req.score1, req.score2], confirmed=not is_required
+                match,
+                player.player_id,
+                score=[req.score1, req.score2],
+                confirmed=not is_required,
+                submission_id=req.submission_id,
             )
         else:
-            _mark_admin_score(match, user.username if user else None)
+            _mark_admin_score(match, user.username if user else None, submission_id=req.submission_id)
         await save_tournament(tid)
         if not is_required:
             elo_after_score(tid, data, match)
@@ -545,7 +554,8 @@ async def mex_record_tennis(
         match = _find_match(t, req.match_id)
         if match is None or t._match_index.get(match.id) is not match:
             raise HTTPException(404, "Match not found")
-        _require_score_permission(tid, match, user, player)
+        if (replay := _begin_score(tid, match, req, user, player)) is not None:
+            return replay
         if is_league_draft_match(t, match):
             raise HTTPException(409, "Publish the round before scoring its matches")
         is_player_action = player is not None and user is None
@@ -553,7 +563,9 @@ async def mex_record_tennis(
             data, match, req.sets, req.decider if is_player_action else None
         )
         if _is_off_format_player_submit(data, match, "mex-league", InputFormat.SETS, user, player, decider):
-            _hold_for_format_review(match, player.player_id, (total1, total2), sets_tuples, decider)
+            _hold_for_format_review(
+                match, player.player_id, (total1, total2), sets_tuples, decider, submission_id=req.submission_id
+            )
             await save_tournament(tid)
             return {"ok": True, "review": True}
         is_required = (
@@ -575,9 +587,10 @@ async def mex_record_tennis(
                 score=[total1, total2],
                 sets=[list(s) for s in sets_tuples],
                 confirmed=not is_required,
+                submission_id=req.submission_id,
             )
         else:
-            _mark_admin_score(match, user.username if user else None)
+            _mark_admin_score(match, user.username if user else None, submission_id=req.submission_id)
         await save_tournament(tid)
         if not is_required:
             elo_after_score(tid, data, match)
@@ -811,6 +824,7 @@ async def mex_league_player_unavailable(
             note=req.note,
             affected_matches=len(affected),
         )
+        notify_league_unavailable(tid, data, player_name, n)
     return response
 
 
@@ -1174,9 +1188,10 @@ async def mex_record_playoff(
         match = _find_match(t, req.match_id)
         if match is None:
             raise HTTPException(404, "Match not found")
-        _require_score_permission(tid, match, user, player)
+        if (replay := _begin_score(tid, match, req, user, player)) is not None:
+            return replay
         if _is_off_format_player_submit(data, match, "mex-playoff", InputFormat.POINTS, user, player):
-            _hold_for_format_review(match, player.player_id, (req.score1, req.score2))
+            _hold_for_format_review(match, player.player_id, (req.score1, req.score2), submission_id=req.submission_id)
             await save_tournament(tid)
             return {"ok": True, "review": True}
         try:
@@ -1184,9 +1199,11 @@ async def mex_record_playoff(
         except (KeyError, RuntimeError, ValueError) as e:
             raise HTTPException(400, str(e))
         if player is not None and user is None:
-            _apply_player_score_metadata(match, player.player_id, score=[req.score1, req.score2], confirmed=True)
+            _apply_player_score_metadata(
+                match, player.player_id, score=[req.score1, req.score2], confirmed=True, submission_id=req.submission_id
+            )
         else:
-            _mark_admin_score(match, user.username if user else None)
+            _mark_admin_score(match, user.username if user else None, submission_id=req.submission_id)
         await save_tournament(tid)
         elo_after_score(tid, data, match)
         await update_live_stats(tid)
@@ -1211,12 +1228,15 @@ async def mex_record_playoff_tennis(
         match = _find_match(t, req.match_id)
         if match is None:
             raise HTTPException(404, "Match not found")
-        _require_score_permission(tid, match, user, player)
+        if (replay := _begin_score(tid, match, req, user, player)) is not None:
+            return replay
         total1, total2, sets_tuples, _, decider = _prepare_set_score(
             data, match, req.sets, req.decider if user is None else None
         )
         if _is_off_format_player_submit(data, match, "mex-playoff", InputFormat.SETS, user, player, decider):
-            _hold_for_format_review(match, player.player_id, (total1, total2), sets_tuples, decider)
+            _hold_for_format_review(
+                match, player.player_id, (total1, total2), sets_tuples, decider, submission_id=req.submission_id
+            )
             await save_tournament(tid)
             return {"ok": True, "review": True}
         try:
@@ -1226,10 +1246,15 @@ async def mex_record_playoff_tennis(
         match.decider = decider
         if player is not None and user is None:
             _apply_player_score_metadata(
-                match, player.player_id, score=[total1, total2], sets=[list(s) for s in sets_tuples], confirmed=True
+                match,
+                player.player_id,
+                score=[total1, total2],
+                sets=[list(s) for s in sets_tuples],
+                confirmed=True,
+                submission_id=req.submission_id,
             )
         else:
-            _mark_admin_score(match, user.username if user else None)
+            _mark_admin_score(match, user.username if user else None, submission_id=req.submission_id)
         await save_tournament(tid)
         elo_after_score(tid, data, match)
         await update_live_stats(tid)

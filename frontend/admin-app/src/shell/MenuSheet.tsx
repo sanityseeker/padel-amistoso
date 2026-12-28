@@ -4,6 +4,7 @@ import { BottomDrawer } from '../ui';
 import {
   IconDownload,
   IconInfoCircle,
+  IconBell,
   IconLockPassword,
   IconLogout,
   IconUserSearch,
@@ -74,7 +75,7 @@ function HubCard({
 // Phone "Menu" sheet: the Pages switch, a grid of the less frequent destinations, quiet links and the account.
 export function MenuSheet() {
   useLocale();
-  const { menuOpen, setMenuOpen, setPasswordOpen, install } = useShellUi();
+  const { menuOpen, setMenuOpen, setPasswordOpen, setAlertsOpen, install } = useShellUi();
   const { user, username, logout } = useAuth();
   const host = useSubdomainClub();
   const close = () => setMenuOpen(false);
@@ -143,6 +144,16 @@ export function MenuSheet() {
           <Text size="sm" fw={600}>
             {user?.username || username || tx('Admin')}
           </Text>
+          <Button
+            variant="default"
+            leftSection={<IconBell size={16} />}
+            onClick={() => {
+              close();
+              setAlertsOpen(true);
+            }}
+          >
+            {tx('Alerts')}
+          </Button>
           <Button
             variant="default"
             leftSection={<IconLockPassword size={16} />}

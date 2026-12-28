@@ -28,6 +28,9 @@ paths:
 - `subdomain_router` middleware: `{club-slug}.{domain}` serves the club landing page (the
   slug is looked up in the `clubs` table). `admin.{domain}` redirects to the apex.
 - `_serve_404_page` serves the shell with status 404.
+- Link previews: the `/register`, `/tv` and club shells get `<head>` tags from
+  `backend/api/link_preview.py` (the only event data the shell may carry; see `public-pages.md`). The
+  ETag covers the final HTML, and the response varies on `Accept-Language`.
 
 ## Service worker (`frontend/service-worker.js`)
 

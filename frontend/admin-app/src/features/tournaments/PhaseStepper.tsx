@@ -1,12 +1,14 @@
 import { Group, Text } from '@mantine/core';
 import { t as tx, useLocale } from '../../i18n';
+import type { Tournament } from '../../types';
 
-export type PhaseKind = 'mexicano' | 'group_playoff' | 'playoff';
+export type PhaseKind = Tournament['type'];
 
 export const PHASE_STEPS: Record<PhaseKind, string[]> = {
   mexicano: ['Rounds', 'Play-offs', 'Finished'],
   group_playoff: ['Group stage', 'Play-offs', 'Finished'],
   playoff: ['Play-offs', 'Finished'],
+  pozo: ['Rounds', 'Play-offs', 'Finished'],
 };
 
 /** Index of the step a phase belongs to (`finished` is always the last step). */

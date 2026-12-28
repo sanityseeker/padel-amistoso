@@ -608,3 +608,78 @@ test('settings drawer: each notification has its own method, and an alert can be
   await expect(page.getByTestId('announcement-notify')).toBeDisabled();
   await expect(page.getByTestId('announcement-notify')).not.toBeChecked();
 });
+
+test('lobby: partner sign-up is switched on, and the organizer pairs and unpairs', async ({
+  page,
+  request,
+}) => {
+  const headers = await adminHeaders(request);
+  const lobby = await (
+    await request.post('/api/registrations', {
+      headers,
+      data: { name: `Pairs ${Date.now()}`, auto_send_email: false },
+    })
+  ).json();
+  for (const name of ['Ana', 'Beto', 'Carla'])
+    expect(
+      (
+        await request.post(`/api/registrations/${lobby.id}/registrant`, {
+          headers,
+          data: { player_name: name },
+        })
+      ).ok(),
+    ).toBeTruthy();
+  await loginAdmin(page);
+  await page.goto(`/admin/lobby/${lobby.id}`);
+  await expect(page.getByTestId('pair-count')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Lobby settings' });
+  await drawer.getByRole('switch', { name: 'Partner sign-up' }).click();
+  await drawer.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('Lobby settings saved')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const count = page.getByTestId('pair-count');
+  await expect(count).toHaveText('Pairs: 0, without a partner: 3');
+
+  const pair = async (player: string, partner: RegExp) => {
+    await page.getByRole('button', { name: `Player options: ${player}` }).click();
+    await page.getByRole('menuitem', { name: 'Set partner' }).click();
+    const sheet = page.getByRole('dialog', { name: `Set partner: ${player}` });
+    await sheet.getByRole('combobox', { name: 'Partner' }).click();
+    await page.getByRole('option', { name: partner }).click();
+    return sheet;
+  };
+  const sheet = await pair('Ana', /^Beto/);
+  await sheet.getByRole('button', { name: 'Save partner' }).click();
+  await expect(count).toHaveText('Pairs: 1, without a partner: 1');
+  await expect(page.getByText('Partner: Beto')).toBeVisible();
+  const again = await pair('Carla', /^Ana/);
+  await expect(again.getByText('This ends the pair with Beto.')).toBeVisible();
+  await again.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Player options: Ana' }).click();
+  await page.getByRole('menuitem', { name: 'Remove partner' }).click();
+  await expect(count).toHaveText('Pairs: 0, without a partner: 3');
+  await expect(page.getByTestId('partner-line')).toHaveCount(0);
+});
+
+test('the message about the date is behind the info button of its section title', async ({
+  page,
+  request,
+}) => {
+  const { id } = await createTournament(request, 'mex', `Date help ${Date.now()}`);
+  await loginAdmin(page);
+  await page.goto(`/admin/t/${id}`);
+  const drawer = await openSettings(page);
+  await expect(drawer.getByRole('heading', { name: 'Date and place', level: 3 })).toBeVisible();
+  // No heading row of its own before the first field.
+  await expect(drawer.getByText('Messages about the date')).toHaveCount(0);
+  const more = drawer.getByRole('button', { name: 'More about: Date and place' });
+  await more.click();
+  await expect(page.getByText(/A reminder goes out to the players/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText(/A reminder goes out to the players/)).toBeHidden();
+  await expect(drawer).toBeVisible();
+  // "Show help" off hides it with the other help.
+  await drawer.getByRole('switch', { name: 'Show help' }).uncheck();
+  await expect(more).toHaveCount(0);
+});

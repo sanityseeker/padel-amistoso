@@ -14,13 +14,12 @@ from backend.api.elo_store import (
     upsert_tournament_elo_log,
 )
 from backend.tournaments.elo import EloUpdate
+from tests.conftest import live_profile_headers
 
 
 def _lb_headers() -> dict[str, str]:
     """Auth headers for the members-only leaderboard (any valid profile JWT)."""
-    from backend.auth.security import create_profile_token
-
-    return {"Authorization": f"Bearer {create_profile_token('lb-viewer')}"}
+    return live_profile_headers("lb-viewer")
 
 
 @pytest.fixture()

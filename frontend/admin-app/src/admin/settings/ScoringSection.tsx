@@ -27,6 +27,7 @@ const CONTEXTS: Record<TournamentPrefix, { ctx: Ctx; label: string }[]> = {
   ],
   mex: [{ ctx: 'mex-playoff', label: 'Play-offs' }],
   po: [{ ctx: 'po-playoff', label: 'Play-offs' }],
+  pozo: [{ ctx: 'pozo-playoff', label: 'Play-offs' }],
 };
 
 // PATCH /tournaments/{id}/tv-settings merges: only the fields sent change.

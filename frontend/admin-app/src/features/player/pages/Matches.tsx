@@ -14,6 +14,7 @@ import { notifications } from '@mantine/notifications';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { IconExternalLink, IconLinkOff, IconPlus } from '@tabler/icons-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { bySchedule } from '../../../eventTime';
 import { localeTag, t as tx, useLocale } from '../../../i18n';
 import { formatType } from '../../../api';
 import { eventUrl, playerApi } from '../../../player/api';
@@ -158,7 +159,7 @@ export default function Matches() {
   });
   const inSport = (e: Entry) => sportFilter === 'all' || (e.sport || 'padel') === sportFilter;
   // Both tabs follow the picked community or club.
-  const active = space.entries.filter((e) => e.status === 'active' && inSport(e));
+  const active = space.entries.filter((e) => e.status === 'active' && inSport(e)).sort(bySchedule);
   const finished = space.entries.filter((e) => e.status === 'finished' && inSport(e));
   const list = which === 'active' ? active : finished;
   return (

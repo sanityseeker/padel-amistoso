@@ -42,7 +42,8 @@ export const KNOB_DEFAULTS: Record<SituationId, Knobs> = {
   winning: { bonus: 2, discount: 0.9 },
   tough: { strength: 0.5, after: 2 },
   many: {},
-  short: { points: 24, rounds: 5 },
+  // As many points in total as the usual 6 rounds of 32.
+  short: { points: 24, rounds: 8 },
 };
 
 /** A situation needs the inputs it changes. */
@@ -76,32 +77,41 @@ export function suggestedValues(
   }
 }
 
-export function situationText(id: SituationId, fixedTeams: boolean) {
+/** The card: the settings it changes, and what that does on the court. */
+export function situationText(id: SituationId, fixedTeams: boolean, rolling: boolean) {
   switch (id) {
     case 'social':
-      return {
-        title: tx('Social evening, mixed levels'),
-        text: fixedTeams
-          ? tx('The teams have different levels.')
-          : tx('The players have different levels and want different partners.'),
-      };
+      return fixedTeams
+        ? {
+            title: tx('Skill gap limit'),
+            text: tx('Strong teams play strong teams, and beginners play beginners.'),
+          }
+        : {
+            title: tx('Skill gap limit and teammate repeat weight'),
+            text: tx('A beginner gets a very strong partner less often. Partners still change.'),
+          };
     case 'winning':
       return {
-        title: tx('Winning matters'),
-        text: tx('Wins count, not only points.'),
+        title: tx('Win bonus and loss discount'),
+        text: tx('A player who wins often can rank above a player who loses by a few points.'),
       };
     case 'tough':
       return {
-        title: tx('Tough opponents'),
-        text: tx('Some players often get the strongest opponents.'),
+        title: tx('Rival strength'),
+        text: tx('A player who gets the strongest opponents receives extra points for it.'),
       };
     case 'many':
       return {
-        title: tx('Too many players'),
-        text: tx('There are more players than places on the courts.'),
+        title: tx('Rounds'),
+        text: tx('When there are too few courts for everyone, all rest the same number of times.'),
       };
     case 'short':
-      return { title: tx('Short of time'), text: tx('You have the courts for about two hours.') };
+      return {
+        title: rolling ? tx('Points per match') : tx('Points per match and rounds'),
+        text: tx(
+          'Shorter matches: players rotate faster and the event has more pairing combinations.',
+        ),
+      };
   }
 }
 
@@ -179,7 +189,7 @@ export function sliders(id: SituationId, points: number, fixedTeams: boolean, ro
   }
   if (id === 'short') {
     add('points', tx('Points per match'), 16, 32, 4);
-    if (!rolling) add('rounds', tx('Rounds'), 3, 8, 1);
+    if (!rolling) add('rounds', tx('Rounds'), 3, 12, 1);
   }
   return list;
 }

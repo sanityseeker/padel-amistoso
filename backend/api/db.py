@@ -67,7 +67,12 @@ CREATE TABLE IF NOT EXISTS tournaments (
     created_at       TEXT    NOT NULL DEFAULT '',
     season_id        TEXT,
     club_id          TEXT    REFERENCES clubs(id) ON DELETE SET NULL,
-    admin_notes      TEXT
+    admin_notes      TEXT,
+    starts_at        TEXT,
+    ends_at          TEXT,
+    timezone         TEXT,
+    location         TEXT,
+    round_timer      TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tournaments_alias
@@ -150,7 +155,23 @@ CREATE TABLE IF NOT EXISTS registrations (
     payment_settings  TEXT,
     community_id      TEXT    NOT NULL DEFAULT 'open' REFERENCES communities(id),
     club_id           TEXT    REFERENCES clubs(id) ON DELETE SET NULL,
-    created_at        TEXT    NOT NULL
+    created_at        TEXT    NOT NULL,
+    starts_at         TEXT,
+    ends_at           TEXT,
+    timezone          TEXT,
+    location          TEXT,
+    max_players       INTEGER
+);
+
+-- One row per automatic "your event is tomorrow" message. starts_at is part of the
+-- key, so a moved event can remind again.
+CREATE TABLE IF NOT EXISTS event_reminders_sent (
+    entity_type TEXT NOT NULL,
+    entity_id   TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    starts_at   TEXT NOT NULL,
+    sent_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (entity_type, entity_id, player_id, starts_at)
 );
 
 CREATE TABLE IF NOT EXISTS registrants (
@@ -162,6 +183,10 @@ CREATE TABLE IF NOT EXISTS registrants (
     answers         TEXT,
     email           TEXT    NOT NULL DEFAULT '',
     registered_at   TEXT    NOT NULL,
+    -- This player's own partner choice. A pair is two confirmed rows that point at each other.
+    partner_id      TEXT,
+    partner_name    TEXT,
+    partner_status  TEXT,
     PRIMARY KEY (registration_id, player_id)
 );
 
@@ -298,6 +323,24 @@ CREATE TABLE IF NOT EXISTS profile_push_subscriptions (
 
 CREATE INDEX IF NOT EXISTS idx_profile_push_sub_profile
     ON profile_push_subscriptions (profile_id);
+
+-- One browser of an organizer account. Separate from the player tables: one browser can be in both.
+CREATE TABLE IF NOT EXISTS organizer_push_subscriptions (
+    endpoint           TEXT PRIMARY KEY,
+    username           TEXT NOT NULL,
+    subscription_json  TEXT NOT NULL,
+    lang               TEXT NOT NULL DEFAULT 'en',
+    created_at         TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_organizer_push_user
+    ON organizer_push_subscriptions (username);
+
+-- Alert switches that differ from the default; a missing row or key means on.
+CREATE TABLE IF NOT EXISTS organizer_alert_settings (
+    username TEXT PRIMARY KEY,
+    settings TEXT NOT NULL
+);
 
 -- Automatic payment reminders already sent: one per fee and due date.
 CREATE TABLE IF NOT EXISTS payment_auto_reminders (
@@ -604,6 +647,8 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE registrations ADD COLUMN admin_notes TEXT")
             if "payment_settings" not in reg_cols:
                 conn.execute("ALTER TABLE registrations ADD COLUMN payment_settings TEXT")
+            if "partner_signup" not in reg_cols:
+                conn.execute("ALTER TABLE registrations ADD COLUMN partner_signup INTEGER NOT NULL DEFAULT 0")
             if "converted_to_tids" not in reg_cols:
                 conn.execute("ALTER TABLE registrations ADD COLUMN converted_to_tids TEXT NOT NULL DEFAULT '[]'")
                 # Back-fill from the legacy single converted_to_tid column
@@ -685,6 +730,9 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE registrants ADD COLUMN email TEXT NOT NULL DEFAULT ''")
             if "profile_id" not in rnt_cols:
                 conn.execute("ALTER TABLE registrants ADD COLUMN profile_id TEXT")
+            for col in ("partner_id", "partner_name", "partner_status"):
+                if col not in rnt_cols:
+                    conn.execute(f"ALTER TABLE registrants ADD COLUMN {col} TEXT")
         # Migrate: add contact column to player_profiles if missing
         pp_cols = {r[1] for r in conn.execute("PRAGMA table_info(player_profiles)").fetchall()}
         if pp_cols and "contact" not in pp_cols:
@@ -829,10 +877,26 @@ def init_db() -> None:
         # notes routes, never by the save_tournament upsert.
         if "admin_notes" not in cols:
             conn.execute("ALTER TABLE tournaments ADD COLUMN admin_notes TEXT")
+        # Migrate: round countdown (JSON). Written only by the timer routes, never
+        # by the save_tournament upsert.
+        if "round_timer" not in cols:
+            conn.execute("ALTER TABLE tournaments ADD COLUMN round_timer TEXT")
         # Migrate: organizer announcements (JSON list), written by the save_tournament upsert.
         if "announcements" not in cols:
             conn.execute("ALTER TABLE tournaments ADD COLUMN announcements TEXT")
         _migrate_banners_to_announcements(conn)
+        # Migrate: date, time and place of tournaments and lobbies, and the lobby player limit.
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(tournaments)").fetchall()}
+        for col in ("starts_at", "ends_at", "timezone", "location"):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE tournaments ADD COLUMN {col} TEXT")
+        reg_cols = {r[1] for r in conn.execute("PRAGMA table_info(registrations)").fetchall()}
+        if reg_cols:
+            for col in ("starts_at", "ends_at", "timezone", "location"):
+                if col not in reg_cols:
+                    conn.execute(f"ALTER TABLE registrations ADD COLUMN {col} TEXT")
+            if "max_players" not in reg_cols:
+                conn.execute("ALTER TABLE registrations ADD COLUMN max_players INTEGER")
         # Migrate: add season_id to registrations if missing
         reg_cols = {r[1] for r in conn.execute("PRAGMA table_info(registrations)").fetchall()}
         if reg_cols and "season_id" not in reg_cols:
@@ -901,6 +965,9 @@ def init_db() -> None:
         pp_cols2 = {r[1] for r in conn.execute("PRAGMA table_info(player_profiles)").fetchall()}
         if pp_cols2 and "is_ghost" not in pp_cols2:
             conn.execute("ALTER TABLE player_profiles ADD COLUMN is_ghost INTEGER NOT NULL DEFAULT 0")
+        # Migrate: deleted_at marks the anonymous stand-in of a deleted profile (see profile_erasure).
+        if pp_cols2 and "deleted_at" not in pp_cols2:
+            conn.execute("ALTER TABLE player_profiles ADD COLUMN deleted_at TEXT")
         # Migrate: create club_shares table if missing
         all_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "club_shares" not in all_tables:
@@ -1149,6 +1216,13 @@ def init_db() -> None:
 # Eliminates a SQLite round-trip on every _require_editor_access() call.
 _co_editor_cache: dict[str, list[str]] = {}
 _reg_co_editor_cache: dict[str, list[str]] = {}
+
+
+def clear_co_editor_caches() -> None:
+    """Forget every cached co-editor list (tournaments, lobbies, clubs)."""
+    _co_editor_cache.clear()
+    _reg_co_editor_cache.clear()
+    _club_co_editor_cache.clear()
 
 
 def get_co_editors(tournament_id: str) -> list[str]:

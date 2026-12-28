@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import hashlib
+import logging
 import os
 import re
 from contextlib import asynccontextmanager
@@ -35,6 +36,8 @@ from ..auth.store import user_store
 from .db import init_db
 from .elo_recalc import flush_elo_recalculation
 from .state import persist_failed as _persist_failed
+from .calendar_file import public_base_url
+from .link_preview import PreviewKind, find_preview, head_tags, preview_language
 from .routes_admin_players import router as admin_players_router
 from .routes_announcements import router as announcements_router
 from .routes_clubs import public_events_router
@@ -45,12 +48,16 @@ from .routes_crud import router as crud_router
 from .routes_explain import router as explain_router
 from .routes_gp import router as gp_router
 from .routes_mex import router as mex_router
+from .routes_organizer_alerts import router as organizer_alerts_router
 from .routes_player_auth import router as player_auth_router
 from .routes_player_space import router as player_space_router
 from .routes_playoff import router as playoff_router
 from .routes_playoff_start import router as playoff_start_router
+from .routes_pozo import router as pozo_router
 from .routes_payments import router as payments_router
 from .routes_registration import router as registration_router
+from .routes_partners import router as partners_router
+from .routes_repeat import router as repeat_router
 from .routes_schema import router as schema_router
 from .routes_score_actions import router as score_actions_router
 from .routes_share import router as share_router
@@ -60,6 +67,7 @@ from .routes_push import profile_router as profile_push_router
 from .routes_push import router as push_router
 from .sse import router as sse_router
 from .routes_withdrawals import router as withdrawals_router
+from .routes_round_timer import router as round_timer_router
 from .routes_workspace import router as workspace_router
 from .state import (  # noqa: F401  — re-exported for tests
     _load_state,
@@ -90,6 +98,12 @@ async def _lifespan(_app: FastAPI):
     from .payment_reminders import start_payment_reminder_scheduler  # noqa: PLC0415
 
     start_payment_reminder_scheduler()
+    from .event_reminders import start_event_reminder_scheduler  # noqa: PLC0415
+
+    start_event_reminder_scheduler()
+    from .organizer_alerts import start_organizer_alert_scheduler  # noqa: PLC0415
+
+    start_organizer_alert_scheduler()
     if config.DEMO_INSTANCE:
         from .demo_cleanup import start_demo_purge_scheduler  # noqa: PLC0415
 
@@ -98,20 +112,27 @@ async def _lifespan(_app: FastAPI):
     # ── Shutdown cleanup ──
     from .backup import shutdown_backup_scheduler  # noqa: PLC0415
     from .demo_cleanup import shutdown_demo_purge_scheduler  # noqa: PLC0415
+    from .event_reminders import shutdown_event_reminder_scheduler  # noqa: PLC0415
+    from .organizer_alerts import shutdown_organizer_alert_scheduler  # noqa: PLC0415
     from .payment_reminders import shutdown_payment_reminder_scheduler  # noqa: PLC0415
     from .push import shutdown_push  # noqa: PLC0415
     from .sse import shutdown as shutdown_sse  # noqa: PLC0415
 
     shutdown_backup_scheduler()
     shutdown_payment_reminder_scheduler()
+    shutdown_event_reminder_scheduler()
     shutdown_demo_purge_scheduler()
     shutdown_sse()
+    # Before shutdown_push: it sends the pending summaries.
+    shutdown_organizer_alert_scheduler()
     shutdown_push()
 
 
 # ────────────────────────────────────────────────────────────────────────────
 # App setup
 # ────────────────────────────────────────────────────────────────────────────
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Padel Tournament Manager",
@@ -426,13 +447,10 @@ async def subdomain_router(request: Request, call_next):
         return RedirectResponse(url="/", status_code=302)
     if request.url.path != "/" or request.method != "GET":
         return await call_next(request)
-    spa = _spa_index()
-    if spa is not None:
-        # The React shell renders the club landing page; the slug travels in a meta tag because the
-        # configured domain (not a hostname guess) decided that this host is a club.
-        html = _inject_head(spa[0], f'<meta name="amistoso-club" content="{escape(label, quote=True)}">')
-        return Response(content=html, media_type="text/html", headers={"Cache-Control": "no-cache"})
-    return _no_build_response()
+    # The React shell renders the club landing page; the slug travels in a meta tag because the
+    # configured domain (not a hostname guess) decided that this host is a club.
+    club_meta = f'<meta name="amistoso-club" content="{escape(label, quote=True)}">'
+    return _spa_response(request, club_meta + await _preview_head(request, "club", label))
 
 
 # Register routers
@@ -447,17 +465,22 @@ app.include_router(crud_router)
 app.include_router(explain_router)
 app.include_router(gp_router)
 app.include_router(mex_router)
+app.include_router(organizer_alerts_router)
 app.include_router(player_auth_router)
 app.include_router(player_cards_router)
 app.include_router(player_space_router)
 app.include_router(playoff_router)
 app.include_router(playoff_start_router)
+app.include_router(pozo_router)
 app.include_router(payments_router)
 app.include_router(registration_router)
+app.include_router(partners_router)
+app.include_router(round_timer_router)
 app.include_router(schema_router)
 app.include_router(score_actions_router)
 app.include_router(share_router)
 app.include_router(registration_share_router)
+app.include_router(repeat_router)
 app.include_router(push_router)
 app.include_router(profile_push_router)
 app.include_router(seasons_router)
@@ -693,16 +716,41 @@ def _spa_index() -> tuple[str, str] | None:
     return cached
 
 
-def _spa_response(request: Request) -> Response:
+async def _preview_head(request: Request, kind: PreviewKind, rest: str) -> str:
+    """Link-preview tags for the page ``/<kind>/<rest>``; "" for an unknown address or on any error."""
+    slug = rest.strip("/").split("/")[0]
+    try:
+        preview = await find_preview(kind, slug)
+        if preview is None:
+            return ""
+        return head_tags(
+            preview,
+            base_url=public_base_url(request),
+            path=request.url.path,
+            lang=preview_language(request.headers.get("accept-language")),
+        )
+    except Exception:  # noqa: BLE001 - a preview must never break the page
+        logger.exception("No link preview for /%s/%s", kind, slug)
+        return ""
+
+
+def _spa_response(request: Request, head: str = "") -> Response:
     """Serve the React shell for any SPA path (no-cache + ETag, demo class injected).
 
+    *head* is added to the page's ``<head>``; the ETag is then of the final page.
     Without a Vite build this is the "frontend not built" notice.
     """
     spa = _spa_index()
     if spa is None:
         return _no_build_response()
     html, etag = spa
-    headers = {"Cache-Control": "no-cache", "ETag": etag}
+    headers = {"Cache-Control": "no-cache"}
+    if head:
+        html = _inject_head(html, head)
+        etag = f'"s{hashlib.sha256(html.encode()).hexdigest()[:16]}"'
+        # The preview text depends on the visitor's language.
+        headers["Vary"] = "Accept-Language"
+    headers["ETag"] = etag
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(content=html, media_type="text/html", headers=headers)
@@ -768,7 +816,7 @@ async def serve_tv(rest: str, request: Request) -> Response:
     """Spectator / TV view (the React shell)."""
     if not rest.strip("/"):
         return _redirect_to_events(request)
-    return _spa_response(request)
+    return _spa_response(request, await _preview_head(request, "tv", rest))
 
 
 @app.get("/t")
@@ -792,7 +840,7 @@ async def serve_register_alias(rest: str, request: Request) -> Response:
     """Public sign-up (the React shell)."""
     if not rest.strip("/"):
         return _redirect_to_events(request)
-    return _spa_response(request)
+    return _spa_response(request, await _preview_head(request, "register", rest))
 
 
 @app.get("/club/{rest:path}", include_in_schema=False)
@@ -800,7 +848,7 @@ async def serve_club_path(rest: str, request: Request) -> Response:
     """Club landing page by path (``/club/<slug>``), for hosts without subdomains."""
     if not rest.strip("/"):
         return _redirect_to_events(request)
-    return _spa_response(request)
+    return _spa_response(request, await _preview_head(request, "club", rest))
 
 
 @app.get("/r")

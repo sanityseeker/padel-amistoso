@@ -9,10 +9,17 @@ import type {
 } from '../../types';
 import { DEFAULT_SETTINGS, type Ctx, type TournamentPageData } from './scoring';
 
-export type TournamentPrefix = 'mex' | 'gp' | 'po';
+export type TournamentPrefix = 'mex' | 'gp' | 'po' | 'pozo';
 
+const PREFIXES: Record<Tournament['type'], TournamentPrefix> = {
+  mexicano: 'mex',
+  group_playoff: 'gp',
+  playoff: 'po',
+  pozo: 'pozo',
+};
+/** `po` while the type is not known yet. */
 export const prefixOf = (type: Tournament['type'] | undefined): TournamentPrefix =>
-  type === 'mexicano' ? 'mex' : type === 'group_playoff' ? 'gp' : 'po';
+  type ? PREFIXES[type] : 'po';
 
 /** Keeps a visited workspace warm so switching back never shows a spinner (15 minutes). */
 export const WORKSPACE_GC_MS = 15 * 60_000;
@@ -37,18 +44,15 @@ const ctxOf = (
   path: string,
   groupStage: boolean,
   league: boolean,
-): Ctx =>
-  prefix === 'mex'
-    ? path === 'matches'
-      ? league
-        ? 'mex-league'
-        : 'mex'
-      : 'mex-playoff'
-    : prefix === 'gp'
-      ? groupStage
-        ? 'gp-group'
-        : 'gp-playoff'
-      : 'po-playoff';
+): Ctx => {
+  const contexts: Record<TournamentPrefix, Ctx> = {
+    mex: path !== 'matches' ? 'mex-playoff' : league ? 'mex-league' : 'mex',
+    gp: groupStage ? 'gp-group' : 'gp-playoff',
+    po: 'po-playoff',
+    pozo: path === 'matches' ? 'pozo' : 'pozo-playoff',
+  };
+  return contexts[prefix];
+};
 
 // One definition of "everything the workspace shows", shared by the page, the dock's hover prefetch
 // and the cache readers (aside, switcher) so all of them use the same cache entry.
@@ -63,6 +67,7 @@ export function workspaceQuery(id: string, enabled = true) {
     queryFn: async (): Promise<TournamentPageData> => {
       const r = await api<WorkspaceResponse>(`/tournaments/${id}/workspace`);
       return {
+        fetchedAt: Date.now(),
         type: r.type,
         prefix: r.prefix,
         access: { canEdit: r.access.can_edit, isOwnerOrAdmin: r.access.is_owner_or_admin },

@@ -1,4 +1,5 @@
 import { t, localeTag } from './i18n';
+import { request } from './network';
 import type {
   LeagueConfig,
   LeagueDraftResponse,
@@ -6,6 +7,7 @@ import type {
   LeagueResolution,
   LeagueRound,
   Match,
+  Tournament,
 } from './types';
 export const TOKEN_KEY = 'padel-auth-token';
 
@@ -23,7 +25,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (options.body) headers.set('Content-Type', 'application/json');
-  const response = await fetch(`/api${path}`, { ...options, headers });
+  const response = await request(`/api${path}`, { ...options, headers });
   const body = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     const detail = (body as { detail?: unknown } | null)?.detail;
@@ -44,22 +46,25 @@ export function write<T>(path: string, body?: unknown, method = 'POST'): Promise
   return api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
+// A Record, so that a new tournament type without a name fails the type check.
+const TYPE_NAMES: Record<Tournament['type'], string> = {
+  mexicano: 'Mexicano',
+  group_playoff: 'Group + Play-off',
+  playoff: 'Direct Play-off',
+  pozo: 'Pozo (ladder)',
+};
 /** Format name. A Dynamic League has the API type `mexicano` plus a `league` flag. */
 export const formatType = (type: string, league = false) =>
-  t(
-    league
-      ? 'Dynamic League'
-      : ({ mexicano: 'Mexicano', group_playoff: 'Group + Play-off', playoff: 'Direct Play-off' }[
-          type
-        ] ?? type),
-  );
-/** Name of the rounds before the play-offs of a Mexicano or a Dynamic League. */
-export const roundsTitle = (league: boolean) => t(league ? 'League rounds' : 'Mexicano rounds');
+  t(league ? 'Dynamic League' : (TYPE_NAMES[type as Tournament['type']] ?? type));
+/** Name of the rounds before the play-offs of a Mexicano, a Dynamic League or a Pozo. */
+export const roundsTitle = (league: boolean, type?: string | null) =>
+  t(league ? 'League rounds' : type === 'pozo' ? 'Pozo rounds' : 'Mexicano rounds');
 export const formatPhase = (phase: string) =>
   t(
     {
       groups: 'Group stage',
       mexicano: 'In progress',
+      rounds: 'In progress',
       playoffs: 'Play-offs',
       finished: 'Finished',
       setup: 'Ready to start',
@@ -76,7 +81,7 @@ export async function upload<T>(path: string, form: FormData, method = 'PUT'): P
   const headers = new Headers();
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(`/api${path}`, { method, body: form, headers });
+  const response = await request(`/api${path}`, { method, body: form, headers });
   const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new Event('auth-expired'));

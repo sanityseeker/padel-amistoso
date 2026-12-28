@@ -11,7 +11,7 @@ import {
 } from '@mantine/core';
 import { IconPlus, IconWand, IconX } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../../i18n';
-import { clean, newTeam, teamLabel, type Team } from './rules';
+import { clean, dealTeams, newTeam, teamLabel, type Team } from './rules';
 
 // Fixed teams, one card per team: the members, plus an optional team name. Without a `pool` the members
 // are typed (create). With a `pool` (convert a lobby) each member is picked from the selected
@@ -21,11 +21,14 @@ export function TeamBuilder({
   onChange,
   pool,
   size = 2,
+  pairs = [],
 }: {
   teams: Team[];
   onChange: (teams: Team[]) => void;
   pool?: string[];
   size?: number;
+  /** Confirmed partner pairs: "Auto pair" keeps them together. */
+  pairs?: [string, string][];
 }) {
   useLocale();
   const patch = (id: number, change: Partial<Team>) =>
@@ -38,10 +41,7 @@ export function TeamBuilder({
     const manual = teams.filter((team) =>
       team.members.some((m) => clean(m) && !inPool.has(clean(m))),
     );
-    const dealt: Team[] = [];
-    const names = pool ?? [];
-    for (let i = 0; i + size - 1 < names.length; i += size)
-      dealt.push(newTeam(names.slice(i, i + size)));
+    const dealt = dealTeams(pool ?? [], pairs, size).map((members) => newTeam(members));
     onChange([...dealt, ...manual]);
   };
   return (

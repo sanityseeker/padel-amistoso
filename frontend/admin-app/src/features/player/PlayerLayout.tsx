@@ -228,7 +228,8 @@ export function PlayerLayout() {
         <PlayerLogin initialPassphrase={participantPassphrase} onSession={start} />
       </>
     );
-  if (query.error || !query.data)
+  // A failed refetch keeps the Hub on screen.
+  if (!query.data)
     return (
       <PageContainer>
         <ErrorState error={query.error} retry={() => void query.refetch()} />

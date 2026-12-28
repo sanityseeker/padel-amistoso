@@ -249,12 +249,95 @@ def get_profile_subscriptions(profile_id: str) -> list[dict]:
         return []
 
 
+# Devices kept per organizer account; the oldest go when there are more.
+MAX_ORGANIZER_DEVICES = 10
+
+
+def save_organizer_subscription(username: str, subscription_info: dict, lang: str) -> None:
+    """Persist one browser of an organizer. A browser has one endpoint: the last organizer takes it over."""
+    try:
+        with get_db() as conn:
+            conn.execute(
+                """INSERT OR REPLACE INTO organizer_push_subscriptions (endpoint, username, subscription_json, lang)
+                   VALUES (?, ?, ?, ?)""",
+                (subscription_info.get("endpoint", ""), username, json.dumps(subscription_info), lang),
+            )
+            conn.execute(
+                """DELETE FROM organizer_push_subscriptions WHERE username = ? AND endpoint NOT IN (
+                       SELECT endpoint FROM organizer_push_subscriptions WHERE username = ?
+                       ORDER BY created_at DESC, rowid DESC LIMIT ?)""",
+                (username, username, MAX_ORGANIZER_DEVICES),
+            )
+    except sqlite3.Error as exc:
+        logger.warning("Could not save organizer push subscription for %s: %s", username, exc)
+
+
+def remove_organizer_subscription(username: str, endpoint: str) -> None:
+    """Turn alerts off for one browser of an organizer. Rows of other organizers stay."""
+    try:
+        with get_db() as conn:
+            conn.execute(
+                "DELETE FROM organizer_push_subscriptions WHERE username = ? AND endpoint = ?", (username, endpoint)
+            )
+    except sqlite3.Error as exc:
+        logger.warning("Could not remove organizer push subscription for %s: %s", username, exc)
+
+
+def has_organizer_subscription(username: str, endpoint: str) -> bool:
+    """Return ``True`` when this browser gets the alerts of this organizer."""
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM organizer_push_subscriptions WHERE username = ? AND endpoint = ?", (username, endpoint)
+        ).fetchone()
+    return row is not None
+
+
+def get_organizer_subscriptions(usernames: list[str]) -> list[tuple[str, dict, str]]:
+    """Return ``(username, subscription_info, lang)`` for every browser of the given organizers."""
+    if not usernames:
+        return []
+    marks = ",".join("?" * len(usernames))
+    try:
+        with get_db() as conn:
+            rows = conn.execute(
+                f"SELECT username, subscription_json, lang FROM organizer_push_subscriptions"  # noqa: S608
+                f" WHERE username IN ({marks})",
+                usernames,
+            ).fetchall()
+        return [(r[0], json.loads(r[1]), r[2]) for r in rows]
+    except sqlite3.Error as exc:
+        logger.warning("Could not load organizer push subscriptions: %s", exc)
+        return []
+
+
+def send_push_to_organizers(
+    subs: list[tuple[str, dict, str]],
+    *,
+    title: str,
+    body_in: Callable[[str], str],
+    url: str,
+    tag: str,
+    ttl: int,
+) -> None:
+    """Queue one message per organizer browser, in the language of that browser."""
+    for lang in sorted({lang for _, _, lang in subs}):
+        _dispatch(
+            [(username, sub) for username, sub, sub_lang in subs if sub_lang == lang],
+            title=title,
+            body=body_in(lang),
+            url=url,
+            tag=tag,
+            ttl=ttl,
+        )
+
+
 def _remove_subscription_by_endpoint(endpoint: str) -> None:
     """Remove a stale subscription by endpoint URL (called when pushes fail with 404/410)."""
     try:
         with get_db() as conn:
             conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
             conn.execute("DELETE FROM profile_push_subscriptions WHERE endpoint = ?", (endpoint,))
+            conn.execute("DELETE FROM organizer_push_subscriptions WHERE endpoint = ?", (endpoint,))
     except sqlite3.Error as exc:
         logger.warning("Could not remove stale push subscription: %s", exc)
 

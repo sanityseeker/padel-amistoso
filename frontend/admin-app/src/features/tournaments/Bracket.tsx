@@ -14,10 +14,10 @@ const hasLosersSide = (matches: Match[]) =>
 // The diagram is withheld from anonymous viewers while the schedule is hidden, so it loads with the
 // organizer's token. It is placed in the page as an SVG, so it takes the app's colours and follows a
 // theme switch.
-function Diagram({ src, alt }: { src: string; alt: string }) {
+function Diagram({ src, alt, maxFit }: { src: string; alt: string; maxFit?: number }) {
   const { svg } = useSchemaSvg(src, authHeaders);
   if (!svg) return <Loader size="sm" aria-label={tx('Loading')} />;
-  return <SchemaViewer markup={svg} label={alt} testId="bracket-diagram" />;
+  return <SchemaViewer markup={svg} label={alt} maxFit={maxFit} testId="bracket-diagram" />;
 }
 
 // The play-off bracket: the server-drawn picture (`/{prefix}/playoffs-schema`). Matches are scored in
@@ -49,6 +49,8 @@ export function Bracket({
         <Diagram
           key={`${side ?? 'main'} ${revision}`}
           src={`/api/tournaments/${tid}/${prefix}/playoffs-schema?${schemaQuery(settings, side ? { side } : {})}`}
+          // A Pozo bracket is often the final alone.
+          maxFit={prefix === 'pozo' ? 1.5 : undefined}
           alt={side === 'losers' ? tx('Losers', { context: 'bracket' }) : tx('Play-off bracket')}
         />
       ))}

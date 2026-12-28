@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { createTournament, expectFooter, fillNames, loginAdmin, openTournament } from './helpers';
 
-// "Find your setup": situation cards next to the Mexicano settings, in the create form and in the
+// "Find your setup": setting cards next to the Mexicano settings, in the create form and in the
 // settings drawer. Nothing changes before "Use these values".
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Find your setup' });
@@ -41,8 +41,8 @@ test('create form: the example, a slider, apply and undo', async ({ page }) => {
   // Found without opening "Advanced settings".
   await expect(openButton(page)).toBeVisible();
   await openButton(page).click();
-  await expect(sheet(page).getByText('Select a situation')).toBeVisible();
-  await pick(page, 'Winning matters');
+  await expect(sheet(page).getByText('Select what to change')).toBeVisible();
+  await pick(page, 'Win bonus and loss discount');
   const suggested = sheet(page).getByTestId('example-suggested');
   await expect(suggested.getByRole('row', { name: /Elena/ })).toBeVisible();
   await expect(
@@ -84,7 +84,7 @@ test('a changed value stays unticked, and leaving changes nothing', async ({ pag
   const fields = await advanced(page);
   await fields.bonus.fill('5');
   await openButton(page).click();
-  await pick(page, 'Winning matters');
+  await pick(page, 'Win bonus and loss discount');
   await review(page);
   await expect(sheet(page).getByTestId('change-win_bonus')).not.toBeChecked();
   await expect(sheet(page).getByText('You changed this')).toHaveCount(1);
@@ -94,7 +94,7 @@ test('a changed value stays unticked, and leaving changes nothing', async ({ pag
   await expect(fields.discount).toHaveValue('1');
 
   await openButton(page).click();
-  await pick(page, 'Winning matters');
+  await pick(page, 'Win bonus and loss discount');
   await review(page);
   await use(page);
   await expect(fields.bonus).toHaveValue('5');
@@ -113,13 +113,13 @@ test('a changed value stays unticked, and leaving changes nothing', async ({ pag
   await expect(sheet(page).getByText('These values are already set.')).toBeVisible();
 });
 
-test('the skill gap follows the points, and short of time changes points and rounds', async ({
+test('the skill gap follows the points, and shorter matches change points and rounds', async ({
   page,
 }) => {
   await createForm(page);
   await page.getByRole('textbox', { name: 'Points per match' }).fill('24');
   await openButton(page).click();
-  await pick(page, 'Social evening, mixed levels');
+  await pick(page, 'Skill gap limit and teammate repeat weight');
   await expect(sheet(page).getByRole('slider', { name: 'Skill gap limit' })).toHaveAttribute(
     'aria-valuetext',
     '36',
@@ -135,17 +135,17 @@ test('the skill gap follows the points, and short of time changes points and rou
 
   await page.getByRole('textbox', { name: 'Points per match' }).fill('32');
   await openButton(page).click();
-  await pick(page, 'Short of time');
+  await pick(page, 'Points per match and rounds');
   await review(page);
   await use(page);
   await expect(page.getByRole('textbox', { name: 'Points per match' })).toHaveValue('24');
-  await expect(page.getByRole('textbox', { name: 'Rounds' })).toHaveValue('5');
+  await expect(page.getByRole('textbox', { name: 'Rounds' })).toHaveValue('8');
 });
 
 test('too many players suggests rounds with equal rests', async ({ page }) => {
   await createForm(page, 'A\nB\nC\nD\nE\nF\nG\nH\nI\nJ');
   await openButton(page).click();
-  await pick(page, 'Too many players');
+  await pick(page, 'Rounds');
   await expect(sheet(page).getByTestId('example-usual')).toContainText(
     'Rests for each player: 1–2',
   );
@@ -157,14 +157,14 @@ test('too many players suggests rounds with equal rests', async ({ page }) => {
   // Nobody rests with eight players on two courts.
   await page.getByLabel(/^Players/).fill('A\nB\nC\nD\nE\nF\nG\nH');
   await openButton(page).click();
-  await pick(page, 'Too many players');
+  await pick(page, 'Rounds');
   await expect(sheet(page).getByText('No player rests.')).toBeVisible();
   await expect(sheet(page).getByRole('button', { name: 'Review changes' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   await page.getByLabel(/^Players/).fill('');
   await openButton(page).click();
-  await pick(page, 'Too many players');
+  await pick(page, 'Rounds');
   await expect(sheet(page).getByText('Enter the players first.')).toBeVisible();
 });
 
@@ -172,7 +172,7 @@ test('without the example the suggested values can still be used', async ({ page
   await page.route('**/api/explain/mexicano', (route) => route.fulfill({ status: 500, body: '' }));
   await createForm(page);
   await openButton(page).click();
-  await pick(page, 'Tough opponents');
+  await pick(page, 'Rival strength');
   await expect(
     sheet(page).getByText('The example is not available. You can still use the suggested values.'),
   ).toBeVisible();
@@ -197,9 +197,11 @@ test('keyboard only', async ({ page }) => {
     }
     await expect(target).toBeFocused();
   };
-  await tabTo(sheet(page).getByRole('button', { name: /^Winning matters/ }));
+  await tabTo(sheet(page).getByRole('button', { name: /^Win bonus and loss discount/ }));
   await page.keyboard.press('Enter');
-  await expect(sheet(page).getByRole('heading', { name: 'Winning matters' })).toBeFocused();
+  await expect(
+    sheet(page).getByRole('heading', { name: 'Win bonus and loss discount' }),
+  ).toBeFocused();
   await tabTo(sheet(page).getByRole('slider', { name: 'Win bonus' }));
   await page.keyboard.press('ArrowRight');
   await tabTo(sheet(page).getByRole('button', { name: 'Review changes' }));
@@ -229,23 +231,25 @@ test('settings drawer: the form is filled, Save still decides, Esc closes the sh
   const drawer = page.getByRole('dialog', { name: 'Tournament settings' });
   await drawer.getByRole('tab', { name: 'Courts and pairing' }).click();
   await openButton(drawer).click();
-  // Points per match cannot be edited here, so "Short of time" is not offered.
-  await expect(sheet(page).getByRole('button', { name: /^Too many players/ })).toBeVisible();
-  await expect(sheet(page).getByRole('button', { name: /^Short of time/ })).toHaveCount(0);
+  // Points per match cannot be edited here, so "Points per match and rounds" is not offered.
+  await expect(sheet(page).getByRole('button', { name: /^Rounds/ })).toBeVisible();
+  await expect(
+    sheet(page).getByRole('button', { name: /^Points per match and rounds/ }),
+  ).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toHaveCount(0);
   await expect(drawer).toBeVisible();
   await expect(openButton(drawer)).toBeFocused();
 
   await openButton(drawer).click();
-  await pick(page, 'Social evening');
+  await pick(page, 'Skill gap limit');
   // 24 points per match.
   await expect(sheet(page).getByRole('slider', { name: 'Skill gap limit' })).toHaveAttribute(
     'aria-valuetext',
     '36',
   );
   await sheet(page).getByRole('button', { name: 'Back', exact: true }).click();
-  await pick(page, 'Winning matters');
+  await pick(page, 'Win bonus and loss discount');
   await review(page);
   await expect(sheet(page).getByTestId('change-win_bonus')).not.toBeChecked();
   await expect(sheet(page).getByText('Saved scores do not change.')).toBeVisible();
@@ -286,18 +290,18 @@ test('fits a 390 px phone at every step', async ({ page }) => {
     ).toBeTruthy();
   };
   await openButton(page).click();
-  await expect(sheet(page).getByText('Select a situation')).toBeVisible();
+  await expect(sheet(page).getByText('Select what to change')).toBeVisible();
   await fits();
   for (const card of [
-    'Social evening',
-    'Winning matters',
-    'Tough opponents',
-    'Too many players',
-    'Short of time',
+    'Skill gap limit',
+    'Win bonus and loss discount',
+    'Rival strength',
+    'Rounds',
+    'Points per match and rounds',
   ]) {
     await pick(page, card);
-    // "Short of time" has sliders only.
-    if (card !== 'Short of time')
+    // "Points per match and rounds" has sliders only.
+    if (card !== 'Points per match and rounds')
       await expect(sheet(page).getByTestId('example-suggested')).toBeVisible();
     await fits();
     await review(page);

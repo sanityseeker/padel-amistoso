@@ -1,4 +1,5 @@
 import { ApiError } from '../api';
+import { request } from '../network';
 import type { Session } from './types';
 import type { LeagueAvailability } from '../types';
 
@@ -12,12 +13,14 @@ export async function playerApi<T>(
   body?: unknown,
   method = 'GET',
   token?: string | null,
+  signal?: AbortSignal,
 ): Promise<T> {
   const headers: Record<string, string> = {};
   const credential = token === undefined ? localStorage.getItem(PLAYER_TOKEN) : token;
   if (credential) headers.Authorization = `Bearer ${credential}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(`/api${path}`, {
+  const response = await request(`/api${path}`, {
+    signal,
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

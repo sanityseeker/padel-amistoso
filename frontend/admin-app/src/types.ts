@@ -1,3 +1,4 @@
+import type { EventDetails } from './eventTime';
 import type { FilterCondition } from './features/lobbies/filter';
 export interface User {
   username: string;
@@ -9,10 +10,10 @@ export interface User {
   is_demo?: boolean;
   demo_expires_at?: string | null;
 }
-export interface Tournament {
+export interface Tournament extends EventDetails {
   id: string;
   name: string;
-  type: 'mexicano' | 'group_playoff' | 'playoff';
+  type: 'mexicano' | 'group_playoff' | 'playoff' | 'pozo';
   /** A Dynamic League; its `type` is `mexicano`. */
   league?: boolean;
   sport: 'padel' | 'tennis';
@@ -76,7 +77,11 @@ export interface ClubPlayer {
 export interface Season extends Community {
   active: boolean;
 }
-export interface Lobby extends Community {
+export interface Lobby extends Community, EventDetails {
+  /** Player limit; `null` = no limit. */
+  max_players?: number | null;
+  full?: boolean;
+  partner_signup?: boolean;
   owner: string;
   shared: boolean;
   listed: boolean;
@@ -107,6 +112,12 @@ export interface Registrant {
   lang?: string;
   registered_at?: string;
   profile_id?: string | null;
+  /** Only with partner sign-up on. `player_id` is `null` without a signed-up partner. */
+  partner?: {
+    player_id: string | null;
+    name: string;
+    status: 'pending' | 'confirmed' | 'declined' | 'left';
+  } | null;
 }
 export interface Question {
   key: string;

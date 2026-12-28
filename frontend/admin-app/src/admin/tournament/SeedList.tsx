@@ -21,11 +21,20 @@ function originText(m: SeedMember): string | null {
   if (m.group != null)
     return `${tx('Group {name}', { name: m.group })} #${m.group_rank} · ${tx('Wins')}: ${m.wins}`;
   if (m.points != null) return `${m.rank ? `#${m.rank} · ` : ''}${m.points} ${tx('pts')}`;
+  // A Pozo has a place and no points.
+  if (m.rank != null) return `#${m.rank}`;
   return m.strength != null ? `${tx('Strength')}: ${Math.round(m.strength * 10) / 10}` : null;
 }
 
+/** A Pozo has a place and nothing else: a pair has one, the better of its two. */
+function onePlace(entry: SeedEntry): SeedEntry {
+  const placeOnly = (m: SeedMember) => m.group == null && m.points == null && m.rank != null;
+  if (entry.length < 2 || !entry.every(placeOnly)) return entry;
+  return [entry.reduce((best, m) => (m.rank! < best.rank! ? m : best))];
+}
+
 function Origin({ entry }: { entry: SeedEntry }) {
-  const known = entry.flatMap((m) => {
+  const known = onePlace(entry).flatMap((m) => {
     const text = originText(m);
     return text ? [{ id: m.id, external: m.external, text }] : [];
   });

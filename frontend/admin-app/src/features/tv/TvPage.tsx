@@ -25,12 +25,13 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, formatType } from '../../api';
 import { ErrorState, Loading } from '../../components';
 import { publicApi } from '../../events/api';
+import { isUpcoming } from '../../eventTime';
 import { t as tx, useLocale } from '../../i18n';
 import { BrandLogo } from '../../BrandLogo';
 import { DisplayButton } from '../../shell/DisplayMenu';
 import { followTournament, TOURNAMENT_UPDATE_EVENT } from '../../shell/followTournament';
 import { sportProps } from '../../theme';
-import { copyText, StatusBadge } from '../../ui';
+import { copyText, StatusBadge, EventWhen } from '../../ui';
 import { Announcements, OrganizerInfo } from '../public/OrganizerNotes';
 import { PlayerCardModal, type CardStage } from '../playercard';
 import { Champions, sectionKeys, TvBoard } from './TvBoard';
@@ -178,9 +179,11 @@ function Tv({ slug }: { slug: string }) {
   const closeCard = useCallback(() => setCard(null), []);
   const countdown = useCountdown(live.dataUpdatedAt, mode);
 
-  if (resolved.error || metaQuery.error) {
-    const error = (resolved.error ?? metaQuery.error) as Error;
-    if (error instanceof ApiError && error.status === 404) {
+  const failed = (resolved.error ?? metaQuery.error) as Error | null;
+  const gone = failed instanceof ApiError && failed.status === 404;
+  // A failed refetch keeps the board; only a missing tournament replaces it.
+  if (failed && (gone || !meta)) {
+    if (gone) {
       const to = new URLSearchParams({
         m: tx(
           'Tournament data not found. The link may be wrong or the tournament may have been deleted.',
@@ -191,7 +194,7 @@ function Tv({ slug }: { slug: string }) {
     }
     return (
       <Box p="md" maw={720} mx="auto">
-        <ErrorState error={error} retry={() => void metaQuery.refetch()} />
+        <ErrorState error={failed} retry={() => void metaQuery.refetch()} />
       </Box>
     );
   }
@@ -296,10 +299,13 @@ function Tv({ slug }: { slug: string }) {
               {identity}
             </Text>
           )}
+          {isUpcoming(meta) && <EventWhen details={meta} size="tv" />}
           <Group gap="xs" justify="center">
             {phase && !finished && (
               <StatusBadge tone="info" size="xl" fz="var(--fs-tv-md)" h="auto" py={4}>
-                {phase === 'mexicano' ? formatType(phase, meta?.league) : tx(PHASE[phase] ?? phase)}
+                {phase === 'mexicano' || phase === 'rounds'
+                  ? formatType(meta?.type ?? phase, meta?.league)
+                  : tx(PHASE[phase] ?? phase)}
               </StatusBadge>
             )}
             {finished && (

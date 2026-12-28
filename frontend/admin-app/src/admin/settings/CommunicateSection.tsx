@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Group, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import { Button, Group, SimpleGrid, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconMail } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -29,6 +29,8 @@ interface EmailSettings {
   methods?: Methods;
   push_available?: boolean;
   push_subscribers?: number;
+  // Lobbies only; tournaments set it among the notification methods.
+  event_reminder?: boolean;
 }
 
 const summary = (r: SendResult) => {
@@ -82,6 +84,12 @@ export function CommunicateSection({ kind, id }: { kind: 'tournament' | 'lobby';
         },
         'PATCH',
       ),
+    invalidate: [settingsKey],
+    success: 'Email settings saved',
+  });
+  const saveReminder = useAdminMutation({
+    request: (event_reminder: boolean) =>
+      write(`${base}/email-settings`, { event_reminder }, 'PATCH'),
     invalidate: [settingsKey],
     success: 'Email settings saved',
   });
@@ -158,6 +166,17 @@ export function CommunicateSection({ kind, id }: { kind: 'tournament' | 'lobby';
           emailReady={configured}
           subscribers={settings.data?.push_subscribers ?? 0}
         />
+      )}
+      {kind === 'lobby' && (
+        <Section title={tx('Reminder')}>
+          <Switch
+            label={tx('Remind players the day before')}
+            checked={settings.data?.event_reminder ?? true}
+            disabled={!settings.data || saveReminder.isPending}
+            onChange={(e) => saveReminder.mutate(e.currentTarget.checked)}
+          />
+          <MutationError error={saveReminder.error} />
+        </Section>
       )}
       <Section
         title={tx('Sender')}

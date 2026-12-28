@@ -27,11 +27,14 @@ import {
   IconPencil,
   IconPlus,
   IconQrcode,
+  IconRepeat,
   IconSettings,
   IconTrash,
+  IconUsers,
+  IconUsersMinus,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PaymentsPanel } from '../../admin/settings/PaymentsPanel';
 import { LobbyNotes } from '../../admin/settings/NotesPanel';
 import { api, ApiError, write } from '../../api';
@@ -49,6 +52,7 @@ import {
   ConfirmAction,
   CopyField,
   EmptyState,
+  EventWhen,
   MutationError,
   QrSheet,
   SportMark,
@@ -56,6 +60,7 @@ import {
   StatusBadge,
 } from '../../ui';
 import { useAdminMutation } from '../../useAdminMutation';
+import { useDemoAccount } from '../../useDemoAccount';
 import { sportProps } from '../../theme';
 import { closeItem } from '../switcher';
 import { AnswerChangesPanel, AnswersPanel } from './AnswersPanel';
@@ -64,19 +69,25 @@ import { LobbySettings } from './LobbySettings';
 import { ParticipantFilter } from './ParticipantFilter';
 import { RegistrantSheet } from './RegistrantSheet';
 import { registrantAnswer } from './filter';
+import { RepeatLobby } from './RepeatLobby';
+import { PartnerSheet, usePartnerMutation } from './PartnerSheet';
 
 function RowMenu({
   lobbyId,
   p,
   onEdit,
   onRemove,
+  onSetPartner,
 }: {
   lobbyId: string;
   p: Registrant;
   onEdit: () => void;
   onRemove: () => void;
+  /** Set when the lobby has partner sign-up on. */
+  onSetPartner?: () => void;
 }) {
   useLocale();
+  const unpair = usePartnerMutation(lobbyId);
   const mail = (path: string, success: string) =>
     write(`/registrations/${lobbyId}/${path}/${p.player_id}`, undefined, 'POST').then(
       () => success,
@@ -97,6 +108,19 @@ function RowMenu({
         <Menu.Item leftSection={<IconPencil size={15} />} onClick={onEdit}>
           {tx('Edit')}
         </Menu.Item>
+        {onSetPartner && (
+          <Menu.Item leftSection={<IconUsers size={15} />} onClick={onSetPartner}>
+            {tx('Set partner')}
+          </Menu.Item>
+        )}
+        {onSetPartner && p.partner && (
+          <Menu.Item
+            leftSection={<IconUsersMinus size={15} />}
+            onClick={() => unpair.mutate({ playerId: p.player_id, partnerId: null })}
+          >
+            {tx('Remove partner')}
+          </Menu.Item>
+        )}
         <Menu.Item
           leftSection={<IconMail size={15} />}
           disabled={!p.email}
@@ -135,15 +159,24 @@ export function LobbyPage() {
   return <Lobby key={id} id={id} />;
 }
 
+// The tabs an address may ask for with ?tab= (alerts link to them).
+const LOBBY_TABS = ['players', 'claims', 'answers', 'changes', 'payments', 'codes', 'notes'];
+
 function Lobby({ id }: { id: string }) {
   useLocale();
   const navigate = useNavigate();
   const phone = !!useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
   const [editing, setEditing] = useState<Registrant | 'new' | null>(null);
   const [removing, setRemoving] = useState<Registrant | null>(null);
+  const [pairing, setPairing] = useState<Registrant | null>(null);
   const [settings, setSettings] = useState(false);
+  const [repeating, setRepeating] = useState(false);
+  const demo = useDemoAccount();
   const [qr, setQr] = useState(false);
-  const [tab, setTab] = useState<string | null>('players');
+  const wanted = useSearchParams()[0].get('tab');
+  const [tab, setTab] = useState<string | null>(
+    wanted && LOBBY_TABS.includes(wanted) ? wanted : 'players',
+  );
   const detail = useQuery({
     queryKey: ['admin', 'lobby', id, 'detail'],
     queryFn: () => api<LobbyDetail>(`/registrations/${id}`),
@@ -216,7 +249,8 @@ function Lobby({ id }: { id: string }) {
     const tids = lobby.player_tournament_map?.[p.player_id] ?? [];
     return { p, tids };
   });
-  const playerCell = (p: Registrant, tids: string[]) => (
+  const pairs = lobby.registrants.filter((r) => r.partner?.status === 'confirmed').length / 2;
+  const nameCell = (p: Registrant, tids: string[]) => (
     <Group gap={6}>
       <Text fw={600} size="sm">
         {p.player_name}
@@ -234,6 +268,12 @@ function Lobby({ id }: { id: string }) {
       )}
     </Group>
   );
+  const playerCell = (p: Registrant, tids: string[]) => (
+    <Stack gap={2}>
+      {nameCell(p, tids)}
+      {lobby.partner_signup && p.partner && <PartnerLine partner={p.partner} />}
+    </Stack>
+  );
   const menu = (p: Registrant) => (
     <RowMenu
       lobbyId={id}
@@ -243,6 +283,7 @@ function Lobby({ id }: { id: string }) {
         remove.reset();
         setRemoving(p);
       }}
+      onSetPartner={lobby.partner_signup ? () => setPairing(p) : undefined}
     />
   );
 
@@ -277,8 +318,12 @@ function Lobby({ id }: { id: string }) {
             <SportMark sport={lobby.sport} />
             <Text size="sm">
               {lobby.registrants.length}
+              {lobby.max_players != null && ` / ${lobby.max_players}`}
               {' ' + tx('players')}
             </Text>
+            {lobby.max_players != null && lobby.registrants.length >= lobby.max_players && (
+              <StatusBadge tone="warning">{tx('Full')}</StatusBadge>
+            )}
             {claims.data && claims.data.length > 0 && (
               <UnstyledButton type="button" onClick={() => setTab('claims')}>
                 <StatusBadge tone="danger">
@@ -298,6 +343,14 @@ function Lobby({ id }: { id: string }) {
                 </ActionIcon>
               </Menu.Target>
               <Menu.Dropdown>
+                {!demo && (
+                  <Menu.Item
+                    leftSection={<IconRepeat size={15} />}
+                    onClick={() => setRepeating(true)}
+                  >
+                    {tx('Repeat event')}
+                  </Menu.Item>
+                )}
                 {lobby.archived ? (
                   <Menu.Item
                     leftSection={<IconArchiveOff size={15} />}
@@ -329,7 +382,9 @@ function Lobby({ id }: { id: string }) {
           </Group>
         }
       />
+      {repeating && <RepeatLobby lobby={lobby} onClose={() => setRepeating(false)} />}
       <MutationError error={toggle.error ?? archive.error} />
+      <EventWhen details={lobby} />
       <Paper p="md">
         <Stack gap="sm">
           <Text variant="eyebrow">{tx('Share the sign-up')}</Text>
@@ -422,6 +477,14 @@ function Lobby({ id }: { id: string }) {
         <Tabs.Panel value="players">
           {canEdit && (
             <Group justify="flex-end" mb="sm">
+              {lobby.partner_signup && lobby.registrants.length > 0 && (
+                <Text size="sm" c="dimmed" me="auto" data-testid="pair-count">
+                  {tx('Pairs: {pairs}, without a partner: {n}', {
+                    pairs,
+                    n: lobby.registrants.length - pairs * 2,
+                  })}
+                </Text>
+              )}
               <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
                 {tx('Add player')}
               </Button>
@@ -524,6 +587,14 @@ function Lobby({ id }: { id: string }) {
           <LobbyNotes lobbyId={id} notes={lobby.admin_notes} />
         </Tabs.Panel>
       </Tabs>
+      {pairing && (
+        <PartnerSheet
+          lobbyId={id}
+          player={pairing}
+          registrants={lobby.registrants}
+          onClose={() => setPairing(null)}
+        />
+      )}
       {editing && (
         <RegistrantSheet
           lobbyId={id}
@@ -561,6 +632,29 @@ function Lobby({ id }: { id: string }) {
         </>
       )}
     </Stack>
+  );
+}
+
+// The partner under a player's name; a confirmed pair needs no badge.
+function PartnerLine({ partner }: { partner: NonNullable<Registrant['partner']> }) {
+  useLocale();
+  const state = {
+    pending: partner.player_id ? tx('Waiting for confirmation') : tx('Not signed up yet'),
+    confirmed: null,
+    declined: tx('Did not confirm'),
+    left: tx('Pair ended'),
+  }[partner.status];
+  return (
+    <Group gap={6} data-testid="partner-line">
+      <Text size="xs" c="dimmed">
+        {tx('Partner: {name}', { name: partner.name })}
+      </Text>
+      {state && (
+        <StatusBadge size="xs" tone={partner.status === 'pending' ? 'neutral' : 'warning'}>
+          {state}
+        </StatusBadge>
+      )}
+    </Group>
   );
 }
 

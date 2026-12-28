@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections import defaultdict
 import json
 import logging
+import secrets
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -36,15 +37,18 @@ from ..auth.security import (
     decode_profile_email_verify_token,
 )
 from ..email import is_valid_email, render_player_space_magic_link, render_player_space_welcome, send_email_background
-from .schemas import EmailLang
+from .schemas import EmailLang, EventDetailsOut
 from ..models import EntityType, MatchStatus, ParticipationStatus, ScoreMode, Sport, TournamentType
 from ..tournaments.group_stage import Group
 from ..tournaments.player_secrets import generate_passphrase
+from ..tournaments.pozo import PozoTournament
 from ..tournaments.set_format import format_sets, games_from_sets, match_decider
 from .club_elo import get_club_elo_spans
 from .db import get_db
+from .event_time import EventDetails
 from .helpers import is_league, is_league_draft_match, is_league_tournament
 from .player_merge import profile_tournament_ids, reassign_profile_data, resolve_current_identities
+from .profile_erasure import DeletionPreview, build_preview, erase_profile
 from .player_secret_store import (
     extract_history_stats,
     extract_partner_rival_stats,
@@ -64,6 +68,7 @@ from .routes_registration import _parse_tids
 from .state import bump_tournament_version, get_tournament_data
 from .elo_recalc import mark_elo_dirty
 from .elo_store import (
+    DEFAULT_COMMUNITY_ID,
     DEFAULT_RATING,
     get_live_profile_elo_stats,
     get_profile_elo,
@@ -77,6 +82,8 @@ router = APIRouter(prefix="/api/player-profile", tags=["player-space"])
 
 _RATE_LIMITER = BoundedRateLimiter(max_attempts=20, window_seconds=60, max_tracked_ips=4096)
 _RECOVER_RATE_LIMITER = BoundedRateLimiter(max_attempts=3, window_seconds=900, max_tracked_ips=4096)
+# Wrong passphrases for a profile deletion, per profile.
+_DELETE_RATE_LIMITER = BoundedRateLimiter(max_attempts=5, window_seconds=900, max_tracked_ips=4096)
 _PATH_CACHE_SCHEMA_VERSION = 3
 _PATH_CACHE_MEM: dict[tuple[str, str, str, int | None, int], TournamentPathResponse] = {}
 
@@ -189,7 +196,7 @@ class ProfileOut(BaseModel):
     elo_tennis_matches: int = 0
 
 
-class PlayerSpaceEntry(BaseModel):
+class PlayerSpaceEntry(EventDetailsOut):
     """A single participation entry in the Player Hub dashboard."""
 
     entity_type: EntityType
@@ -306,6 +313,9 @@ class PlayerPathRound(BaseModel):
     walkover: bool = False
     # True when this player's side lost the walkover, i.e. it is the side that withdrew.
     walkover_lost: bool = False
+    # Pozo rounds only: the court played on (1 = top court), and a round sat out.
+    court_position: int | None = None
+    rested: bool = False
 
 
 class TournamentPathResponse(BaseModel):
@@ -630,6 +640,7 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                  t.sport, t.type AS ttype,
                  t.community_id AS tcommunity_id,
                  t.club_id AS tclub_id,
+                 t.starts_at, t.ends_at, t.timezone, t.location,
                  pe.elo_before AS elo_before,
                  pe.elo_after AS elo_after
             FROM player_secrets ps
@@ -689,6 +700,7 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     elo_after=row["elo_after"],
                     community_id=row["tcommunity_id"],
                     club_id=row["tclub_id"],
+                    **EventDetails.from_row(row).model_dump(),
                 )
             )
 
@@ -699,7 +711,8 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                    r.id AS rid, r.name AS rname, r.alias AS ralias,
                    r.sport, r.community_id AS rcommunity_id,
                    r.club_id AS rclub_id, r.open AS ropen,
-                   r.converted_to_tid, r.converted_to_tids
+                   r.converted_to_tid, r.converted_to_tids,
+                   r.starts_at, r.ends_at, r.timezone, r.location
             FROM registrants rn
             JOIN registrations r ON r.id = rn.registration_id
             WHERE rn.profile_id = ?
@@ -736,6 +749,7 @@ def _build_active_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     finished_at=None,
                     community_id=row["rcommunity_id"],
                     club_id=row["rclub_id"],
+                    **EventDetails.from_row(row).model_dump(),
                 )
             )
 
@@ -928,7 +942,7 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
             placeholders = ",".join("?" * len(t_ids))
             t_rows = conn.execute(
                 f"""SELECT t.id, t.name, t.alias, t.sport, t.type,
-                           t.community_id, t.club_id
+                           t.community_id, t.club_id, t.starts_at, t.ends_at, t.timezone, t.location
                       FROM tournaments t
                      WHERE t.id IN ({placeholders})""",
                 t_ids,
@@ -938,7 +952,8 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
         if r_ids:
             placeholders = ",".join("?" * len(r_ids))
             r_rows = conn.execute(
-                f"SELECT id, name, alias, sport, community_id, club_id FROM registrations WHERE id IN ({placeholders})",
+                f"SELECT id, name, alias, sport, community_id, club_id, starts_at, ends_at, timezone, location"
+                f" FROM registrations WHERE id IN ({placeholders})",
                 r_ids,
             ).fetchall()
             r_meta = {r["id"]: dict(r) for r in r_rows}
@@ -991,6 +1006,7 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     elo_after=row["elo_after"],
                     community_id=meta.get("community_id"),
                     club_id=meta.get("club_id"),
+                    **EventDetails.from_row(meta).model_dump(),
                 )
             )
         else:
@@ -1018,6 +1034,7 @@ def _build_history_entries(profile_id: str) -> list[PlayerSpaceEntry]:
                     points_against=row["points_against"] or 0,
                     community_id=meta.get("community_id"),
                     club_id=meta.get("club_id"),
+                    **EventDetails.from_row(meta).model_dump(),
                 )
             )
 
@@ -1749,6 +1766,76 @@ def _build_mex_path_rows(tournament: object, player_id: str) -> list[PlayerPathR
     return rows
 
 
+def _build_pozo_path_rows(tournament: PozoTournament, player_id: str, hidden: bool) -> list[PlayerPathRound]:
+    """Build round-path rows for a Pozo: the court of each round and the rounds rested.
+
+    With a hidden schedule a round still to play gives no row: not its court, not a rest.
+    """
+    team_roster = tournament.team_roster
+    name_map = _member_name_map(tournament, team_roster)
+    canonical_id = next((team for team, members in team_roster.items() if player_id in members), player_id)
+    if canonical_id not in [p.id for p in tournament.players]:
+        return []
+
+    rows: list[PlayerPathRound] = []
+    points = 0
+    complete = tournament.current_round - bool(tournament.pending_matches())
+    for step in tournament.path(canonical_id):
+        played = step.result in ("win", "loss")
+        rested = step.result == "rest"
+        if hidden and not played and not (rested and step.round < tournament.current_round):
+            continue
+        match = None if step.position is None else tournament.rounds[step.round - 1][step.position - 1]
+        partners: list[str] = []
+        opponents: list[str] = []
+        score = None
+        delta = None
+        in_team1 = False
+        if played and match is not None:
+            in_team1 = any(p.id == canonical_id for p in match.team1)
+            sides = ([p.id for p in match.team1], [p.id for p in match.team2])
+            own, other = sides if in_team1 else sides[::-1]
+            partners = [pid for pid in _expand_side_player_ids(own, team_roster) if pid != player_id]
+            opponents = _expand_side_player_ids(other, team_roster)
+            score = _format_match_score(match, in_team1)
+            if not step.walkover:  # its score is only a marker
+                delta = step.score[0]
+                points += delta
+        ranks = tournament.ranks_through_round(step.round) if step.round <= complete else {}
+        rows.append(
+            PlayerPathRound(
+                round_number=step.round,
+                round_label=f"Round {step.round}",
+                cumulative_points=points,
+                rank=ranks.get(canonical_id),
+                total_players=len(tournament.players),
+                partners=_names_from_ids(partners, name_map),
+                opponents=_names_from_ids(opponents, name_map),
+                played=played,
+                score=score,
+                round_points_delta=delta,
+                stage="groups",
+                walkover=played and step.walkover,
+                walkover_lost=played and match is not None and _lost_walkover(match, in_team1),
+                court_position=step.position,
+                rested=rested,
+            )
+        )
+
+    if tournament.playoff_bracket is not None:
+        rows.extend(
+            _build_group_playoff_rows(
+                tournament=tournament,
+                player_id=player_id,
+                name_map=name_map,
+                team_roster=team_roster,
+                canonical_id=canonical_id,
+                start_round_number=tournament.current_round,
+            )
+        )
+    return rows
+
+
 def _ensure_profile_owns_tournament_player(profile_id: str, entity_id: str, player_id: str) -> None:
     """Validate that a tournament participation belongs to the authenticated profile."""
     with get_db() as conn:
@@ -2077,7 +2164,7 @@ def _leaderboard_for_sport(
             "  FROM profile_community_elo pce"
             "  JOIN player_profiles pp ON pp.id = pce.profile_id"
             "  LEFT JOIN club_tiers ct ON ct.id = pce.tier_id"
-            " WHERE pce.community_id = ? AND pce.sport = ?",
+            " WHERE pce.community_id = ? AND pce.sport = ? AND pp.deleted_at IS NULL",
             (community_id, sport),
         ).fetchall()
         profile_rows = []
@@ -2163,7 +2250,23 @@ def _leaderboard_for_sport(
     ]
 
 
-def _get_player_communities(profile_id: str, clubs: list[PlayerClubSummary]) -> list[dict]:
+def _uses_open_community(entries: list[PlayerSpaceEntry]) -> bool:
+    """Whether the Hub has something to show in the built-in open community.
+
+    That is a tournament finished there without a club, or an event still in
+    progress there (it is not reachable from another scope).  A rating, an
+    archived sign-up or a deleted tournament would only open an empty list.
+    """
+    return any(
+        e.community_id == DEFAULT_COMMUNITY_ID
+        and (e.status == ParticipationStatus.ACTIVE or (e.entity_type == EntityType.TOURNAMENT and e.club_id is None))
+        for e in entries
+    )
+
+
+def _get_player_communities(
+    profile_id: str, clubs: list[PlayerClubSummary], entries: list[PlayerSpaceEntry]
+) -> list[dict]:
     """Return the communities the player takes part in, by name (the open one last).
 
     A community counts when the player has a rated match there or a linked
@@ -2171,7 +2274,10 @@ def _get_player_communities(profile_id: str, clubs: list[PlayerClubSummary]) -> 
     belong to ``clubs`` (the player's listed clubs): the clubs show everything
     then.  Every event stays reachable, because the Hub has no all-communities
     view: an event without a club, or in a club that is not listed, keeps its
-    community in the list -- including the built-in open community.
+    community in the list.
+
+    The built-in open community follows ``entries`` (every Hub entry of the
+    player, whatever scope is picked) instead: see ``_uses_open_community``.
     """
     with get_db() as conn:
         events = conn.execute(
@@ -2198,6 +2304,9 @@ def _get_player_communities(profile_id: str, clubs: list[PlayerClubSummary]) -> 
         in_clubs = {e["community_id"] for e in events if e["club_id"] in club_ids}
         outside = {e["community_id"] for e in events if e["club_id"] not in club_ids}
         shown = outside | ({r["community_id"] for r in rated} - in_clubs)
+        shown.discard(DEFAULT_COMMUNITY_ID)
+        if _uses_open_community([e for e in entries if e.club_id not in club_ids]):
+            shown.add(DEFAULT_COMMUNITY_ID)
         rows = conn.execute("SELECT id, name FROM communities ORDER BY id = 'open', name").fetchall()
     return [{"id": r["id"], "name": r["name"]} for r in rows if r["id"] in shown]
 
@@ -2541,14 +2650,15 @@ async def create_profile(req: ProfileCreateRequest, request: Request) -> PlayerS
     mark_elo_dirty([profile_id])
     active = _build_active_entries(profile_id)
     history = _build_history_entries(profile_id)
+    entries = _annotate_counterpart_identities(_deduplicate_entries(active + history))
 
     player_clubs = _get_player_clubs(profile_id)
     return PlayerSpaceResponse(
         profile=profile_out,
         access_token=token,
-        entries=_annotate_counterpart_identities(_deduplicate_entries(active + history)),
+        entries=entries,
         elo_history=_build_elo_history(profile_id),
-        player_communities=_get_player_communities(profile_id, player_clubs),
+        player_communities=_get_player_communities(profile_id, player_clubs, entries),
         player_clubs=player_clubs,
     )
 
@@ -2853,7 +2963,7 @@ def get_player_space(
             limit=elo_history_limit,
             scope=scope,
         ),
-        player_communities=_get_player_communities(identity.profile_id, player_clubs),
+        player_communities=_get_player_communities(identity.profile_id, player_clubs, all_entries),
         player_clubs=player_clubs,
         elo_change=_scope_elo_change(identity.profile_id, scope),
     )
@@ -2907,11 +3017,14 @@ def get_tournament_path(
 
     t_type = t_data.get("type")
     tournament = t_data.get("tournament")
-    if t_type not in {TournamentType.GROUP_PLAYOFF, TournamentType.MEXICANO}:
-        raise HTTPException(400, "Path is available only for Group+Playoff and Mexicano tournaments")
+    if t_type not in {TournamentType.GROUP_PLAYOFF, TournamentType.MEXICANO, TournamentType.POZO}:
+        raise HTTPException(400, "Path is available only for Group+Playoff, Mexicano and Pozo tournaments")
 
     if t_type == TournamentType.GROUP_PLAYOFF:
         rows = _build_group_path_rows(tournament, player_id)
+    elif t_type == TournamentType.POZO:
+        hidden = bool((t_data.get("tv_settings") or {}).get("hide_schedule", False))
+        rows = _build_pozo_path_rows(tournament, player_id, hidden)
     else:
         rows = _build_mex_path_rows(tournament, player_id)
 
@@ -2990,6 +3103,43 @@ async def update_profile(
         )
 
     return _row_to_profile_out(dict(row))
+
+
+class ProfileDeleteRequest(BaseModel):
+    """The profile passphrase again, and consent to delete with payments that are not settled."""
+
+    passphrase: str = Field(min_length=1, max_length=256)
+    accept_open_payments: bool = False
+
+
+@router.get("/deletion-preview", response_model=DeletionPreview)
+def get_deletion_preview(identity: ProfileIdentity | None = Depends(get_current_profile)) -> DeletionPreview:
+    """What deleting the own profile would do, and what stands in its way."""
+    if identity is None:
+        raise HTTPException(401, "Profile authentication required")
+    return build_preview(identity.profile_id)
+
+
+@router.post("/delete")
+async def delete_own_profile(
+    req: ProfileDeleteRequest, identity: ProfileIdentity | None = Depends(get_current_profile)
+) -> dict:
+    """Delete the own profile for ever (see ``profile_erasure``). POST: some proxies drop a DELETE body.
+
+    A wrong passphrase is 403, not 401: a 401 signs the player out.
+    """
+    if identity is None:
+        raise HTTPException(401, "Profile authentication required")
+    pid = identity.profile_id
+    _DELETE_RATE_LIMITER.check(pid, "Too many wrong tries. Try again in 15 minutes")
+    with get_db() as conn:
+        row = conn.execute("SELECT passphrase FROM player_profiles WHERE id = ?", (pid,)).fetchone()
+    # Only the profile's own passphrase: the code of one event is not enough.
+    if row is None or not secrets.compare_digest(req.passphrase.strip().encode(), row["passphrase"].encode()):
+        _DELETE_RATE_LIMITER.record(pid)
+        raise HTTPException(403, "Wrong passphrase")
+    await erase_profile(pid, accept_open_payments=req.accept_open_payments)
+    return {"ok": True}
 
 
 @router.delete("/unlink")

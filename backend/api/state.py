@@ -215,8 +215,8 @@ def _save_tournament(tid: str) -> bool:
             conn.execute(
                 """
                 INSERT INTO tournaments
-                    (id, name, type, owner, public, alias, tv_settings, tournament_blob, version, sport, assign_courts, email_settings, community_id, created_at, season_id, club_id, announcements)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, name, type, owner, public, alias, tv_settings, tournament_blob, version, sport, assign_courts, email_settings, community_id, created_at, season_id, club_id, announcements, starts_at, ends_at, timezone, location)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name            = excluded.name,
                     public          = excluded.public,
@@ -231,7 +231,11 @@ def _save_tournament(tid: str) -> bool:
                     created_at      = excluded.created_at,
                     season_id       = excluded.season_id,
                     club_id         = excluded.club_id,
-                    announcements   = excluded.announcements
+                    announcements   = excluded.announcements,
+                    starts_at       = excluded.starts_at,
+                    ends_at         = excluded.ends_at,
+                    timezone        = excluded.timezone,
+                    location        = excluded.location
                 """,
                 (
                     tid,
@@ -251,6 +255,10 @@ def _save_tournament(tid: str) -> bool:
                     data.get("season_id"),
                     data.get("club_id"),
                     announcements_raw,
+                    data.get("starts_at"),
+                    data.get("ends_at"),
+                    data.get("timezone"),
+                    data.get("location"),
                 ),
             )
     except (sqlite3.Error, pickle.PicklingError, OSError) as exc:
@@ -355,7 +363,7 @@ def get_tournament_data(tid: str) -> dict | None:
             row = conn.execute(
                 """SELECT id, name, type, owner, public, alias, tv_settings,
                           tournament_blob, version, sport, community_id, created_at, season_id, club_id,
-                          announcements
+                          announcements, starts_at, ends_at, timezone, location
                    FROM tournaments WHERE id = ?""",
                 (tid,),
             ).fetchone()
@@ -376,10 +384,74 @@ def get_tournament_data(tid: str) -> dict | None:
             "season_id": row["season_id"] if "season_id" in row.keys() else None,
             "club_id": row["club_id"] if "club_id" in row.keys() else None,
             "announcements": _announcements_of(row),
+            "starts_at": row["starts_at"],
+            "ends_at": row["ends_at"],
+            "timezone": row["timezone"],
+            "location": row["location"],
         }
     except (sqlite3.Error, pickle.UnpicklingError) as exc:
         logger.warning("Could not load tournament %s for backfill: %s", tid, exc)
         return None
+
+
+def walk_tournament[T](tournament: object, wanted: type[T]) -> list[T]:
+    """Every instance of *wanted* in the object graph of a tournament, each one once.
+
+    Walks containers, dataclass fields and ``__dict__`` attributes; does not look inside a match of
+    the wanted type.
+    """
+    found: list[T] = []
+    visited: set[int] = set()
+
+    def _walk(obj: object) -> None:
+        oid = id(obj)
+        if oid in visited:
+            return
+        visited.add(oid)
+
+        if isinstance(obj, wanted):
+            found.append(obj)
+            return
+
+        if isinstance(obj, dict):
+            for v in obj.values():
+                _walk(v)
+            return
+
+        if isinstance(obj, (list, tuple, set, frozenset)):
+            for item in obj:
+                _walk(item)
+            return
+
+        # Dataclass or regular object — inspect known fields first, then __dict__.
+        try:
+            for f in dataclass_fields(obj):  # type: ignore[arg-type]
+                _walk(getattr(obj, f.name, None))
+        except TypeError:
+            pass
+        obj_dict = getattr(obj, "__dict__", None)
+        if isinstance(obj_dict, dict):
+            for v in obj_dict.values():
+                _walk(v)
+
+    _walk(tournament)
+    return found
+
+
+def persist_tournament_blob(tid: str) -> bool:
+    """Write the tournament object alone, with none of the side effects of :func:`_save_tournament`.
+
+    For edits that change no result: saving a finished tournament the usual way stamps its history
+    rows as finished now. Returns ``False`` when the write failed.
+    """
+    try:
+        blob = pickle.dumps(_tournaments[tid]["tournament"], protocol=pickle.HIGHEST_PROTOCOL)
+        with get_db() as conn:
+            conn.execute("UPDATE tournaments SET tournament_blob = ? WHERE id = ?", (blob, tid))
+    except (sqlite3.Error, pickle.PicklingError, OSError) as exc:
+        logger.warning("Could not save tournament %s: %s", tid, exc)
+        return False
+    return True
 
 
 def rename_player_in_tournament(tid: str, player_id: str, new_name: str) -> bool:
@@ -413,44 +485,11 @@ def rename_player_in_tournament(tid: str, player_id: str, new_name: str) -> bool
     if tournament is None:
         return False
 
-    visited: set[int] = set()
-    renamed: int = 0
-
-    def _walk(obj: object) -> None:
-        nonlocal renamed
-        oid = id(obj)
-        if oid in visited:
-            return
-        visited.add(oid)
-
-        if isinstance(obj, Player):
-            if obj.id == player_id and obj.name != new_name:
-                obj.name = new_name
-                renamed += 1
-            return
-
-        if isinstance(obj, dict):
-            for v in obj.values():
-                _walk(v)
-            return
-
-        if isinstance(obj, (list, tuple, set, frozenset)):
-            for item in obj:
-                _walk(item)
-            return
-
-        # Dataclass or regular object — inspect known fields first, then __dict__.
-        try:
-            for f in dataclass_fields(obj):  # type: ignore[arg-type]
-                _walk(getattr(obj, f.name, None))
-        except TypeError:
-            pass
-        obj_dict = getattr(obj, "__dict__", None)
-        if isinstance(obj_dict, dict):
-            for v in obj_dict.values():
-                _walk(v)
-
-    _walk(tournament)
+    renamed = 0
+    for player in walk_tournament(tournament, Player):
+        if player.id == player_id and player.name != new_name:
+            player.name = new_name
+            renamed += 1
 
     if renamed:
         _save_tournament(tid)
@@ -508,7 +547,7 @@ def _load_state() -> None:
     try:
         with get_db() as conn:
             rows = conn.execute(
-                "SELECT id, name, type, owner, public, alias, tv_settings, tournament_blob, version, sport, assign_courts, email_settings, community_id, created_at, season_id, club_id, announcements FROM tournaments"
+                "SELECT id, name, type, owner, public, alias, tv_settings, tournament_blob, version, sport, assign_courts, email_settings, community_id, created_at, season_id, club_id, announcements, starts_at, ends_at, timezone, location FROM tournaments"
             ).fetchall()
     except sqlite3.Error as exc:  # noqa: BLE001
         logger.warning("Could not load state (starting fresh): %s", exc)
@@ -540,6 +579,10 @@ def _load_state() -> None:
             "season_id": row["season_id"] if "season_id" in row.keys() else None,
             "club_id": row["club_id"] if "club_id" in row.keys() else None,
             "announcements": _announcements_of(row),
+            "starts_at": row["starts_at"],
+            "ends_at": row["ends_at"],
+            "timezone": row["timezone"],
+            "location": row["location"],
         }
         _tournament_versions[tid] = row["version"]
 

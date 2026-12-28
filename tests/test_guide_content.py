@@ -68,7 +68,7 @@ def test_every_task_has_a_phase() -> None:
 
 
 def test_every_stage_of_a_story_is_complete() -> None:
-    assert sorted(STORIES) == ["organizers", "players"]
+    assert sorted(STORIES) == ["organizers", "players", "pozo"]
     folder = SRC / "features" / "guide" / "shots"
     for stage in _stages():
         title = stage["title"]["en"]

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { t as tx, useLocale } from '../../i18n';
 import { formatRoundLabel } from '../../roundLabel';
 import { playerApi } from '../../player/api';
+import { expectedOf, submitScore } from '../outbox/send';
 import type { PlayerMatch } from '../../player/types';
 import type { ScoringEntry } from './eventData';
 import type { InputFormat } from '../../types';
@@ -87,14 +88,34 @@ export function ScoreSheet({
       notifications.show({ message: tx('Correction sent to the other side.'), color: 'green' });
       return;
     }
-    const result = await playerApi<{ review?: boolean }>(
-      `${base}/${payload.kind === 'sets' ? `${data.endpoint}-tennis` : data.endpoint}`,
-      payload.kind === 'sets'
-        ? { match_id: match.id, sets: payload.sets, decider: payload.decider ?? decider }
-        : { match_id: match.id, score1: payload.score[0], score2: payload.score[1] },
-      'POST',
+    const result = await submitScore(
+      {
+        role: 'player',
+        actor: entry.player_id,
+        tid: entry.entity_id,
+        matchId: match.id,
+        names: [match.team1.join(' & '), match.team2.join(' & ')],
+        path: `${base}/${payload.kind === 'sets' ? `${data.endpoint}-tennis` : data.endpoint}`,
+        body:
+          payload.kind === 'sets'
+            ? { match_id: match.id, sets: payload.sets, decider: payload.decider ?? decider }
+            : { match_id: match.id, score1: payload.score[0], score2: payload.score[1] },
+        payload,
+        decider,
+        expected: expectedOf(match),
+      },
       token,
     );
+    if (result.outcome !== 'sent') {
+      if (result.outcome === 'queued')
+        notifications.show({
+          message: tx(
+            'No connection. The score is kept on this device and is sent when the connection returns.',
+          ),
+          color: 'gray',
+        });
+      return;
+    }
     void client.invalidateQueries({ queryKey: ['player'] });
     void client.invalidateQueries({ queryKey: ['public', 'tv', entry.entity_id] });
     notifications.show({
@@ -121,6 +142,7 @@ export function ScoreSheet({
           modes: league ? ['sets'] : data.setsAvailable ? ['points', 'sets'] : ['points'],
           defaultMode,
           total: league ? 0 : (match.effective_points_target ?? 0),
+          noLevel: data.context === 'pozo',
           decider,
           shape: league ? data.shape : undefined,
         }}

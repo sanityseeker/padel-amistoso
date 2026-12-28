@@ -3,10 +3,17 @@ import { Switch } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { t as tx, useLocale } from '../../../i18n';
 import { playerApi } from '../../../player/api';
+import {
+  currentSubscription,
+  ORGANIZER_PUSH_KEY,
+  PUSH_PREFIX,
+  pushSupported,
+  releaseBrowserSubscription,
+  subscribeBrowser,
+} from '../../../pwa/push';
 import { Notice } from '../../../ui/Notice';
 
-const PREFIX = 'padel-push-';
-const KEY = (tid: string) => `${PREFIX}${tid}`;
+const KEY = (tid: string) => `${PUSH_PREFIX}${tid}`;
 const read = (tid: string) => {
   try {
     return localStorage.getItem(KEY(tid)) === '1';
@@ -25,40 +32,20 @@ const write = (tid: string, on: boolean) => {
 // The browser has one push subscription for the whole site, shared by every tournament.
 const othersOn = (tid: string) => {
   try {
-    return Object.keys(localStorage).some((k) => k.startsWith(PREFIX) && k !== KEY(tid));
+    return Object.keys(localStorage).some((k) => k.startsWith(PUSH_PREFIX) && k !== KEY(tid));
   } catch {
     return true;
   }
 };
-function keyBytes(base64: string) {
-  const padded = (base64 + '='.repeat((4 - (base64.length % 4)) % 4))
-    .replace(/-/g, '+')
-    .replace(/_/g, '/');
-  const raw = atob(padded);
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
-export const pushSupported = () =>
-  typeof window !== 'undefined' &&
-  'serviceWorker' in navigator &&
-  'PushManager' in window &&
-  'Notification' in window;
+export { pushSupported };
 
-/** Asks the browser for permission and returns its push subscription; throws a readable error. */
-async function subscribeBrowser(keyPath: string): Promise<PushSubscriptionJSON> {
-  const key = await playerApi<{ public_key: string | null }>(keyPath, undefined, 'GET', null);
-  if (!key.public_key) throw new Error(tx('Notifications are not set up on this server.'));
-  if ((await Notification.requestPermission()) !== 'granted')
-    throw new Error(tx('Notifications are blocked in this browser.'));
-  const registration = await navigator.serviceWorker.ready;
-  return (
-    await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: keyBytes(key.public_key),
-    })
-  ).toJSON();
-}
+const subscribe = (keyPath: string) =>
+  subscribeBrowser(
+    async () =>
+      (await playerApi<{ public_key: string | null }>(keyPath, undefined, 'GET', null)).public_key,
+  );
 
-const HUB_KEY = `${PREFIX}hub`;
+const HUB_KEY = `${PUSH_PREFIX}hub`;
 const readHub = () => {
   try {
     return localStorage.getItem(HUB_KEY);
@@ -87,7 +74,7 @@ export function HubPushToggle({ profileId }: { profileId: string }) {
     setError('');
     try {
       if (next) {
-        const sub = await subscribeBrowser('/player-profile/push/vapid-key');
+        const sub = await subscribe('/player-profile/push/vapid-key');
         await playerApi(
           '/player-profile/push/subscribe',
           { endpoint: sub.endpoint, keys: { p256dh: sub.keys?.p256dh, auth: sub.keys?.auth } },
@@ -97,15 +84,14 @@ export function HubPushToggle({ profileId }: { profileId: string }) {
         setOn(true);
         notifications.show({ message: tx('Notifications are on.'), color: 'green' });
       } else {
-        const registration = await navigator.serviceWorker.ready;
-        const sub = await registration.pushManager.getSubscription();
-        if (sub) {
+        const sub = await currentSubscription();
+        if (sub)
           await playerApi('/player-profile/push/unsubscribe', { endpoint: sub.endpoint }, 'POST');
-          await sub.unsubscribe();
-        }
+        // The organizer alerts of this device stay, and with them the browser subscription.
         Object.keys(localStorage)
-          .filter((k) => k.startsWith(PREFIX))
+          .filter((k) => k.startsWith(PUSH_PREFIX) && k !== ORGANIZER_PUSH_KEY)
           .forEach((k) => localStorage.removeItem(k));
+        await releaseBrowserSubscription();
         setOn(false);
       }
     } catch (e) {
@@ -156,7 +142,7 @@ export function PushToggle({
     setError('');
     try {
       if (next) {
-        const sub = await subscribeBrowser(`/tournaments/${tid}/push/vapid-key`);
+        const sub = await subscribe(`/tournaments/${tid}/push/vapid-key`);
         await playerApi(
           `/tournaments/${tid}/push/subscribe`,
           { endpoint: sub.endpoint, keys: { p256dh: sub.keys?.p256dh, auth: sub.keys?.auth } },

@@ -2,35 +2,47 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, NavLink, Slider, Stack, Text, Title } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../../i18n';
-import type { LeagueConfig } from '../../types';
 import { FormActions, InfoHeading, ResponsiveSheet } from '../../ui';
 import { LeagueExample, startingSize, type ExampleSize } from './LeagueExample';
 import {
-  LEAGUE_SITUATIONS,
+  LEAGUE_KEYS,
   LEAGUE_STARTS,
+  LEAGUE_USUAL,
+  leagueCards,
+  leagueCardText,
   leagueChanges,
   leagueFact,
-  leagueKey,
-  leagueSituationText,
-  type LeagueSituationId,
+  type LeagueCard,
+  type LeagueSetupValues,
 } from './leagueSituations';
-import { LEAGUE_DEFAULTS, PairingBalance } from './MexicanoOptions';
+import { PairingBalance } from './MexicanoOptions';
 import ParticipationExample from './ParticipationExample';
+import { formatNumber } from './situations';
 import { SuggestedChanges } from './SuggestedChanges';
+
+const RANGES = {
+  gap: { min: 1, max: 3, step: 1 },
+  repeat: { min: 1, max: 5, step: 0.5 },
+  participation: { min: 0, max: 100, step: 5 },
+};
 
 type Step =
   | { at: 'list' }
-  | { at: 'situation'; id: LeagueSituationId; knob: number }
-  | { at: 'review'; id: LeagueSituationId | 'usual'; knob: number };
+  | { at: 'card'; id: LeagueCard; knob: number }
+  | { at: 'review'; id: LeagueCard | 'usual'; knob: number };
 
 interface Props {
   opened: boolean;
   onClose: () => void;
-  onApply: (values: Partial<LeagueConfig>) => void;
-  value: LeagueConfig;
+  onApply: (values: Partial<LeagueSetupValues>) => void;
+  value: LeagueSetupValues;
   players: number;
   rounds: number;
   teams: boolean;
+  /** Singles or fixed pairs. */
+  fixedSides: boolean;
+  /** Opened from the settings of a league that exists. */
+  running: boolean;
 }
 
 export default function LeagueSetupSheet(props: Props) {
@@ -48,7 +60,7 @@ export default function LeagueSetupSheet(props: Props) {
   );
 }
 
-function Steps({ onApply, value, players, rounds, teams }: Props) {
+function Steps({ onApply, value, players, rounds, teams, fixedSides, running }: Props) {
   const [step, setStep] = useState<Step>({ at: 'list' });
   // The size of the example league. It changes the example only, never the form.
   const [size, setSize] = useState<ExampleSize>(() => startingSize(players, rounds));
@@ -61,18 +73,20 @@ function Steps({ onApply, value, players, rounds, teams }: Props) {
   }, [step.at]);
   const title =
     step.at === 'list'
-      ? tx('Select a situation')
+      ? tx('Select what to change')
       : step.id === 'usual'
         ? tx('Back to usual values')
-        : leagueSituationText(step.id).title;
+        : leagueCardText(step.id).title;
 
-  const suggested = (id: LeagueSituationId | 'usual', knob: number): Partial<LeagueConfig> =>
+  const suggested = (id: LeagueCard | 'usual', knob: number): Partial<LeagueSetupValues> =>
     id === 'usual'
-      ? {
-          pairing_closeness: LEAGUE_DEFAULTS.pairing_closeness,
-          min_participation_pct: LEAGUE_DEFAULTS.min_participation_pct,
-        }
-      : { [leagueKey(id)]: knob };
+      ? Object.fromEntries(
+          leagueCards(fixedSides, running).map((card) => [
+            LEAGUE_KEYS[card],
+            LEAGUE_USUAL[LEAGUE_KEYS[card]],
+          ]),
+        )
+      : { [LEAGUE_KEYS[id]]: knob };
 
   return (
     <Stack gap="md">
@@ -83,8 +97,8 @@ function Steps({ onApply, value, players, rounds, teams }: Props) {
       {step.at === 'list' && (
         <>
           <Stack gap="xs">
-            {LEAGUE_SITUATIONS.map((id) => {
-              const card = leagueSituationText(id);
+            {leagueCards(fixedSides, running).map((id) => {
+              const card = leagueCardText(id);
               return (
                 <NavLink
                   key={id}
@@ -99,7 +113,7 @@ function Steps({ onApply, value, players, rounds, teams }: Props) {
                   }
                   description={card.text}
                   rightSection={<IconChevronRight size={16} aria-hidden />}
-                  onClick={() => setStep({ at: 'situation', id, knob: LEAGUE_STARTS[id] })}
+                  onClick={() => setStep({ at: 'card', id, knob: LEAGUE_STARTS[id] })}
                 />
               );
             })}
@@ -118,36 +132,42 @@ function Steps({ onApply, value, players, rounds, teams }: Props) {
         </>
       )}
 
-      {step.at === 'situation' && (
+      {step.at === 'card' && (
         <>
-          {step.id === 'missing' ? (
-            <>
-              <Stack gap={4}>
-                <Text size="sm" fw={500}>
-                  {tx('Minimum participation (%)')}: {step.knob}
-                </Text>
-                <Slider
-                  min={0}
-                  max={100}
-                  step={5}
-                  label={null}
-                  thumbLabel={tx('Minimum participation (%)')}
-                  value={step.knob}
-                  onChange={(knob) => setStep({ ...step, knob })}
-                />
-              </Stack>
-              <ParticipationExample minimum={step.knob} />
-            </>
-          ) : (
+          {step.id === 'balance' ? (
             <>
               <PairingBalance
-                key={step.id}
                 step={5}
                 value={step.knob}
                 onChange={(knob) => setStep({ ...step, knob })}
                 onDrag={(knob) => setStep({ ...step, knob })}
               />
               <LeagueExample closeness={step.knob} size={size} onSize={setSize} teams={teams} />
+            </>
+          ) : (
+            <>
+              <Text size="sm">{leagueCardText(step.id).text}</Text>
+              <Stack gap={4}>
+                <Text size="sm" fw={500}>
+                  {title}: {formatNumber(step.knob)}
+                </Text>
+                <Slider
+                  {...RANGES[step.id]}
+                  label={null}
+                  thumbLabel={title}
+                  thumbValueText={formatNumber(step.knob)}
+                  value={step.knob}
+                  onChange={(knob) => setStep({ ...step, knob })}
+                />
+              </Stack>
+              {step.id === 'gap' && (
+                <Text size="sm" c="dimmed">
+                  {tx(
+                    'The gap is in league points per match, about 0 to 3. The limit is not strict.',
+                  )}
+                </Text>
+              )}
+              {step.id === 'participation' && <ParticipationExample minimum={step.knob} />}
             </>
           )}
           <FormActions sticky onCancel={() => setStep({ at: 'list' })} cancelLabel={tx('Back')}>
@@ -160,7 +180,7 @@ function Steps({ onApply, value, players, rounds, teams }: Props) {
 
       {step.at === 'review' && (
         <SuggestedChanges
-          rows={leagueChanges(suggested(step.id, step.knob), value, LEAGUE_DEFAULTS)}
+          rows={leagueChanges(suggested(step.id, step.knob), value)}
           reset={step.id === 'usual'}
           note={() => {
             if (step.id === 'usual') return null;
@@ -168,7 +188,7 @@ function Steps({ onApply, value, players, rounds, teams }: Props) {
             return (
               <>
                 {fact && <Text size="sm">{fact}</Text>}
-                {step.id === 'missing' && (
+                {step.id === 'participation' && (
                   <InfoHeading title={tx('Changes after the start')}>
                     {tx('You cannot change this value after you create the league.')}
                   </InfoHeading>
@@ -178,9 +198,7 @@ function Steps({ onApply, value, players, rounds, teams }: Props) {
           }}
           onBack={() =>
             setStep(
-              step.id === 'usual'
-                ? { at: 'list' }
-                : { at: 'situation', id: step.id, knob: step.knob },
+              step.id === 'usual' ? { at: 'list' } : { at: 'card', id: step.id, knob: step.knob },
             )
           }
           onApply={(keys) =>

@@ -9,14 +9,13 @@ import {
   Switch,
   Text,
 } from '@mantine/core';
-import { useEffect, useId, useState, lazy, Suspense } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { t as tx, useLocale } from '../../i18n';
 import { InfoHeading } from '../../ui/InfoHeading';
 import type { LeagueConfig } from '../../types';
 import { FindSetup } from './FindSetup';
+import { LeagueSetup } from './LeagueSetup';
 import type { SetupContext } from './situations';
-
-const ParticipationExample = lazy(() => import('./ParticipationExample'));
 
 // Every Mexicano scoring and pairing knob. The create form sends them with the new tournament and the
 // settings drawer sends them to PATCH /mex/settings; both use these fields, so the two cannot drift.
@@ -207,6 +206,18 @@ export function MexicanoOptionFields({
           context={setup}
           fixedTeams={fixedTeams}
           savedScores={savedScores}
+        />
+      )}
+      {/* Fixed sides have their balance in a section of its own, with its own button. */}
+      {setup && league && !fixedTeams && (
+        <LeagueSetup
+          options={value}
+          onOptions={(values) => onChange({ ...value, ...values })}
+          players={setup.players}
+          rounds={setup.rounds}
+          teams={false}
+          fixedSides={false}
+          running
         />
       )}
       <Stack gap={4}>
@@ -471,13 +482,6 @@ export function LeagueOptionFields({
         value={value.min_participation_pct}
         onChange={(v) => set('min_participation_pct', v)}
       />
-      {/* With rotating partners this is the only situation: no "Find your setup", the example is
-          here. */}
-      {!fixedSides && (
-        <Suspense fallback={null}>
-          <ParticipationExample minimum={value.min_participation_pct} />
-        </Suspense>
-      )}
       <WalkoverWinSwitch
         checked={value.walkover_win_counts}
         onChange={(walkover_win_counts) => onChange({ ...value, walkover_win_counts })}

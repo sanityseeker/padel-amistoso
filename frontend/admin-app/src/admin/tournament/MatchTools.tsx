@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
   ActionIcon,
@@ -31,6 +32,7 @@ const ACTIONS: Record<string, string> = {
   admin_clear: 'Result cleared',
   reject_review: 'Score rejected',
   format_override: 'Format changed',
+  walkover: 'Walkover',
   approve_review: 'Score approved',
 };
 const actionLabel = (action: string) => (ACTIONS[action] ? tx(ACTIONS[action]) : action);
@@ -48,10 +50,13 @@ export function MatchMenu({
   match,
   onComment,
   onHistory,
+  children,
 }: {
   match: Match;
   onComment: (match: Match) => void;
   onHistory: (match: Match) => void;
+  /** More entries of the same menu. */
+  children?: ReactNode;
 }) {
   useLocale();
   const names = `${match.team1.join(' & ')} vs ${match.team2.join(' & ')}`;
@@ -69,6 +74,7 @@ export function MatchMenu({
         <Menu.Item leftSection={<IconHistory size={16} />} onClick={() => onHistory(match)}>
           {tx('Score history')}
         </Menu.Item>
+        {children}
       </Menu.Dropdown>
     </Menu>
   );

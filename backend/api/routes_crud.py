@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from ..auth.deps import get_current_user, get_current_user_optional, require_not_demo
 from ..auth.models import User, UserRole
 from ..email import (
+    _tx,
     is_configured as email_is_configured,
     is_valid_email,
     render_next_round_email,
@@ -25,8 +26,11 @@ from ..email import (
     render_tournament_started_email,
     send_email,
 )
-from ..models import GPPhase, MatchStatus, Sport
+from ..models import GPPhase, MatchStatus, PozoPhase, Sport
 from ..tournaments.playoff import bracket_matches
+from ..tournaments.pozo import PozoTournament
+from .calendar_file import calendar_response
+from .event_time import EventDetails, apply_event_patch
 from .helpers import (
     _find_match_full,
     _require_club_join_access,
@@ -51,6 +55,7 @@ from .player_delivery import (
     ensure_can_send,
     email_settings_of,
     match_info_by_player,
+    pozo_info_by_player,
     push_next_round,
     push_results,
     push_started,
@@ -58,6 +63,8 @@ from .player_delivery import (
 from .push import is_push_available, subscribed_player_ids
 from .rate_limit import BoundedRateLimiter
 from .schemas import (
+    EventDetailsIn,
+    EventDetailsOut,
     TournamentEmailSettings,
     TournamentEmailSettingsOut,
     TournamentEmailSettingsRequest,
@@ -80,7 +87,7 @@ from .club_elo import (
     recompute_club_elo,
     start_tournament_from_club_ratings,
 )
-from .elo_integration import elo_recalculate_tournament
+from .elo_integration import elo_recalculate_tournament, expand_composite_sides
 from .community_elo import all_communities, replay_communities, replay_community
 from .elo_store import delete_tournament_elos
 from .leaderboard_cache import etag_for, get_mini_card_cached, invalidate_cards_after_scope_change
@@ -148,11 +155,28 @@ async def list_tournaments(current_user: User | None = Depends(get_current_user_
                 "club_logo_url": branding["club_logo_url"],
                 "community_name": branding["community_name"],
                 "club_name": branding["club_name"],
+                **EventDetails.from_row(data).model_dump(),
             }
         )
     # Sort by created_at descending (newest first); empty strings sort last.
     out.sort(key=lambda x: x.get("created_at") or "", reverse=True)
     return out
+
+
+@router.patch("/{tid}/event-details", response_model=EventDetailsOut)
+async def update_event_details(
+    tid: str, req: EventDetailsIn, user: User = Depends(get_current_user)
+) -> EventDetailsOut:
+    """Set the date, time and place. An absent field keeps the value, ``null`` clears it."""
+    _require_editor_access(tid, user)
+    async with state.get_tournament_lock(tid):
+        data = _tournaments.get(tid)
+        if data is None:
+            raise HTTPException(404, "Tournament not found")
+        event = apply_event_patch(EventDetails.from_row(data), req)
+        data.update(event.model_dump())
+        await save_tournament(tid)
+    return EventDetailsOut(**event.model_dump())
 
 
 @router.patch("/{tid}/community")
@@ -268,6 +292,23 @@ async def delete_tournament(
         # work — run it off the event loop so it can't stall other clients.
         purged = await asyncio.to_thread(_delete_blocking)
     return {"ok": True, "ghosts_purged": len(purged)}
+
+
+@router.get("/{tid}/calendar.ics")
+def get_tournament_calendar(tid: str, request: Request) -> Response:
+    """The calendar file of a dated tournament (by id or alias), for anyone who can open its page."""
+    if tid not in _tournaments:
+        tid = next((key for key, data in list(_tournaments.items()) if data.get("alias") == tid), tid)
+    data = _tournaments.get(tid)
+    if data is None:
+        raise HTTPException(404, "Tournament not found")
+    return calendar_response(
+        request,
+        entity_id=tid,
+        name=data["name"],
+        details=EventDetails.from_row(data),
+        page_path=f"/tv/{data.get('alias') or tid}",
+    )
 
 
 @router.get("/{tid}/version")
@@ -540,6 +581,7 @@ async def get_tournament_meta(tid: str) -> dict:
         "community_name": branding["community_name"],
         "club_name": branding["club_name"],
         "elo_scope": elo_scope(data),
+        **EventDetails.from_row(data).model_dump(),
     }
 
 
@@ -865,7 +907,18 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
     stage = ""  # human-readable phase label included in round notification emails
     # Bracket reference — set when using a playoff bracket so bye teams can be detected
     playoff_bracket_ref = None
-    if hasattr(tournament, "current_round_matches"):
+    pozo = tournament if isinstance(tournament, PozoTournament) else None
+    if pozo is not None:
+        if pozo.phase == PozoPhase.PLAYOFFS and pozo.playoff_bracket is not None:
+            playoff_bracket_ref = pozo.playoff_bracket
+            current_matches = playoff_bracket_ref.pending_matches()
+            round_number = max((m.round_number for m in current_matches), default=1)
+            stage = "Play-offs"
+        else:
+            current_matches = pozo.current_round_matches()
+            round_number = pozo.current_round
+            stage = "Pozo"
+    elif hasattr(tournament, "current_round_matches"):
         from ..models import MexPhase
 
         if tournament.phase == MexPhase.PLAYOFFS and tournament.playoff_bracket is not None:
@@ -926,7 +979,10 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
     # Load secrets once for contact/email lookups
     secrets = get_secrets_for_tournament(tid)
 
-    player_matches = match_info_by_player(current_matches, secrets, email_as_contact=True)
+    if pozo is not None:
+        player_matches = pozo_info_by_player(pozo, current_matches, secrets, email_as_contact=True)
+    else:
+        player_matches = match_info_by_player(current_matches, secrets, email_as_contact=True)
 
     # Detect bye teams: players in a TBD match (one team set, opponent still unknown).
     # We find which feeder match is still pending so we can tell them who they're waiting for.
@@ -950,6 +1006,8 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
                 waiting_for = f"{winner_or_loser} of {t1_str} vs {t2_str} ({feeder.round_label})"
             else:
                 waiting_for = ""
+            if pozo is not None:  # a fixed team waits as its members
+                bye_team = expand_composite_sides(pozo, m).team1 if has_t1 else expand_composite_sides(pozo, m).team2
             for player in bye_team:
                 player_matches.setdefault(player.id, []).append(
                     {
@@ -982,7 +1040,7 @@ async def send_next_round_emails(tid: str, request: Request, user: User = Depend
                 player_name=info["name"],
                 round_number=round_number,
                 matches_info=matches_info,
-                stage=stage,
+                stage=_tx(lang, "Pozo", "Pozo", "Лесенка") if stage == "Pozo" else stage,
                 token=info["token"],
                 tournament_id=tid,
                 tournament_alias=alias,
@@ -1018,7 +1076,29 @@ async def send_results_emails(tid: str, request: Request, user: User = Depends(g
 
     # Build leaderboard based on tournament type
     leaderboard: list[dict] = []
-    if hasattr(tournament, "leaderboard"):
+    pozo = tournament if isinstance(tournament, PozoTournament) else None
+    if pozo is not None:
+        # The place is a court, so it goes with won-lost and no points. No places before a round.
+        table = pozo.leaderboard() if pozo.current_round else []
+        # Finished: the result (the final first), not the ladder place.  Partners share a place.
+        if final := pozo.final_places():
+            rows = {entry["player_id"]: entry for entry in table}
+            table = [{**rows[pid], "rank": line.place} for line in final for pid in line.player_ids]
+        for entry in table:
+            if entry["removed"]:
+                continue
+            leaderboard.append(
+                {
+                    "rank": entry["rank"],
+                    "name": entry["player"],
+                    "player_id": entry["player_id"],
+                    "score": f"{entry['wins']}\u2013{entry['losses']}",
+                    "wins": entry["wins"],
+                    "losses": entry["losses"],
+                    "draws": 0,
+                }
+            )
+    elif hasattr(tournament, "leaderboard"):
         # Mexicano
         lb = tournament.leaderboard()
         for entry in lb:
@@ -1061,6 +1141,10 @@ async def send_results_emails(tid: str, request: Request, user: User = Depends(g
 
     # Build a lookup: player_id -> leaderboard entry
     player_lb = {e["player_id"]: e for e in leaderboard}
+    if pozo is not None:  # the members of a fixed team have the logins
+        for team_id, members in pozo.team_roster.items():
+            if team_id in player_lb:
+                player_lb.update(dict.fromkeys(members, player_lb[team_id]))
 
     delivery = PlayerDelivery(tid, data, es, es.methods.results)
     for pid, info in get_secrets_for_tournament(tid).items():
@@ -1083,6 +1167,7 @@ async def send_results_emails(tid: str, request: Request, user: User = Depends(g
                     "draws": entry.get("draws", 0),
                 },
                 leaderboard_top=leaderboard_top,
+                record_table=pozo is not None,
                 token=info["token"],
                 tournament_id=tid,
                 tournament_alias=alias,

@@ -10,6 +10,8 @@ import {
   type ScorePayload,
 } from '../../admin/tournament/scoring';
 import { QuickScore } from './QuickScore';
+import { UnsentScore } from '../outbox/UnsentScore';
+import { useBusy, useOutboxItem } from '../outbox/useOutbox';
 import { toMatchView } from './adapters';
 import { MatchCard } from './MatchCard';
 import classes from './MatchCard.module.css';
@@ -23,12 +25,17 @@ export function MatchListFrame({ children, testId }: { children: ReactNode; test
   );
 }
 
-type QuickProps = { totalPoints: number; onSave: (match: Match, payload: ScorePayload) => void };
+export type QuickProps = {
+  totalPoints: number;
+  onSave: (match: Match, payload: ScorePayload) => void;
+  noLevel?: boolean;
+};
 
 // Admin match centre. A row whose editor is open shows `renderEditor(match)` in place of its action.
 // Rows are memoized: a live refresh keeps unchanged match objects (React Query's structural sharing),
 // so only the rows whose match changed render again. Pass stable callbacks to keep it that way.
 export function MatchList({
+  tid,
   matches,
   ctx,
   settings,
@@ -42,6 +49,8 @@ export function MatchList({
   scoreLock,
   courts = true,
 }: {
+  /** Shows this tournament's unsent organizer scores on their rows. */
+  tid?: string;
   matches: Match[];
   ctx: Ctx;
   settings: TvSettings;
@@ -66,6 +75,7 @@ export function MatchList({
       {matches.map((m) => (
         <MatchRow
           key={m.id}
+          tid={tid}
           match={m}
           ctx={ctx}
           settings={settings}
@@ -84,6 +94,7 @@ export function MatchList({
 }
 
 const MatchRow = memo(function MatchRow({
+  tid,
   match: m,
   ctx,
   settings,
@@ -96,6 +107,7 @@ const MatchRow = memo(function MatchRow({
   quick,
   locked,
 }: {
+  tid?: string;
   match: Match;
   ctx: Ctx;
   settings: TvSettings;
@@ -110,6 +122,10 @@ const MatchRow = memo(function MatchRow({
 }) {
   // Subscribes the row to language changes, which the memo would otherwise hide.
   useLocale();
+  const stored = useOutboxItem('admin', tid ?? '', m.id);
+  const busy = useBusy(stored?.id);
+  // While the first try runs the row looks as after any save.
+  const item = canEdit && busy !== 'first' ? stored : undefined;
   const view = toMatchView(m, settings, ctx);
   const done = m.status === 'completed';
   const names = `${m.team1.join(' & ')} vs ${m.team2.join(' & ')}`;
@@ -120,6 +136,7 @@ const MatchRow = memo(function MatchRow({
     !locked &&
     quick &&
     !done &&
+    !item &&
     inputFormat(m, ctx, settings) === 'points'
   );
   return (
@@ -147,7 +164,7 @@ const MatchRow = memo(function MatchRow({
               </span>
             </Tooltip>
           )}
-          {canEdit && view.ready && !m.walkover && !inline && !locked && (
+          {canEdit && view.ready && !m.walkover && !inline && !locked && !item && (
             <Button
               size="touch"
               variant={done ? 'subtle' : 'light'}
@@ -164,8 +181,15 @@ const MatchRow = memo(function MatchRow({
         </Group>
       }
     >
-      {(inline || m.comment) && (
+      {(inline || m.comment || item) && (
         <>
+          {item && (
+            <UnsentScore
+              item={item}
+              match={m}
+              onEdit={view.ready && !locked ? () => onScore(m) : undefined}
+            />
+          )}
           {inline && quick && (
             <QuickScore
               names={[m.team1.join(' & '), m.team2.join(' & ')]}

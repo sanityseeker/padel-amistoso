@@ -42,6 +42,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { t as tx, useLocale } from '../../i18n';
+import type { TournamentPrefix } from './query';
 import { ApiError, TOKEN_KEY, api, write } from '../../api';
 import { ErrorState, Loading } from '../../components';
 import type {
@@ -235,9 +236,11 @@ function WithdrawnStatus({ tid, id, ctx }: { tid: string; id: string; ctx: Withd
 
 export interface RosterContext {
   /** `mex` allows removing a player; `mex` and `gp` allow adding one. */
-  prefix: 'mex' | 'gp' | 'po';
+  prefix: TournamentPrefix;
   phase: string;
   groups: string[];
+  /** Pozo with fixed teams: team id to member ids, and the team names. A whole team joins or leaves. */
+  teams?: { members: Record<string, string[]>; names: Record<string, string> };
 }
 
 export function PlayerCodes({
@@ -258,11 +261,16 @@ export function PlayerCodes({
   const [removeFor, setRemoveFor] = useState<string | null>(null);
   const [contactFor, setContactFor] = useState<string | null>(null);
   const [linkFor, setLinkFor] = useState<string | null>(null);
+  const ladder = roster?.prefix === 'pozo' && roster.phase === 'rounds';
+  const teams = ladder ? roster?.teams : undefined;
+  const teamOf = (playerId: string) =>
+    teams && Object.keys(teams.members).find((id) => teams.members[id]!.includes(playerId));
   const canAdd =
     !!roster &&
-    ((roster.prefix === 'mex' && roster.phase === 'mexicano') ||
+    (ladder ||
+      (roster.prefix === 'mex' && roster.phase === 'mexicano') ||
       (roster.prefix === 'gp' && roster.phase === 'groups'));
-  const canRemove = roster?.prefix === 'mex' && roster.phase === 'mexicano';
+  const canRemove = ladder || (roster?.prefix === 'mex' && roster.phase === 'mexicano');
   const client = useQueryClient();
   const key = ['admin', 'codes', tid];
   const codes = useQuery({
@@ -391,7 +399,7 @@ export function PlayerCodes({
             leftSection={<IconUserPlus size={16} />}
             onClick={() => setAdding(true)}
           >
-            {tx('Add player')}
+            {teams ? tx('Add team') : tx('Add player')}
           </Button>
         )}
       </Group>
@@ -505,7 +513,7 @@ export function PlayerCodes({
                           leftSection={<IconTrash size={16} />}
                           onClick={() => setRemoveFor(id)}
                         >
-                          {tx('Remove from event')}
+                          {teamOf(id) ? tx('Remove team from event') : tx('Remove from event')}
                         </Menu.Item>
                       </>
                     )}
@@ -520,14 +528,16 @@ export function PlayerCodes({
         <AddPlayerDialog
           tid={tid}
           groups={roster.prefix === 'gp' ? roster.groups : []}
+          team={!!teams}
           onClose={() => setAdding(false)}
         />
       )}
       {removeFor && codes.data.players[removeFor] && (
         <RemovePlayerDialog
           tid={tid}
-          playerId={removeFor}
-          name={codes.data.players[removeFor].name}
+          playerId={teamOf(removeFor) ?? removeFor}
+          team={!!teamOf(removeFor)}
+          name={teams?.names[teamOf(removeFor) ?? ''] ?? codes.data.players[removeFor].name}
           onClose={() => setRemoveFor(null)}
         />
       )}

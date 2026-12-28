@@ -45,6 +45,11 @@ rated; `_elo_after_score` skips them. A postponed match is rated when its score 
 entered, at its `scored_at`; if a player already has a later rated row, the community is
 replayed (`rate_new_match` returns False).
 
+Pozo: a ladder match (`tournament.is_ladder_match`) weighs `0.6 * min(1, points played /
+32)`, one game = 6 points, whatever `sets` says; its play-offs keep the format weights. The
+win/loss floor is `min_delta` (default 1.0); only ladder matches lower it to their weight. Keep the
+default for every other format: a replay would change existing ratings.
+
 Rules: a club/community/sport limit on a leaderboard must also filter each participant's
 match history and stats. Live-derive club numbers from `player_elo_log`. Do not read
 stale snapshot tables.

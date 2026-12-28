@@ -478,6 +478,16 @@ export const SECTIONS: InfoSection[] = [
         ],
       },
       {
+        title: 'txt_txt_info_formats_pozo_title',
+        paras: [
+          {
+            key: 'txt_txt_info_formats_pozo_desc',
+            html: false,
+            list: false,
+          },
+        ],
+      },
+      {
         title: 'txt_txt_info_formats_po_title',
         paras: [
           {
@@ -666,7 +676,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'On the tournament page, open the Players tab. There you can see, copy, download, or print all passphrases as QR-code cards. You can also send the passphrases by email, to one player or to all players. Players can link their passphrase to their Player Hub profile. Then they see all their events in one place.',
     txt_txt_info_admin_flow_creds_title: '3) Send the player passphrases',
     txt_txt_info_admin_flow_launch_desc:
-      'Convert a lobby into a tournament with one click. Select the format (Group + Play-off, Mexicano, or Direct Play-offs). Set the group sizes, the court names, and the scoring rules. The app adds all registered players automatically. Each player keeps the same passphrase, so codes that you printed or sent by email before the event stay valid.',
+      'Convert a lobby into a tournament with one click. Select the format (Group + Play-off, Mexicano, Pozo, or Direct Play-offs). Set the group sizes, the court names, and the scoring rules. The app adds all registered players automatically. Each player keeps the same passphrase, so codes that you printed or sent by email before the event stay valid.',
     txt_txt_info_admin_flow_launch_title: '2) Launch',
     txt_txt_info_admin_flow_prepare_desc:
       'You can create a tournament directly with a fixed list of players. Or you can first open a registration lobby to collect players before the event. A lobby has these functions: custom questions (for example, skill level or availability), an optional join code that controls who can sign up, a public list of registered players, and co-editors who help you manage the registrations.',
@@ -715,7 +725,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'The expected score uses the <em>average rating of each team</em>. A partner-strength multiplier corrects for pairs with different ratings. If a strong player has a weaker partner, wins give more points and losses cost fewer points. The opposite applies to a weaker player with a stronger partner. The multiplier is between 0.5× and 1.5×.',
     txt_txt_info_elo_doubles_title: 'Doubles (2v2) adjustment',
     txt_txt_info_elo_format_desc:
-      'The rating change depends on how the match was scored. A match with two or more sets counts fully (×1.0). A one-set match counts ×0.8. A match scored in points counts ×0.6. In a Mexicano round scored in points, the weight is also reduced when the points target is below 32 (target ÷ 32). For a match with two or more sets, the margin uses the sets and the games in equal parts, so 6-0 6-0 moves the rating more than 6-4 6-3, and 6-4 6-3 more than 7-6 7-6.',
+      'The rating change depends on how the match was scored. A match with two or more sets counts fully (×1.0). A one-set match counts ×0.8. A match scored in points counts ×0.6. A Pozo ladder match counts by the points played: ×0.6 from 32 points, and less for a shorter match. One game counts as 6 points. In a Mexicano round scored in points, the weight is also reduced when the points target is below 32 (target ÷ 32). For a match with two or more sets, the margin uses the sets and the games in equal parts, so 6-0 6-0 moves the rating more than 6-4 6-3, and 6-4 6-3 more than 7-6 7-6.',
     txt_txt_info_elo_format_title: 'Score format weight',
     txt_txt_info_elo_formula_desc:
       'The actual score is not only a win or a loss. It combines a result value <em>W</em> with a margin ratio <em>R</em>. Thus a close win and a large win give different rating changes.',
@@ -761,13 +771,16 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_po_desc:
       'Start directly with a bracket. Seed the players in the order that you want, and the app generates the bracket immediately. You do not need a group stage. Use this format for knockout events or for draws with fully custom seeding.',
     txt_txt_info_formats_po_title: 'Direct Play-offs',
+    txt_txt_info_formats_pozo_desc:
+      'Short matches on a ladder of courts. After each round the winners move one court up and the losers one court down. In doubles with individual entry, the partners change. One timer can run for all courts. Your place is the court that your last result takes you to. The event can end with a final or a short play-off.',
+    txt_txt_info_formats_pozo_title: 'Pozo (ladder)',
     txt_txt_info_formats_schema_desc:
       'Use the schema generator below to see the full bracket structure before you create an event. You can export the diagram as PNG, SVG, or PDF.',
     txt_txt_info_formats_schema_title: 'Bracket schema preview',
     txt_txt_info_formats_title: 'Tournament formats',
     txt_txt_info_github_link: 'Full documentation on GitHub →',
     txt_txt_info_glance_designed_desc:
-      'The app has four tournament formats: Group + Play-off, Mexicano, Dynamic League, and Direct Play-offs. It also has co-editors, score entry by players, announcements, and links that you can share. When you convert a registration lobby into a tournament, all player passphrases stay the same.',
+      'The app has five tournament formats: Group + Play-off, Mexicano, Dynamic League, Pozo, and Direct Play-offs. It also has co-editors, score entry by players, announcements, and links that you can share. When you convert a registration lobby into a tournament, all player passphrases stay the same.',
     txt_txt_info_glance_designed_title: 'Formats and tools',
     txt_txt_info_glance_no_accounts_desc:
       'Players do not create a username or a password. The app gives each player a unique passphrase: a short sequence of words. The passphrase opens the personal match view, score entry, and the Player Hub. The organizer can give the passphrase as a printed card, as a QR code, or by email.',
@@ -873,7 +886,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'En la página del torneo, abre la pestaña Jugadores para ver, copiar, descargar o imprimir todas las contraseñas como tarjetas QR listas para entregar. También puedes enviar credenciales individualmente o de forma masiva por email directamente desde esa pestaña. Los jugadores pueden vincular opcionalmente su contraseña a su perfil de Player Hub para acceso entre eventos.',
     txt_txt_info_admin_flow_creds_title: '3) Distribuir credenciales',
     txt_txt_info_admin_flow_launch_desc:
-      'Convierte un lobby en un torneo en directo con un solo clic — elige el formato (Grupo+Playoff, Mexicano o Playoffs directos), establece tamaños de grupo, nombres de pistas y reglas de puntuación. Todos los jugadores registrados se rellenan automáticamente y la contraseña de cada jugador se mantiene sin cambios, por lo que las credenciales impresas o enviadas por email antes del evento siguen siendo válidas.',
+      'Convierte un lobby en un torneo en directo con un solo clic — elige el formato (Grupo+Playoff, Mexicano, Pozo o Playoffs directos), establece tamaños de grupo, nombres de pistas y reglas de puntuación. Todos los jugadores registrados se rellenan automáticamente y la contraseña de cada jugador se mantiene sin cambios, por lo que las credenciales impresas o enviadas por email antes del evento siguen siendo válidas.',
     txt_txt_info_admin_flow_launch_title: '2) Lanzar',
     txt_txt_info_admin_flow_prepare_desc:
       'Crea un torneo directamente con una lista fija de participantes, o abre primero un lobby de registro para reunir participantes antes del evento. Los lobbies admiten cuestionarios personalizados (nivel, disponibilidad, etc.), código de acceso opcional para restringir quién puede inscribirse, lista pública de participantes para que cada jugador vea quién más está apuntado, y coeditores para ayudar a gestionar las inscripciones.',
@@ -922,7 +935,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'El resultado esperado usa ratings <em>promedio de equipo</em>. Un multiplicador de fuerza del compañero compensa parejas desiguales: un jugador fuerte emparejado con uno más débil obtiene ganancias amplificadas y pérdidas suavizadas, y viceversa. El multiplicador va de 0,5× a 1,5×.',
     txt_txt_info_elo_doubles_title: 'Ajuste de dobles (2v2)',
     txt_txt_info_elo_format_desc:
-      'El cambio de rating depende de cómo se puntuó el partido. Un partido de dos sets o más cuenta por completo (×1,0). Un partido de un set cuenta ×0,8. Un partido puntuado en puntos cuenta ×0,6. En una ronda de Mexicano puntuada en puntos, el peso baja también si el objetivo de puntos es menor que 32 (objetivo ÷ 32). En un partido de dos sets o más, el margen usa sets y juegos a partes iguales, así que 6-0 6-0 mueve el rating más que 6-4 6-3, y este más que 7-6 7-6.',
+      'El cambio de rating depende de cómo se puntuó el partido. Un partido de dos sets o más cuenta por completo (×1,0). Un partido de un set cuenta ×0,8. Un partido puntuado en puntos cuenta ×0,6. Un partido de la escalera de un Pozo cuenta según los puntos jugados: ×0,6 a partir de 32 puntos y menos si el partido es más corto. Un juego cuenta como 6 puntos. En una ronda de Mexicano puntuada en puntos, el peso baja también si el objetivo de puntos es menor que 32 (objetivo ÷ 32). En un partido de dos sets o más, el margen usa sets y juegos a partes iguales, así que 6-0 6-0 mueve el rating más que 6-4 6-3, y este más que 7-6 7-6.',
     txt_txt_info_elo_format_title: 'Peso según el formato del marcador',
     txt_txt_info_elo_formula_desc:
       'En lugar de un simple victoria|derrota, el resultado combina un componente binario <em>W</em> con un ratio continuo de margen <em>R</em>. Las victorias ajustadas y los resultados abultados producen cambios de rating diferentes.',
@@ -968,13 +981,16 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_po_desc:
       'Empieza directamente en un cuadro — siembra a los participantes en el orden deseado y el cuadro se genera de inmediato. No se necesita fase de grupos previa. Útil para eventos de eliminación directa o sorteos completamente personalizados.',
     txt_txt_info_formats_po_title: 'Play-offs Directos',
+    txt_txt_info_formats_pozo_desc:
+      'Partidos cortos en una escalera de pistas. Después de cada ronda, quien gana sube una pista y quien pierde baja una pista. En dobles con inscripción individual, las parejas cambian. Un temporizador puede servir para todas las pistas. Tu puesto es la pista a la que te lleva tu último resultado. El evento puede terminar con una final o unos play-offs cortos.',
+    txt_txt_info_formats_pozo_title: 'Pozo',
     txt_txt_info_formats_schema_desc:
       'Usa el generador de esquemas integrado a continuación para visualizar y exportar la estructura completa del cuadro (PNG, SVG o PDF) antes de comprometerte a crear el evento.',
     txt_txt_info_formats_schema_title: 'Vista previa del esquema de cuadro',
     txt_txt_info_formats_title: 'Formatos de torneo',
     txt_txt_info_github_link: 'Documentación completa en GitHub →',
     txt_txt_info_glance_designed_desc:
-      'Varios formatos de torneo (Grupo+Playoff, Mexicano, Liga dinámica, Playoffs directos), coeditores, auto-puntuación de jugadores, anuncios y enlaces compartibles. Convertir un lobby de registro en un torneo en directo transfiere todas las credenciales de jugador sin cambios.',
+      'Varios formatos de torneo (Grupo+Playoff, Mexicano, Liga dinámica, Pozo, Playoffs directos), coeditores, auto-puntuación de jugadores, anuncios y enlaces compartibles. Convertir un lobby de registro en un torneo en directo transfiere todas las credenciales de jugador sin cambios.',
     txt_txt_info_glance_designed_title: 'Formatos y herramientas',
     txt_txt_info_glance_no_accounts_desc:
       'Los participantes nunca crean usuario ni contraseña. Cada jugador recibe una contraseña única — una secuencia corta de palabras — que da acceso a su vista personal de partidos, registro de puntuaciones y el Player Hub. El organizador puede compartirla como tarjeta impresa, código QR o por email.',
@@ -1080,7 +1096,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'На странице турнира откройте вкладку «Игроки». Там можно посмотреть, скопировать, скачать или напечатать все кодовые фразы как карточки с QR-кодами. Также можно отправить кодовые фразы по email одному игроку или всем игрокам. Игроки могут связать кодовую фразу с личным кабинетом. Тогда все их события видны в одном месте.',
     txt_txt_info_admin_flow_creds_title: '3) Отправьте кодовые фразы игрокам',
     txt_txt_info_admin_flow_launch_desc:
-      'Преобразуйте лобби в турнир одним нажатием. Выберите формат: группы + плей-офф, Mexicano или плей-офф. Задайте размеры групп, названия кортов и правила счёта. Приложение само добавит всех зарегистрированных игроков. У каждого игрока остаётся та же кодовая фраза, поэтому напечатанные и отправленные коды продолжают работать.',
+      'Преобразуйте лобби в турнир одним нажатием. Выберите формат: группы + плей-офф, Mexicano, «Лесенка» или плей-офф. Задайте размеры групп, названия кортов и правила счёта. Приложение само добавит всех зарегистрированных игроков. У каждого игрока остаётся та же кодовая фраза, поэтому напечатанные и отправленные коды продолжают работать.',
     txt_txt_info_admin_flow_launch_title: '2) Запуск',
     txt_txt_info_admin_flow_prepare_desc:
       'Можно сразу создать турнир с готовым списком игроков. Или сначала открыть лобби регистрации и собрать заявки. Функции лобби: свои вопросы (например, уровень игры или свободное время), необязательный код регистрации, открытый список игроков и соредакторы, которые помогают управлять заявками.',
@@ -1129,7 +1145,7 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
       'Ожидаемый итог использует <em>средний рейтинг каждой команды</em>. Множитель силы партнёра учитывает разницу рейтингов в паре. Если у сильного игрока более слабый партнёр, победа приносит больше очков, а поражение отнимает меньше. Для слабого игрока с более сильным партнёром всё наоборот. Множитель находится в диапазоне от 0,5× до 1,5×.',
     txt_txt_info_elo_doubles_title: 'Поправка для пар (2 на 2)',
     txt_txt_info_elo_format_desc:
-      'Изменение рейтинга зависит от формата счёта матча. Матч из двух и более сетов считается полностью (×1,0). Матч из одного сета считается ×0,8. Матч со счётом в очках считается ×0,6. В раунде Mexicano со счётом в очках вес также уменьшается, если цель по очкам меньше 32 (цель ÷ 32). В матче из двух и более сетов разница считается поровну по сетам и по геймам. Поэтому 6-0 6-0 меняет рейтинг больше, чем 6-4 6-3, а 6-4 6-3 больше, чем 7-6 7-6.',
+      'Изменение рейтинга зависит от формата счёта матча. Матч из двух и более сетов считается полностью (×1,0). Матч из одного сета считается ×0,8. Матч со счётом в очках считается ×0,6. Матч на лесенке кортов в «Лесенке» считается по числу разыгранных очков: ×0,6 от 32 очков, а более короткий матч меньше. Один гейм считается за 6 очков. В раунде Mexicano со счётом в очках вес также уменьшается, если цель по очкам меньше 32 (цель ÷ 32). В матче из двух и более сетов разница считается поровну по сетам и по геймам. Поэтому 6-0 6-0 меняет рейтинг больше, чем 6-4 6-3, а 6-4 6-3 больше, чем 7-6 7-6.',
     txt_txt_info_elo_format_title: 'Вес по формату счёта',
     txt_txt_info_elo_formula_desc:
       'Фактический итог — это не только победа или поражение. Он объединяет значение исхода <em>W</em> и долю разницы <em>R</em>. Поэтому упорная победа и крупная победа меняют рейтинг по-разному.',
@@ -1175,13 +1191,16 @@ export const CATALOG: Record<'en' | 'es' | 'ru', Record<string, string>> = {
     txt_txt_info_formats_po_desc:
       'Начните сразу с сетки. Задайте нужный посев, и приложение сразу создаст сетку. Групповой этап не нужен. Этот формат подходит для событий на выбывание и для сеток с полностью своим посевом.',
     txt_txt_info_formats_po_title: 'Плей-офф',
+    txt_txt_info_formats_pozo_desc:
+      'Короткие матчи на лесенке кортов. После каждого раунда победители поднимаются на корт выше, а проигравшие опускаются на корт ниже. В парной игре при личной регистрации партнёры меняются. Один таймер может идти для всех кортов. Ваше место определяет корт, на который вы переходите после последнего результата. Событие можно завершить финалом или коротким плей-офф.',
+    txt_txt_info_formats_pozo_title: 'Лесенка',
     txt_txt_info_formats_schema_desc:
       'Создайте схему ниже, чтобы увидеть полную структуру сетки до создания события. Схему можно экспортировать как PNG, SVG или PDF.',
     txt_txt_info_formats_schema_title: 'Предпросмотр схемы сетки',
     txt_txt_info_formats_title: 'Форматы турниров',
     txt_txt_info_github_link: 'Полная документация на GitHub →',
     txt_txt_info_glance_designed_desc:
-      'В приложении четыре формата турниров: группы + плей-офф, Mexicano, динамическая лига и плей-офф. Также есть соредакторы, ввод счёта игроками, объявления и ссылки, которыми можно поделиться. При преобразовании лобби регистрации в турнир кодовые фразы игроков не меняются.',
+      'В приложении пять форматов турниров: группы + плей-офф, Mexicano, динамическая лига, «Лесенка» и плей-офф. Также есть соредакторы, ввод счёта игроками, объявления и ссылки, которыми можно поделиться. При преобразовании лобби регистрации в турнир кодовые фразы игроков не меняются.',
     txt_txt_info_glance_designed_title: 'Форматы и инструменты',
     txt_txt_info_glance_no_accounts_desc:
       'Игрокам не нужны имя пользователя и пароль. Приложение выдаёт каждому игроку уникальную кодовую фразу из нескольких слов. Она открывает личный список матчей, ввод счёта и личный кабинет. Организатор может передать кодовую фразу на печатной карточке, как QR-код или по email.',
